@@ -20,6 +20,10 @@ import { ControlErrorsDirective, ControlErrorsFormDirective, ControlErrorContain
 |----------------------|---------|
 | `required`           | This field is required |
 | `email`              | Please enter a valid email address |
+| `matDatepickerParse` | Enter a valid date |
+| `matDatepickerMin`   | Enter a date on or after {min} |
+| `matDatepickerMax`   | Enter a date on or before {max} |
+| `matDatepickerFilter`| That date isn't available |
 | `minlength`          | Minimum of N characters required, but you entered N |
 | `maxlength`          | Maximum of N characters allowed, but you entered N |
 | `min`                | The minimum allowed value is N, actual value is N |

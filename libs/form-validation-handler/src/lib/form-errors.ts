@@ -12,6 +12,13 @@ interface ErrorDictionary<T = string> { [key: string]: ErrorFactory<T>; }
  */
 type ErrorFactory<T = string> = (errorObject: {[key: string]: T}) => string;
 
+/** Formats a datepicker error's date for a message, and falls back to a generic phrase for any other value */
+function formatDate(value: unknown): string {
+  return value instanceof Date && !isNaN(value.getTime())
+    ? value.toLocaleDateString()
+    : 'the allowed date';
+}
+
 /**
  * Dictionary of the default errors used by the control-errors directive to map
  * validator key to error message
@@ -23,6 +30,12 @@ export const defaultErrors: ErrorDictionary<string | string[]> = {
   // the @angular/forms team rejected our proposal to rename key in error object
   requiredTrue: () => `The conditions must be accepted`,
   email: () => `Please enter a valid email address`,
+  // set by the Material datepicker input when the typed text can't be parsed as a date
+  matDatepickerParse: () => `Enter a valid date`,
+  // the datepicker's min/max errors carry the limit and the typed date, as dates (or the adapter's date type)
+  matDatepickerMin: ({ min }) => `Enter a date on or after ${formatDate(min)}`,
+  matDatepickerMax: ({ max }) => `Enter a date on or before ${formatDate(max)}`,
+  matDatepickerFilter: () => `That date isn't available`,
   minlength: ({ requiredLength, actualLength }) => `Minimum of ${requiredLength} characters required, but you entered ${actualLength}`,
   maxlength: ({ requiredLength, actualLength }) => `Maximum of ${requiredLength} characters allowed, but you entered ${actualLength}`,
   min: ({min, actual}) => `The minimum allowed value is ${min}, actual value is ${actual}`,
