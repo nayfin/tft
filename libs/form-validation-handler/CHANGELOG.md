@@ -1,5 +1,13 @@
 # Changelog
 
+## 21.3.0
+
+### Added
+- Default messages for the Material datepicker's errors. They used to show "A default error occurred" unless the form's `errorDictionary` overrode them. An override still wins.
+  - `matDatepickerParse` (the typed text can't be parsed as a date): "Enter a valid date".
+  - `matDatepickerMin`: "Enter a date on or after {min}", and `matDatepickerMax`: "Enter a date on or before {max}". The limit is formatted with `toLocaleDateString()`. If the limit isn't a `Date` (a custom date adapter), the message says "the allowed date".
+  - `matDatepickerFilter` (a date the datepicker's date filter rejects): "That date isn't available".
+
 ## 21.2.0
 
 ### Added

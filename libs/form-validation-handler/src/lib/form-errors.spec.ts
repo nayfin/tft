@@ -67,6 +67,47 @@ describe('getErrorMessage', () => {
     );
   });
 
+  it('has a default message for the datepicker parse error, which carries the typed text', () => {
+    expect(getErrorMessage({ matDatepickerParse: { text: 'not a date' } })).toBe(
+      'Enter a valid date'
+    );
+  });
+
+  it('prefers the caller dictionary over the default datepicker parse message', () => {
+    const dictionary: ErrorDictionary = {
+      matDatepickerParse: () => 'Use the format MM/DD/YYYY',
+    };
+    expect(
+      getErrorMessage({ matDatepickerParse: { text: 'x' } }, dictionary)
+    ).toBe('Use the format MM/DD/YYYY');
+  });
+
+  it('names the limit in the default datepicker min and max messages', () => {
+    const min = new Date(2024, 0, 15);
+    const max = new Date(2024, 11, 31);
+    expect(getErrorMessage({ matDatepickerMin: { min, actual: new Date(2023, 0, 1) } })).toBe(
+      `Enter a date on or after ${min.toLocaleDateString()}`
+    );
+    expect(getErrorMessage({ matDatepickerMax: { max, actual: new Date(2025, 0, 1) } })).toBe(
+      `Enter a date on or before ${max.toLocaleDateString()}`
+    );
+  });
+
+  it('still words the datepicker min and max messages when the limit is not a Date', () => {
+    expect(getErrorMessage({ matDatepickerMin: { min: 'x', actual: 'y' } })).toBe(
+      'Enter a date on or after the allowed date'
+    );
+    expect(getErrorMessage({ matDatepickerMax: {} })).toBe(
+      'Enter a date on or before the allowed date'
+    );
+  });
+
+  it('has a default message for the datepicker filter error', () => {
+    expect(getErrorMessage({ matDatepickerFilter: true })).toBe(
+      "That date isn't available"
+    );
+  });
+
   it('passes the error value to the message factory', () => {
     expect(
       getErrorMessage({ minlength: { requiredLength: 5, actualLength: 2 } })
