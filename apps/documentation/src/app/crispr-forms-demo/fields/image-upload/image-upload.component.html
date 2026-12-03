@@ -19,8 +19,14 @@
     so a Save button outside the form can follow it without wiring a callback into every image field's config.
   </p>
   @if (showProcessingForm()) {
-    <crispr-form #processingForm [config]="processingConfig" />
+    <crispr-form #processingForm [config]="processingConfig"
+      (processingStateChange)="logFormProcessing($event)" />
     <p class="mat-p" data-testid="form-processing-state">Form processing state: {{ processingForm.processingState() }}</p>
+    <ul data-testid="form-processing-log">
+      @for (state of formProcessingLog(); track $index) {
+        <li>{{ state }}</li>
+      }
+    </ul>
     <button mat-flat-button type="button" data-testid="save-button" [disabled]="processingForm.processingState() !== 'idle'">
       Save
     </button>
