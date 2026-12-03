@@ -18,6 +18,7 @@
   },
   "exclude": [
     "src/test-setup.ts",
+    "src/test-helpers.ts",
     "**/*.spec.ts",
     "**/*.test.ts",
     "**/*.stories.ts",

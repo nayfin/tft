@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup } from '@angular/forms';
 import { TextareaFieldConfig, ControlType } from '../../utils';
 import { TextareaFieldComponent } from './textarea-field.component';
+import { getControl } from '../../../test-helpers';
 
 describe('TextareaFieldComponent', () => {
   let component: TextareaFieldComponent;
@@ -36,7 +37,7 @@ describe('TextareaFieldComponent', () => {
   });
 
   it('should write the control value to the textarea', async () => {
-    group.get('field').setValue('Some notes');
+    getControl(group, 'field').setValue('Some notes');
     await fixture.whenStable();
 
     const textarea: HTMLTextAreaElement =
@@ -59,7 +60,7 @@ describe('TextareaFieldComponent', () => {
     });
 
     it('should hide the hint when the form touches the control and sets an error on it', async () => {
-      const control = group.get('field');
+      const control = getControl(group, 'field');
       control.markAsTouched();
       control.setErrors({ required: true });
       await fixture.whenStable();
@@ -68,7 +69,7 @@ describe('TextareaFieldComponent', () => {
     });
 
     it('should show the hint again when the form clears the error', async () => {
-      const control = group.get('field');
+      const control = getControl(group, 'field');
       control.markAsTouched();
       control.setErrors({ required: true });
       await fixture.whenStable();

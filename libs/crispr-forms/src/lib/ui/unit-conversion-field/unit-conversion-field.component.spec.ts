@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { ControlType, UnitConversionFieldConfig } from '../../utils';
 import { UnitConversionFieldComponent } from './unit-conversion-field.component';
+import { getControl } from '../../../test-helpers';
 
 describe('UnitConversionFieldComponent', () => {
   let component: UnitConversionFieldComponent;
@@ -42,7 +43,7 @@ describe('UnitConversionFieldComponent', () => {
     component.displayValueControl.setValue('5');
     await fixture.whenStable();
 
-    expect(group.get('field').value).toBe(5);
+    expect(getControl(group, 'field').value).toBe(5);
   });
 
   describe('storedValueConversion returning null', () => {
@@ -66,14 +67,14 @@ describe('UnitConversionFieldComponent', () => {
       component.displayValueControl.setValue('');
       await fixture.whenStable();
 
-      expect(group.get('field').value).toBeNull();
+      expect(getControl(group, 'field').value).toBeNull();
     });
 
     it('still stores a typed 0 as 0', async () => {
       component.displayValueControl.setValue('0');
       await fixture.whenStable();
 
-      expect(group.get('field').value).toBe(0);
+      expect(getControl(group, 'field').value).toBe(0);
     });
   });
 
@@ -101,15 +102,15 @@ describe('UnitConversionFieldComponent', () => {
       await setup(0);
 
       expect(component.displayValueControl.value).toBe(0);
-      expect(group.get('field').value).toBe(0);
+      expect(getControl(group, 'field').value).toBe(0);
     });
 
     it('keeps a missing value null, so a required field is invalid', async () => {
       await setup(null);
 
       expect(component.displayValueControl.value).toBeNull();
-      expect(group.get('field').value).toBeNull();
-      expect(group.get('field').valid).toBe(false);
+      expect(getControl(group, 'field').value).toBeNull();
+      expect(getControl(group, 'field').valid).toBe(false);
     });
   });
 });

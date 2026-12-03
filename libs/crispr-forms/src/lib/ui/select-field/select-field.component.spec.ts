@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup } from '@angular/forms';
 import { SelectFieldConfig, ControlType } from '../../utils';
 import { SelectFieldComponent } from './select-field.component';
+import { getControl } from '../../../test-helpers';
 
 describe('SelectFieldComponent', () => {
   let component: SelectFieldComponent;
@@ -54,7 +55,7 @@ describe('SelectFieldComponent', () => {
     });
 
     it('should hide the hint when the form touches the control and sets an error on it', async () => {
-      const control = group.get('field');
+      const control = getControl(group, 'field');
       control.markAsTouched();
       control.setErrors({ required: true });
       await fixture.whenStable();
@@ -63,7 +64,7 @@ describe('SelectFieldComponent', () => {
     });
 
     it('should show the hint again when the form clears the error', async () => {
-      const control = group.get('field');
+      const control = getControl(group, 'field');
       control.markAsTouched();
       control.setErrors({ required: true });
       await fixture.whenStable();

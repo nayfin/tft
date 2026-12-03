@@ -4,6 +4,7 @@ import { MAT_DATE_LOCALE } from '@angular/material/core';
 import { enUS } from 'date-fns/locale';
 import { DatepickerFieldConfig, ControlType } from '../../utils';
 import { DatepickerFieldComponent } from './datepicker-field.component';
+import { getControl, present } from '../../../test-helpers';
 
 describe('DatepickerFieldComponent', () => {
   let component: DatepickerFieldComponent;
@@ -45,6 +46,8 @@ describe('DatepickerFieldComponent', () => {
     };
     const clearButton = (): HTMLButtonElement | null =>
       fixture.nativeElement.querySelector('button.crispr-datepicker-clear');
+    /** The clear button, for the tests that expect it to be shown */
+    const shownClearButton = () => present(clearButton(), 'the clear button');
 
     async function render(
       cfg: DatepickerFieldConfig,
@@ -91,34 +94,38 @@ describe('DatepickerFieldComponent', () => {
 
     it('is hidden while the control is disabled and returns when it is enabled', async () => {
       await render(clearableConfig, new FormControl(new Date(2024, 0, 15)));
-      group.get('field').disable();
+      getControl(group, 'field').disable();
       await fixture.whenStable();
       expect(clearButton()).toBeNull();
 
-      group.get('field').enable();
+      getControl(group, 'field').enable();
       await fixture.whenStable();
       expect(clearButton()).not.toBeNull();
     });
 
     it('is projected into the icon suffix next to the toggle, not into the input slot', async () => {
       await render(clearableConfig, new FormControl(new Date(2024, 0, 15)));
-      const suffix = clearButton().closest('.mat-mdc-form-field-icon-suffix');
+      const suffix = shownClearButton().closest(
+        '.mat-mdc-form-field-icon-suffix'
+      );
       expect(suffix).not.toBeNull();
-      expect(suffix.querySelector('mat-datepicker-toggle')).not.toBeNull();
+      expect(
+        present(suffix, 'the suffix').querySelector('mat-datepicker-toggle')
+      ).not.toBeNull();
     });
 
     it('is a non-submitting button', async () => {
       await render(clearableConfig, new FormControl(new Date(2024, 0, 15)));
-      expect(clearButton().type).toBe('button');
+      expect(shownClearButton().type).toBe('button');
     });
 
     it('clears the value and marks the control dirty and touched on click', async () => {
       await render(clearableConfig, new FormControl(new Date(2024, 0, 15)));
-      const control = group.get('field');
+      const control = getControl(group, 'field');
       expect(control.dirty).toBe(false);
       expect(control.touched).toBe(false);
 
-      clearButton().click();
+      shownClearButton().click();
       await fixture.whenStable();
 
       expect(control.value).toBeNull();
@@ -132,10 +139,10 @@ describe('DatepickerFieldComponent', () => {
         { ...clearableConfig, validators: [Validators.required] },
         new FormControl(new Date(2024, 0, 15), Validators.required)
       );
-      const control = group.get('field');
+      const control = getControl(group, 'field');
       expect(control.valid).toBe(true);
 
-      clearButton().click();
+      shownClearButton().click();
       await fixture.whenStable();
 
       expect(control.invalid).toBe(true);
@@ -154,7 +161,7 @@ describe('DatepickerFieldComponent', () => {
         fixture.nativeElement.querySelector('p.tft-control-error')
       ).toBeNull();
 
-      clearButton().click();
+      shownClearButton().click();
       await fixture.whenStable();
 
       expect(
@@ -164,9 +171,9 @@ describe('DatepickerFieldComponent', () => {
 
     it('shows "Clear" as the default visible text', async () => {
       await render(clearableConfig, new FormControl(new Date(2024, 0, 15)));
-      expect(clearButton().textContent.trim()).toBe('Clear');
-      expect(clearButton().hasAttribute('aria-label')).toBe(false);
-      expect(clearButton().querySelector('mat-icon')).toBeNull();
+      expect(shownClearButton().textContent?.trim()).toBe('Clear');
+      expect(shownClearButton().hasAttribute('aria-label')).toBe(false);
+      expect(shownClearButton().querySelector('mat-icon')).toBeNull();
     });
 
     it('shows clearButtonLabel as the visible text', async () => {
@@ -174,8 +181,8 @@ describe('DatepickerFieldComponent', () => {
         { ...clearableConfig, clearButtonLabel: 'Remove birthday' },
         new FormControl(new Date(2024, 0, 15))
       );
-      expect(clearButton().textContent.trim()).toBe('Remove birthday');
-      expect(clearButton().hasAttribute('aria-label')).toBe(false);
+      expect(shownClearButton().textContent?.trim()).toBe('Remove birthday');
+      expect(shownClearButton().hasAttribute('aria-label')).toBe(false);
     });
   });
 });

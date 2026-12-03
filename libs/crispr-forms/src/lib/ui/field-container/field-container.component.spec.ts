@@ -3,6 +3,7 @@ import { FormControl, FormGroup } from '@angular/forms';
 import { of, Subject } from 'rxjs';
 import { ControlType, CrisprControlConfig } from '../../utils';
 import { FieldContainerComponent } from './field-container.component';
+import { getControl } from '../../../test-helpers';
 
 describe('FieldContainerComponent', () => {
   let component: FieldContainerComponent;
@@ -42,7 +43,7 @@ describe('FieldContainerComponent', () => {
   it('should disable the control when disabledCallback emits true', async () => {
     await init({ ...config, disabledCallback: () => of(true) });
 
-    expect(group.get('field').disabled).toBe(true);
+    expect(getControl(group, 'field').disabled).toBe(true);
   });
 
   it('should hide the field when it is disabled and hideDisabled is set', async () => {
@@ -84,6 +85,6 @@ describe('FieldContainerComponent', () => {
   it('should set the control to the computed value', async () => {
     await init({ ...config, computeValue: () => of('computed') });
 
-    expect(group.get('field').value).toBe('computed');
+    expect(getControl(group, 'field').value).toBe('computed');
   });
 });
