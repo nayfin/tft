@@ -26,7 +26,7 @@ export class CrisprFieldDirective implements OnInit {
   config = input.required<AnyFieldConfig>();
   group = input.required<FormGroup>();
   testIdPrefix = input<string | undefined>(undefined);
-  value = input<ControlValue | any[]>();
+  value = input<ControlValue | ControlValue[]>();
 
   /** The created field component, once ngOnInit has loaded and created it. */
   private componentRef: ComponentRef<CrisprFieldComponentType> | undefined;

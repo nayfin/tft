@@ -1,11 +1,11 @@
-import { text, number, boolean } from '@storybook/addon-knobs';
+import { text } from '@storybook/addon-knobs';
 import { InfoComponent } from './info.component';
 
 export default {
   title: 'InfoComponent'
 }
 
-export const primary = () => ({
+export const Primary = () => ({
   moduleMetadata: {
     imports: []
   },

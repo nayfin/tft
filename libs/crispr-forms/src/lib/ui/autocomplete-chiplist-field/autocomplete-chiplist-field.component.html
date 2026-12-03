@@ -17,7 +17,7 @@
         type="text" />
 
       <input matInput [formControl]="autocompleteInputControl" [placeholder]="config().placeholder ?? ''"
-        [matChipInputFor]="chipList" [matAutocomplete]="auto" (keydown.tab)="handleTab($event)"
+        [matChipInputFor]="chipList" [matAutocomplete]="auto" (keydown.tab)="handleTab()"
         [matChipInputSeparatorKeyCodes]="config().separatorKeyCodes ?? []" (matChipInputTokenEnd)="handleTokenEnd($event)"
         role="searchbox" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" (blur)="blurField()"
         #autoInput />

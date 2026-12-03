@@ -19,7 +19,7 @@ import { ControlValue, CrisprDisplayFieldComponent } from './utils';
 export class CrisprDisplayFieldDirective implements OnInit {
   private container = inject(ViewContainerRef);
 
-  value = input<ControlValue | any[]>();
+  value = input<ControlValue | ControlValue[]>();
   component = input<Type<CrisprDisplayFieldComponent>>();
   index = input<number>();
 
@@ -46,7 +46,7 @@ export class CrisprDisplayFieldDirective implements OnInit {
     }
   }
 
-  updateComponentValue(value: ControlValue | any[]) {
+  updateComponentValue(value: ControlValue | ControlValue[]) {
     if (!this.componentRef) return;
     this.componentRef.setInput('value', value);
   }

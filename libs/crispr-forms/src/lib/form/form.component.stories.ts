@@ -1,11 +1,11 @@
-import { text, number, boolean } from '@storybook/addon-knobs';
+import { text } from '@storybook/addon-knobs';
 import { CrisprFormComponent } from './form.component';
 
 export default {
   title: 'CrisprFormComponent'
 }
 
-export const primary = () => ({
+export const Primary = () => ({
   moduleMetadata: {
     imports: []
   },

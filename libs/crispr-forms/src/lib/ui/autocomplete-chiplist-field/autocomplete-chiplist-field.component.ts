@@ -202,9 +202,8 @@ export class AutocompleteChiplistFieldComponent
   /**
    * To follow ARIA standards we want to select the active option on blur.
    * matChipInputAddOnBlur should do this but it causes buggy behaviour
-   * @param event blur event that triggers the handle blur
    */
-  handleTab(_event: Event) {
+  handleTab() {
     const chipInput = this.chipInput();
     if (
       chipInput.activeOption &&

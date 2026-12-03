@@ -67,7 +67,7 @@ export class FormGroupListComponent
     // TODO: this is required to ngFor of controls in template, must be a better way
   }
 
-  override setControlValue(values: any[]) {
+  override setControlValue(values: ControlValue[]) {
     const formArray = this.control() as FormArray;
     if (formArray) {
       if (values?.length > 0) {

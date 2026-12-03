@@ -58,6 +58,7 @@ export enum ControlType {
 export interface CrisprFieldConfig {
   controlType?: ControlType;
   classes?: string[];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- public config type; narrowing breaks consumers
   component?: any; // TODO: Define this better
   /**
    * An explicit test id, rendered as the field's `data-testid` attribute.
@@ -139,6 +140,7 @@ export interface FormConfig<C = AnyFieldConfig> extends AbstractGroupConfig<C> {
  */
 export interface SubGroupConfig
   extends CrisprControlConfig,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- public config type; narrowing breaks consumers
     AbstractGroupConfig<any> {
   controlType: ControlType.SUB_GROUP;
 }
@@ -164,6 +166,7 @@ export type AnyFieldConfig =
   | UnitConversionFieldConfig;
 // | CustomFieldConfig;
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- public config type; narrowing breaks consumers
 export type ControlValue<T = any> =
   | boolean
   | string

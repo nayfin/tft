@@ -106,7 +106,7 @@ export class UnitConversionFieldComponent
       });
   }
 
-  setInitialDisplayValue(storedValue: any, unit: unknown) {
+  setInitialDisplayValue(storedValue: unknown, unit: unknown) {
     const initialDisplayValue = this.config().initialDisplayValueConversion(
       storedValue,
       unit

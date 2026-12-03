@@ -1,4 +1,4 @@
-import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ChangeDetectionStrategy } from '@angular/core';
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { CrisprFieldComponent, HeadingConfig } from '../../utils';
 import { CommonModule } from '@angular/common';
