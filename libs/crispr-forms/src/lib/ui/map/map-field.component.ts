@@ -1,12 +1,36 @@
-import { ChangeDetectionStrategy, Component, inject, signal, viewChild } from '@angular/core';
-import { AutocompleteFieldConfig, ControlType, MapFieldConfig, TftMapMarker } from '../../utils';
-import { GoogleMap, MapInfoWindow, MapMarker, MapGeocoder, } from '@angular/google-maps';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import {
+  AutocompleteFieldConfig,
+  ControlType,
+  MapFieldConfig,
+  TftMapMarker,
+} from '../../utils';
+import {
+  GoogleMap,
+  MapInfoWindow,
+  MapMarker,
+  MapGeocoder,
+} from '@angular/google-maps';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { BehaviorSubject, debounceTime, filter, map, of, startWith, switchMap } from 'rxjs';
-import { AsyncPipe,  } from '@angular/common';
+import {
+  BehaviorSubject,
+  debounceTime,
+  filter,
+  map,
+  of,
+  startWith,
+  switchMap,
+} from 'rxjs';
+import { AsyncPipe } from '@angular/common';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { CrisprControlComponent } from '../../utils/abstracts/crispr-control.abstract';
-import { AutocompleteFieldComponent } from "../autocomplete-field/autocomplete-field.component";
+import { AutocompleteFieldComponent } from '../autocomplete-field/autocomplete-field.component';
 import { ConnectionPositionPair, OverlayModule } from '@angular/cdk/overlay';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { FieldContainerComponent } from '../field-container';
@@ -18,29 +42,28 @@ const defaultConfig: Partial<MapFieldConfig> = {
 };
 
 @Component({
-    selector: 'crispr-map',
-    imports: [
-        GoogleMap,
-        MapInfoWindow,
-        MapMarker,
-        ReactiveFormsModule,
-        MatFormField,
-        MatInput,
-        MatLabel,
-        AsyncPipe,
-        AutocompleteFieldComponent,
-        FieldContainerComponent,
-        MatButton,
-        OverlayModule
-    ],
-    templateUrl: './map-field.component.html',
-    styleUrl: './map-field.component.scss',
-    changeDetection: ChangeDetectionStrategy.OnPush,
-    standalone: true
+  selector: 'crispr-map',
+  imports: [
+    GoogleMap,
+    MapInfoWindow,
+    MapMarker,
+    ReactiveFormsModule,
+    MatFormField,
+    MatInput,
+    MatLabel,
+    AsyncPipe,
+    AutocompleteFieldComponent,
+    FieldContainerComponent,
+    MatButton,
+    OverlayModule,
+  ],
+  templateUrl: './map-field.component.html',
+  styleUrl: './map-field.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  standalone: true,
 })
 export class MapFieldComponent extends CrisprControlComponent<MapFieldConfig> {
-
-    /**
+  /**
    * The overlay is positioned to align the top-right corner with the origin's bottom-right corner,
    * and the top-left corner with the origin's bottom-left corner.
    */
@@ -50,30 +73,30 @@ export class MapFieldComponent extends CrisprControlComponent<MapFieldConfig> {
       originY: 'bottom',
       overlayX: 'start',
       overlayY: 'top',
-      offsetY: -26
+      offsetY: -26,
     },
     {
       originX: 'end',
       originY: 'bottom',
       overlayX: 'end',
       overlayY: 'top',
-    }
+    },
   ];
   geoCoder = inject(MapGeocoder);
-  
+
   infoWindow = viewChild(MapInfoWindow);
   selectedMarker = signal<TftMapMarker | null>(null);
 
   mapOpen = signal(false);
   defaultConfig = defaultConfig;
 
-  locationControl = new FormControl(this.config()?.location);
+  // the config input is never set while fields initialize (this read always gave undefined), and reading a required input then throws
+  locationControl = new FormControl<MapFieldConfig['location']>(undefined);
   locationGroup = new FormGroup({
     location: this.locationControl,
   });
-  
 
-  locationConfig: AutocompleteFieldConfig = {  
+  locationConfig: AutocompleteFieldConfig = {
     controlType: ControlType.AUTOCOMPLETE,
     controlName: 'location',
     label: 'Location',
@@ -87,27 +110,30 @@ export class MapFieldComponent extends CrisprControlComponent<MapFieldConfig> {
               'administrative_area_level_2',
               'administrative_area_level_3',
             ],
-            language: "en-US",
-            region: "us",
+            language: 'en-US',
+            region: 'us',
             ...this.config().searchAutocompleteRequest,
             input: searchTerm,
           };
-          const options = google.maps.places.AutocompleteSuggestion.fetchAutocompleteSuggestions(request)
-            .then((response) => response.suggestions.map(suggestion => ({
-              value: suggestion,
-              label: suggestion.placePrediction.text.text,
-            })));
+          const options =
+            google.maps.places.AutocompleteSuggestion.fetchAutocompleteSuggestions(
+              request
+            ).then((response) =>
+              response.suggestions.map((suggestion) => ({
+                value: suggestion,
+                label: suggestion.placePrediction.text.text,
+              }))
+            );
           resolve(options);
         });
       }
       return [];
-    }
-  }
+    },
+  };
 
   inputCenter = this.locationControl.valueChanges.pipe(
-    filter(value => !!value && typeof value !== 'string'),
+    filter((value) => !!value && typeof value !== 'string'),
     switchMap((value: google.maps.places.AutocompleteSuggestion) => {
-
       const request: google.maps.GeocoderRequest = {
         address: value.placePrediction.text.text,
       };
@@ -115,34 +141,34 @@ export class MapFieldComponent extends CrisprControlComponent<MapFieldConfig> {
     }),
     map((res) => {
       const { geometry } = res.results?.[0] || {};
-      const { location }= geometry || {};
+      const { location } = geometry || {};
       const center = location?.toJSON();
       return center;
     }),
-    startWith(this.config()?.center || undefined)
-  )
+    // the config input is never set while fields initialize, so this always started with undefined (the template falls
+    // back to config().center); reading the required input here would throw
+    startWith(undefined)
+  );
 
   currentMap = new BehaviorSubject<GoogleMap | null>(null);
 
   displayValue = toSignal(
     toObservable(this.control).pipe(
-      switchMap(control => control
-        ? control.valueChanges.pipe(startWith(control.value))
-        : of('')
+      switchMap((control) =>
+        control ? control.valueChanges.pipe(startWith(control.value)) : of('')
       ),
-      map(value => this.getDisplay(value))
+      map((value) => this.getDisplay(value))
     )
-  )  
-  
+  );
+
   currentMarkers = toSignal<TftMapMarker[]>(
-    this.currentMap.pipe( 
+    this.currentMap.pipe(
       debounceTime(500),
       switchMap((map) => {
         return this.config()?.markers?.(map, this.group()) || of([]);
       })
     )
   );
-
 
   /**
    * `mapInitialized` emits the native `google.maps.Map`, but `markers`/`onMove` are typed to receive the
@@ -156,12 +182,14 @@ export class MapFieldComponent extends CrisprControlComponent<MapFieldConfig> {
     const clickedPosition = clickedMarker.getPosition();
     if (!clickedPosition) return;
     // A simple title match is less prone to float precision issues than position
-    const originalMarker = this.currentMarkers().find(m => m.title === clickedMarker.getTitle());
+    const originalMarker = this.currentMarkers().find(
+      (m) => m.title === clickedMarker.getTitle()
+    );
 
     if (originalMarker) {
       this.selectedMarker.set(originalMarker);
       this.infoWindow().open(clickedMarker);
-    } 
+    }
   }
 
   selectMarker(marker: TftMapMarker) {

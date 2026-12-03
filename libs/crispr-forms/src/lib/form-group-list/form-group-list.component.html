@@ -29,14 +29,6 @@
       </button>
     </div>
     }
-    <ng-template #display>
-      <div class="display-field-container" crisprDisplayField [component]="config().displayItemComponent"
-        [value]="itemControl.value" [index]="i">
-        <button mat-icon-button type="button" (click)="clickEditItem(i)">
-          <mat-icon>edit</mat-icon>
-        </button>
-      </div>
-    </ng-template>
     }
   </div>
   <div class="group-footer">

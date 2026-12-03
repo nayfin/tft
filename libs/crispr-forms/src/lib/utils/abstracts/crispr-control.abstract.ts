@@ -1,20 +1,41 @@
-
 import { FormGroup, AbstractControl } from '@angular/forms';
-import { CrisprControlConfig, ControlValue, ControlType } from '../models/crispr-field.config';
-import { afterNextRender, computed, DestroyRef, Directive, effect, inject, Injector, input, OnInit, output, signal } from '@angular/core';
+import {
+  CrisprControlConfig,
+  ControlValue,
+  ControlType,
+} from '../models/crispr-field.config';
+import {
+  afterNextRender,
+  computed,
+  DestroyRef,
+  Directive,
+  effect,
+  inject,
+  Injector,
+  input,
+  OnInit,
+  output,
+  signal,
+} from '@angular/core';
 import { CrisprFieldComponent } from './crispr-field.abstract';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Directive({
-  standalone: true
+  standalone: true,
 })
-export class CrisprControlComponent<C extends CrisprControlConfig> extends CrisprFieldComponent<C> implements OnInit {
+export class CrisprControlComponent<C extends CrisprControlConfig>
+  extends CrisprFieldComponent<C>
+  implements OnInit
+{
   destroyRef = inject(DestroyRef);
   protected injector = inject(Injector);
 
-  group = input<FormGroup>(null);
+  group = input.required<FormGroup>();
 
-  control = computed<AbstractControl>(() => this.group()?.get(this.config().controlName))
+  /** The field's control in `group`, or null when the group has no control with the field's `controlName`. */
+  control = computed<AbstractControl | null>(() =>
+    this.group().get(this.config().controlName)
+  );
 
   readonly valueChanges = output<ControlValue>();
 
@@ -46,37 +67,51 @@ export class CrisprControlComponent<C extends CrisprControlConfig> extends Crisp
     return this.control()?.enabled ?? false;
   });
   /** Whether the field's hint is shown: while the control is valid, or the user has not touched it yet. */
-  readonly hintVisible = computed(() => this.controlValid() || !this.controlTouched());
+  readonly hintVisible = computed(
+    () => this.controlValid() || !this.controlTouched()
+  );
 
   value = input<ControlValue>(null);
 
   constructor() {
     super();
     effect(() => {
-      this.setControlValue(this.value())
-    })
-  }
-  
-  ngOnInit() {
-    this.control().events.pipe(
-      takeUntilDestroyed(this.destroyRef),
-    ).subscribe(() => this.controlEventCount.update((count) => count + 1));
-    this.control().valueChanges.pipe(
-      takeUntilDestroyed(this.destroyRef),
-    ).subscribe((value: ControlValue) => {
-      this.valueChanges.emit(value);
+      this.setControlValue(this.value());
     });
+  }
+
+  ngOnInit() {
+    const control = this.control();
+    if (!control) {
+      // reading the missing control's events has always thrown here; say which control is missing
+      throw new Error(
+        `The form group has no control named "${this.config().controlName}"`
+      );
+    }
+    control.events
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.controlEventCount.update((count) => count + 1));
+    control.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((value: ControlValue) => {
+        this.valueChanges.emit(value);
+      });
     // Computed fields derive their value from sibling controls, which only exist once the whole form has
     // rendered, so re-run validation (and valueChanges) after the first render to compute initial values.
-    afterNextRender(() => {
-      this.control().updateValueAndValidity();
-    }, { injector: this.injector });
+    afterNextRender(
+      () => {
+        this.control()?.updateValueAndValidity();
+      },
+      { injector: this.injector }
+    );
   }
 
   setControlValue(value: ControlValue) {
-    if(value && this.control() && this.config().controlType !== ControlType.SUB_GROUP) {
-      this.control().setValue(value)
+    // read the control only for a value, as before, so the effect that calls this tracks the same signals
+    if (!value) return;
+    const control = this.control();
+    if (control && this.config().controlType !== ControlType.SUB_GROUP) {
+      control.setValue(value);
     }
   }
 }
-

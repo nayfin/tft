@@ -28,9 +28,7 @@ export const FIELD_COMPONENTS = {
   subGroup: () =>
     import('./sub-group').then(({ SubGroupComponent }) => SubGroupComponent),
   button: () =>
-    import('./ui/button').then(
-      ({ ButtonComponent }) => ButtonComponent
-    ),
+    import('./ui/button').then(({ ButtonComponent }) => ButtonComponent),
   input: () =>
     import('./ui/input-field').then(
       ({ InputFieldComponent }) => InputFieldComponent
@@ -49,12 +47,11 @@ export const FIELD_COMPONENTS = {
     ),
   autocompleteChiplist: () =>
     import('./ui/autocomplete-chiplist-field').then(
-      ({ AutocompleteChiplistFieldComponent }) => AutocompleteChiplistFieldComponent
+      ({ AutocompleteChiplistFieldComponent }) =>
+        AutocompleteChiplistFieldComponent
     ),
   map: () =>
-    import('./ui/map').then(
-      ({ MapFieldComponent }) => MapFieldComponent
-    ),
+    import('./ui/map').then(({ MapFieldComponent }) => MapFieldComponent),
   textarea: () =>
     import('./ui/textarea-field').then(
       ({ TextareaFieldComponent }) => TextareaFieldComponent
@@ -80,23 +77,31 @@ export const FIELD_COMPONENTS = {
       ({ ImageUploadFieldComponent }) => ImageUploadFieldComponent
     ),
   heading: () =>
-    import('./ui').then(
-      ({ HeadingComponent }) => HeadingComponent
-    ),
+    import('./ui').then(({ HeadingComponent }) => HeadingComponent),
   divider: () =>
-    import('./ui/divider').then(
-      ({ DividerComponent }) => DividerComponent
-    ),
+    import('./ui/divider').then(({ DividerComponent }) => DividerComponent),
   unitConversion: () =>
     import('./ui/unit-conversion-field').then(
       ({ UnitConversionFieldComponent }) => UnitConversionFieldComponent
     ),
 };
 
+/** Whether the library has a component for this control type (`custom` and a missing type have none) */
+export function isComponentKey(
+  controlType: string | undefined
+): controlType is ComponentKeys {
+  return (
+    controlType !== undefined &&
+    Object.prototype.hasOwnProperty.call(FIELD_COMPONENTS, controlType)
+  );
+}
+
 export function isControlComponent(
   component: CrisprFieldComponentType
 ): component is CrisprControlComponentType {
-  return component && isControlConfig(component.config()) && 'value' in component;
+  return (
+    component && isControlConfig(component.config()) && 'value' in component
+  );
 }
 
 export function isControlOrButtonComponent(

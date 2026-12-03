@@ -24,7 +24,7 @@ import type {
   FileUploadFieldConfig,
   UnitConversionFieldConfig,
   MapFieldConfig,
-  InvalidErrorsConfig
+  InvalidErrorsConfig,
 } from '../models';
 
 import { ThemePalette } from '@angular/material/core';
@@ -75,7 +75,7 @@ type RestrictedControlName<M> = M extends null ? string : keyof M;
  * The base interface for all control configs
  */
 export interface CrisprControlConfig<M = null> extends CrisprFieldConfig {
-  controlName: RestrictedControlName<M>
+  controlName: RestrictedControlName<M>;
   controlType: ControlType;
   validators?: ValidatorFn[];
   computeValue?: (group: FormGroup) => Observable<unknown>;
@@ -111,7 +111,8 @@ export interface Info {
 }
 
 // TODO: having AnyFieldConfig as the default for C seems redundant and silly
-export interface AbstractGroupConfig<C extends CrisprFieldConfig = AnyFieldConfig>  {
+// C is unconstrained, like FormConfig's, so `FormConfig<C>` can pass its C through without narrowing what consumers may use
+export interface AbstractGroupConfig<C = AnyFieldConfig> {
   // this union is needed, it joins any custom config provided by users to our default config options
   fields?: (AnyFieldConfig | C)[];
 }
@@ -136,11 +137,14 @@ export interface FormConfig<C = AnyFieldConfig> extends AbstractGroupConfig<C> {
 /**
  * Configuration for SubGroup components
  */
-export interface SubGroupConfig extends CrisprControlConfig, AbstractGroupConfig<any> {
+export interface SubGroupConfig
+  extends CrisprControlConfig,
+    AbstractGroupConfig<any> {
   controlType: ControlType.SUB_GROUP;
 }
 
-export type AnyFieldConfig = InputFieldConfig
+export type AnyFieldConfig =
+  | InputFieldConfig
   | SelectFieldConfig
   | RadioFieldConfig
   | FormGroupListConfig
@@ -158,9 +162,16 @@ export type AnyFieldConfig = InputFieldConfig
   | ButtonConfig
   | DividerConfig
   | UnitConversionFieldConfig;
-  // | CustomFieldConfig;
+// | CustomFieldConfig;
 
+export type ControlValue<T = any> =
+  | boolean
+  | string
+  | number
+  | Date
+  | SelectOption
+  | SelectOption[]
+  | ControlGroupValue
+  | T;
 
-export type ControlValue<T = any> = boolean | string | number | Date | SelectOption | SelectOption[] | ControlGroupValue | T;
-
-export type ControlGroupValue = {[key: string]: ControlValue};
+export type ControlGroupValue = { [key: string]: ControlValue };

@@ -12,6 +12,7 @@ import { FormGroup } from '@angular/forms';
 import {
   CrisprFieldComponentType,
   FIELD_COMPONENTS,
+  isComponentKey,
   isControlComponent,
   isControlOrButtonComponent,
 } from './field-component-map.const';
@@ -22,17 +23,17 @@ import { AnyFieldConfig, ControlValue } from './utils';
   standalone: true,
 })
 export class CrisprFieldDirective implements OnInit {
-
-  config = input<AnyFieldConfig>();
-  group = input<FormGroup>();
+  config = input.required<AnyFieldConfig>();
+  group = input.required<FormGroup>();
   testIdPrefix = input<string | undefined>(undefined);
   value = input<ControlValue | any[]>();
 
-  private componentRef: ComponentRef<CrisprFieldComponentType>;
-  component: CrisprFieldComponentType;
+  /** The created field component, once ngOnInit has loaded and created it. */
+  private componentRef: ComponentRef<CrisprFieldComponentType> | undefined;
+  component: CrisprFieldComponentType | undefined;
 
   container = inject(ViewContainerRef);
-  renderer  = inject(Renderer2);
+  renderer = inject(Renderer2);
 
   constructor() {
     effect(() => {
@@ -41,36 +42,50 @@ export class CrisprFieldDirective implements OnInit {
   }
 
   async ngOnInit() {
+    const config = this.config();
     const component =
-      this.config().component ||
-      (await FIELD_COMPONENTS[this.config().controlType]());
+      config.component || (await this.loadComponent(config.controlType));
 
-    this.componentRef =
+    const componentRef =
       this.container.createComponent<CrisprFieldComponentType>(component);
+    this.componentRef = componentRef;
 
-    this.component = this.componentRef.instance;
-    this.componentRef.setInput('config', this.config());
-    if (isControlOrButtonComponent(this.component)) {
-      this.componentRef.setInput('group', this.group());
+    const instance = componentRef.instance;
+    this.component = instance;
+    componentRef.setInput('config', config);
+    if (isControlOrButtonComponent(instance)) {
+      componentRef.setInput('group', this.group());
     }
-    this.componentRef.setInput('testIdPrefix', this.testIdPrefix());
+    componentRef.setInput('testIdPrefix', this.testIdPrefix());
     this.updateComponentValue(this.value());
 
-    if (!this.config().classes) return;
-    this.config().classes.forEach((klass) => {
+    if (!config.classes) return;
+    config.classes.forEach((klass) => {
       if (klass.includes(' ')) {
         throw Error(
           `Improperly formatted class. '${klass}' cannot contain spaces.`
         );
       } else {
-        this.renderer.addClass(this.componentRef.location.nativeElement, klass);
+        this.renderer.addClass(componentRef.location.nativeElement, klass);
       }
     });
   }
 
   updateComponentValue(value: ControlValue) {
-    if (this.componentRef && isControlComponent(this.component)) {
-      this.componentRef.setInput('value', value);
+    const { componentRef, component } = this;
+    if (componentRef && component && isControlComponent(component)) {
+      componentRef.setInput('value', value);
     }
+  }
+
+  /** Loads the library component for a control type. A config without a `component` needs one of the library's types. */
+  private loadComponent(controlType: AnyFieldConfig['controlType']) {
+    if (!isComponentKey(controlType)) {
+      // calling the missing loader has always thrown here; say which control type has no component
+      throw new Error(
+        `No component for controlType '${controlType}'. Set the field's \`component\`.`
+      );
+    }
+    return FIELD_COMPONENTS[controlType]();
   }
 }
