@@ -1,5 +1,11 @@
 # Changelog
 
+## 21.7.1
+
+### Fixed
+- A long hint no longer runs under the next field. Material lays the hint over a one-line space reserved below the field, so a hint that wrapped spilled out of it. The field now grows when its hint wraps; fields with a one-line hint, or none, are unchanged. This applies to every field built on `mat-form-field` (input, select, textarea, datepicker, autocomplete, chiplist, file upload, unit conversion, map) with the default `subscriptSizing: 'fixed'`.
+- The checkbox's error no longer overlaps its label. 16px is now reserved below every checkbox field, as for the radio field, so the error sits in that space and the content below doesn't jump when it appears.
+
 ## 21.7.0
 
 ### Added

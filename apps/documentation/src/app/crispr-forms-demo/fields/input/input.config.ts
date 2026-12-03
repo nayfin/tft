@@ -3,6 +3,12 @@ import { Validators } from '@angular/forms';
 
 export const inputFormConfig: FormConfig = {
   autoComplete: 'off',
+  // A long required message, to show that an error that wraps pushes the next field down
+  errorDictionary: {
+    required: () =>
+      'This field is required. A long error message wraps onto more lines on a narrow screen, ' +
+      'and the field grows to fit it, so it never runs under the field below.',
+  },
   fields: [
     {
       controlType: ControlType.INPUT,
@@ -18,7 +24,7 @@ export const inputFormConfig: FormConfig = {
       valueAsNumber: true,
       min: 0,
       max: 4,
-      validators: [Validators.min(0), Validators.max(4)]
+      validators: [Validators.min(0), Validators.max(4)],
     },
     {
       controlType: ControlType.INPUT,
@@ -40,6 +46,29 @@ export const inputFormConfig: FormConfig = {
     },
     {
       controlType: ControlType.INPUT,
+      label: 'Input With Hint',
+      inputType: 'text',
+      controlName: 'shortHintInput',
+      hint: 'A one-line hint',
+    },
+    {
+      controlType: ControlType.INPUT,
+      label: 'Input With Long Hint',
+      inputType: 'text',
+      controlName: 'longHintInput',
+      hint:
+        'A long hint wraps onto more lines on a narrow screen. The field grows to fit it, ' +
+        'so the hint never runs under the field below. Fields with a one-line hint keep their usual height.',
+    },
+    {
+      controlType: ControlType.INPUT,
+      label: 'Required Input Field',
+      inputType: 'text',
+      controlName: 'requiredInput',
+      validators: [Validators.required],
+    },
+    {
+      controlType: ControlType.INPUT,
       label: 'Date Input Field',
       inputType: 'date',
       controlName: 'dateInput',
@@ -47,7 +76,7 @@ export const inputFormConfig: FormConfig = {
     {
       controlType: ControlType.BUTTON,
       buttonType: 'raised',
-      label: 'BUTTON'
-    }
-  ]
+      label: 'BUTTON',
+    },
+  ],
 };
