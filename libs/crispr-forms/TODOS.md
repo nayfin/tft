@@ -13,6 +13,7 @@
 - convert to signal forms 
 - map field binds the legacy `map-marker` with `TftMapMarker`s typed as `google.maps.marker.AdvancedMarkerElementOptions`; at the next major, migrate to `map-advanced-marker` (or retype `TftMapMarker` to `google.maps.MarkerOptions`)
 - input field duplicates its text `<input>` so `[pattern]` is bound only when a pattern is configured, because `PatternValidator`'s input type (`string | RegExp`) excludes undefined and `''` writes a native `pattern=""`; collapse the two branches if Angular widens the type
+- the `crispr-forms-e2e` app has no type-check target, and its tsconfig can't type-check: it lists `@playwright/test` in `types`, and `moduleResolution: node` from `tsconfig.base.json` can't resolve `@angular/material/*`. Add a typecheck target with `moduleResolution: bundler` so the e2e specs are checked in CI
 
 
 ## Later

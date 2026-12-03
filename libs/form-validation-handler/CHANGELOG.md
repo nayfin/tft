@@ -1,5 +1,17 @@
 # Changelog
 
+## 21.4.0
+
+### Fixed
+- `someControlIsValid` throws an error naming the missing control when the form group has no control with one of the given names, instead of a `TypeError`.
+- The `allowedExtension` and `someControlIsValid` messages show a plain string value as it is, instead of throwing when the value isn't an array.
+- `ControlErrorsDirective` fails with a named error, instead of a `TypeError`, if its form control directive has no control.
+
+### Changed (may need code updates)
+- `someControlIsValid` and `minArrayLength` are typed to take an `AbstractControl`, matching Angular's `ValidatorFn`, instead of a `FormGroup` or `FormControl`. Calling them directly with any control now type-checks.
+- The `errorDictionary` input of `ControlErrorsFormDirective` is typed `ErrorDictionary | undefined`.
+- The library is built with strict type checking, so a few members have more precise types (for example `ref` on `ControlErrorsDirective` is `| undefined`).
+
 ## 21.3.0
 
 ### Added

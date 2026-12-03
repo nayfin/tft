@@ -76,6 +76,9 @@ import { minArrayLength } from '@tft/form-validation-handler/utils';
 { validators: [minArrayLength(2)] }
 ```
 
+## Type strictness
+The build uses `strict`, `noImplicitOverride`, `noImplicitReturns` and `noFallthroughCasesInSwitch`; don't use `!`, `as any` or `@ts-*` to get past them.
+
 ## Key files
 - `libs/form-validation-handler/src/lib/form-errors.ts` — default error messages, `ErrorDictionary` / `ErrorFactory` types and `getErrorMessage`
 - `libs/form-validation-handler/src/lib/directives/control-errors.directive.ts` — core auto-error directive
