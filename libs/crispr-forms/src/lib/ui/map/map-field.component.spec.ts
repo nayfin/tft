@@ -224,7 +224,7 @@ describe('MapFieldComponent state', () => {
       ]);
     });
 
-    it('warns once per markers emission in dev mode, naming the skipped markers by title, else index', () => {
+    it('warns in dev mode, naming the skipped markers by title, else index', () => {
       create({
         ...baseConfig,
         markers: () =>
@@ -243,10 +243,33 @@ describe('MapFieldComponent state', () => {
       component.positionedMarkers();
       component.currentMarkers();
       expect(warn).toHaveBeenCalledTimes(1);
+    });
 
-      // a new emission warns again
+    it('warns once per distinct set of skipped markers, while the positioned markers follow every emission', () => {
+      const moved: TftMapMarker = {
+        title: 'Moved',
+        position: { lat: 5, lng: 5 },
+        value: 4,
+      };
+      let loaded: TftMapMarker[] = [positioned, unpositionedTitled];
+      create({ ...baseConfig, markers: () => of(loaded) });
+
+      loadMarkers();
+      expect(warn).toHaveBeenCalledTimes(1);
+
+      // the map moved (idle re-runs markers) and the same marker is still skipped
+      loaded = [moved, unpositionedTitled];
+      loadMarkers();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(component.positionedMarkers()).toEqual([
+        { marker: moved, position: moved.position },
+      ]);
+
+      // a different set is skipped
+      loaded = [moved, unpositionedTitled, unpositionedUntitled];
       loadMarkers();
       expect(warn).toHaveBeenCalledTimes(2);
+      expect(String(warn.mock.calls[1][0])).toContain('at index 2');
     });
 
     it('does not warn when every marker has a position', () => {

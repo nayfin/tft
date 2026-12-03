@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { ControlType, UnitConversionFieldConfig } from '../../utils';
 import { UnitConversionFieldComponent } from './unit-conversion-field.component';
-import { getControl } from '../../../test-helpers';
+import { getControl, query } from '../../../test-helpers';
 
 describe('UnitConversionFieldComponent', () => {
   let component: UnitConversionFieldComponent;
@@ -75,6 +75,48 @@ describe('UnitConversionFieldComponent', () => {
       await fixture.whenStable();
 
       expect(getControl(group, 'field').value).toBe(0);
+    });
+  });
+
+  describe('selectableUnits', () => {
+    const units = [
+      { label: 'feet', value: 'ft' },
+      { label: 'inches', value: 'in' },
+    ];
+
+    async function render(selectableUnits: unknown) {
+      fixture = TestBed.createComponent(UnitConversionFieldComponent);
+      component = fixture.componentInstance;
+      group = new FormGroup({ field: new FormControl(null) });
+      // an untyped config (a SUB_GROUP's fields are untyped) can pass anything; setInput takes it as it is
+      fixture.componentRef.setInput('config', {
+        ...config,
+        showUnitSelect: true,
+        initialDisplayUnit: 'ft',
+        selectableUnits,
+      });
+      fixture.componentRef.setInput('group', group);
+      await fixture.whenStable();
+    }
+
+    async function renderedOptions(): Promise<string[]> {
+      query(fixture.nativeElement, '.mat-mdc-select-trigger').click();
+      await fixture.whenStable();
+      return Array.from(document.querySelectorAll('mat-option')).map(
+        (option) => option.textContent?.trim() ?? ''
+      );
+    }
+
+    it('renders the options of a selectableUnits function', async () => {
+      await render(() => units);
+
+      expect(await renderedOptions()).toEqual(['feet', 'inches']);
+    });
+
+    it('renders the options of a selectableUnits array, which an untyped config can pass', async () => {
+      await render(units);
+
+      expect(await renderedOptions()).toEqual(['feet', 'inches']);
     });
   });
 

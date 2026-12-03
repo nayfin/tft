@@ -329,7 +329,7 @@ interface MapFieldConfig extends CrisprControlConfig, FieldDescriptors, MatField
    *            language: 'en-US', region: 'us'. */
   searchAutocompleteRequest?: Omit<google.maps.places.AutocompleteRequest, 'input'>;
   debounceTime?: number;
-  markers?: (map: GoogleMap, group: FormGroup) => Observable<TftMapMarker[]>;
+  markers?: (map: GoogleMap, group: FormGroup) => Observable<TftMapMarker[]>; // each marker needs a `position`; markers without one are skipped (with a console warning in dev mode)
   infoWindowTemplateBuilder?: (props: TftMapMarker) => string;
   valueDisplayKey?: string;
   onMove?: (map: GoogleMap, group: FormGroup) => unknown;

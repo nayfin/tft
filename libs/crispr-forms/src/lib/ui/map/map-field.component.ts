@@ -24,9 +24,11 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import {
   BehaviorSubject,
   debounceTime,
+  defer,
   EMPTY,
   filter,
   map,
+  MonoTypeOperatorFunction,
   of,
   startWith,
   switchMap,
@@ -79,17 +81,34 @@ function partitionMarkers(markers: TftMapMarker[]) {
   return { markers, positioned, skipped };
 }
 
-/** In dev mode, warns about the markers that were skipped for having no position, naming each by title, else index */
-function warnSkippedMarkers({ skipped }: ReturnType<typeof partitionMarkers>) {
-  if (!skipped.length || !isDevMode()) return;
-  const names = skipped.map(({ marker, index }) =>
-    marker.title ? `"${marker.title}"` : `at index ${index}`
-  );
-  console.warn(
-    `crispr-map: skipped ${
-      skipped.length
-    } marker(s) because they have no position: ${names.join(', ')}`
-  );
+type MarkerPartition = ReturnType<typeof partitionMarkers>;
+
+/**
+ * In dev mode, warns about the markers that were skipped for having no position, naming each by title, else index.
+ * It warns once per distinct set of skipped markers, not per emission: the map's `idle` event re-runs `markers` on
+ * every pan and zoom, which would repeat the same warning. Each subscription tracks its own last set.
+ */
+function warnSkippedMarkers(): MonoTypeOperatorFunction<MarkerPartition> {
+  return (partitions) =>
+    defer(() => {
+      // the names of the last skipped set, '' while none were skipped
+      let lastNames = '';
+      return partitions.pipe(
+        tap(({ skipped }) => {
+          const names = skipped
+            .map(({ marker, index }) =>
+              marker.title ? `"${marker.title}"` : `at index ${index}`
+            )
+            .join(', ');
+          if (names === lastNames) return;
+          lastNames = names;
+          if (!names || !isDevMode()) return;
+          console.warn(
+            `crispr-map: skipped ${skipped.length} marker(s) because they have no position: ${names}`
+          );
+        })
+      );
+    });
 }
 
 const defaultConfig: Partial<MapFieldConfig> = {
@@ -276,8 +295,8 @@ export class MapFieldComponent extends CrisprControlComponent<MapFieldConfig> {
   );
 
   /**
-   * The markers loaded for the map, partitioned once per emission, so a skipped marker is warned about once
-   * per markers emission rather than each time a signal reading it re-evaluates
+   * The markers loaded for the map, partitioned once per emission. Skipped markers are warned about once per
+   * distinct set (see warnSkippedMarkers), not each time a signal reading them re-evaluates
    */
   private readonly loadedMarkers = toSignal(
     this.currentMap.pipe(
@@ -287,7 +306,7 @@ export class MapFieldComponent extends CrisprControlComponent<MapFieldConfig> {
         return (map && this.config().markers?.(map, this.group())) || of([]);
       }),
       map(partitionMarkers),
-      tap(warnSkippedMarkers)
+      warnSkippedMarkers()
     )
   );
 

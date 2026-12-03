@@ -288,11 +288,25 @@ class PlainDisplayItemComponent {
   index = 0;
 }
 
+@Component({
+  selector: 'crispr-test-input-index-display-item',
+  template: `<span class="item">{{ index() }}:{{ value()?.name }}</span>`,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class InputIndexDisplayItemComponent {
+  value = input<{ name: string } | null>();
+  index = input<number>();
+}
+
 describe.each<[string, Type<unknown>]>([
   ['extends CrisprDisplayFieldComponent', SubclassDisplayItemComponent],
   [
     'is a plain component with a value input and an index property',
     PlainDisplayItemComponent,
+  ],
+  [
+    'is a plain component with value and index inputs',
+    InputIndexDisplayItemComponent,
   ],
 ])(
   'FormGroupListComponent display items, when the displayItemComponent %s',

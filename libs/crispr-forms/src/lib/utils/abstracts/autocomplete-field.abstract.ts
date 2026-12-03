@@ -1,4 +1,5 @@
 import { computed, Directive, OnInit } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { defer, Observable } from 'rxjs';
 import {
@@ -42,6 +43,8 @@ export class AbstractAutocompleteComponent<C>
   /**
    * The options filtered by the search string, using either the default filter function or one passed in through config().
    * Built on the first subscription (the template's, after the inputs are set) and shared from then on.
+   * It ends when the field is destroyed: shareReplay keeps its source subscribed after the last subscriber leaves,
+   * so without this the search control and a live `options` observable would stay subscribed.
    */
   options$: Observable<SelectOption[]> = defer(() =>
     this.autocompleteInputControl.valueChanges.pipe(
@@ -55,7 +58,8 @@ export class AbstractAutocompleteComponent<C>
       distinctUntilChanged(),
       switchMap((searchText: string) =>
         observablifyOptions(this.config().options, this.group(), searchText)
-      )
+      ),
+      takeUntilDestroyed(this.destroyRef)
     )
   ).pipe(shareReplay(1));
 

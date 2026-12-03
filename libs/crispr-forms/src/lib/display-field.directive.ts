@@ -6,6 +6,7 @@ import {
   inject,
   input,
   OnInit,
+  reflectComponentType,
   Type,
   ViewContainerRef,
 } from '@angular/core';
@@ -24,6 +25,8 @@ export class CrisprDisplayFieldDirective implements OnInit {
   index = input<number>();
 
   private componentRef: ComponentRef<CrisprDisplayFieldComponent> | undefined;
+  /** Whether the created component declares `index` as an input (`index = input<number>()`) rather than a plain property */
+  private indexIsInput = false;
 
   constructor() {
     effect(() => {
@@ -41,7 +44,11 @@ export class CrisprDisplayFieldDirective implements OnInit {
       const componentRef = this.container.createComponent(component);
 
       this.componentRef = componentRef;
-      componentRef.instance.index = this.index();
+      this.indexIsInput =
+        reflectComponentType(component)?.inputs.some(
+          ({ templateName }) => templateName === 'index'
+        ) ?? false;
+      this.updateComponentIndex(this.index());
       this.updateComponentValue(this.value());
     }
   }
@@ -54,6 +61,11 @@ export class CrisprDisplayFieldDirective implements OnInit {
   private updateComponentIndex(index: number | undefined) {
     const componentRef = this.componentRef;
     if (!componentRef) return;
+    if (this.indexIsInput) {
+      // assigning would replace the component's input signal with a number
+      componentRef.setInput('index', index);
+      return;
+    }
     componentRef.instance.index = index;
     // index is a plain property, so an OnPush component only shows the new one when marked for check. The ref's own
     // changeDetectorRef is the host view's, which does not mark the component's view; its injector gives the component's.

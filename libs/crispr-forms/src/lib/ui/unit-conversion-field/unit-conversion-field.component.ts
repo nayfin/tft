@@ -81,9 +81,13 @@ export class UnitConversionFieldComponent
     if (config.showUnitSelect === true) {
       const group = this.group();
       const selectableUnits = config.selectableUnits;
-      // observablifyOptions calls a function with the group it is given, here the same group
+      // observablifyOptions calls a function with the group it is given, here the same group. The config type only
+      // allows a function, but an untyped config (a SUB_GROUP's fields, say) can pass an array, promise or observable,
+      // which observablifyOptions has always accepted, so anything else is passed through unchanged.
       this.unitOptions$ = observablifyOptions(
-        () => selectableUnits(group),
+        typeof selectableUnits === 'function'
+          ? () => selectableUnits(group)
+          : selectableUnits,
         group
       );
       values$ = combineLatest([
