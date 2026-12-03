@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import type { DatepickerFieldConfig } from '@tft/crispr-forms';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -15,6 +15,15 @@ import {
   closeDatepickerCalendar,
   getCalendarDayClasses,
 } from '../helpers/form.helpers';
+
+/** The element's bounding box, or a named error when it has none (it is not visible) */
+async function boundingBox(locator: Locator, description: string) {
+  const box = await locator.boundingBox();
+  if (!box) {
+    throw new Error(`Expected ${description} to be visible, but it has no bounding box`);
+  }
+  return box;
+}
 
 /** A fixed month, so the expected cell classes never depend on today's date. */
 const calendarYear = 2024;
@@ -119,13 +128,13 @@ export function testDatepickerField(config: DatepickerFieldConfig) {
     test('lays out the clear button on the input row, left of the toggle, without changing the field height', async ({ page }) => {
       const tolerance = 2;
       const field = getMatFormField(page, config.controlName);
-      const heightBefore = (await field.boundingBox()).height;
+      const heightBefore = (await boundingBox(field, 'the form field')).height;
 
       await enterDatepickerDate(page, config.controlName, '1/15/2024');
-      const clear = await getDatepickerClearButton(page, config.controlName).boundingBox();
-      const input = await getInput(page, config.controlName).boundingBox();
-      const toggle = await field.locator('mat-datepicker-toggle button').boundingBox();
-      const heightAfter = (await field.boundingBox()).height;
+      const clear = await boundingBox(getDatepickerClearButton(page, config.controlName), 'the clear button');
+      const input = await boundingBox(getInput(page, config.controlName), 'the input');
+      const toggle = await boundingBox(field.locator('mat-datepicker-toggle button'), 'the datepicker toggle');
+      const heightAfter = (await boundingBox(field, 'the form field')).height;
 
       // Same row as the input: the button is centred on the input's line, not pushed below it.
       const clearCentre = clear.y + clear.height / 2;

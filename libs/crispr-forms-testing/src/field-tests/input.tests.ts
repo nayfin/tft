@@ -25,9 +25,12 @@ export function testInputField(config: InputFieldConfig) {
     await expect(getInput(page, config.controlName)).toHaveAttribute('type', config.inputType ?? 'text');
   });
 
-  if (config.placeholder) {
+  // read into consts so the narrowing from each `if` holds inside the test callbacks
+  const { placeholder, min, max, maxLength } = config;
+
+  if (placeholder) {
     test('renders placeholder', async ({ page }) => {
-      await expect(getInput(page, config.controlName)).toHaveAttribute('placeholder', config.placeholder);
+      await expect(getInput(page, config.controlName)).toHaveAttribute('placeholder', placeholder);
     });
   }
 
@@ -44,40 +47,40 @@ export function testInputField(config: InputFieldConfig) {
     });
   }
 
-  if (config.min !== undefined) {
-    test(`shows error when value is below min (${config.min})`, async ({ page }) => {
-      await getInput(page, config.controlName).fill(String(config.min - 1));
+  if (min !== undefined) {
+    test(`shows error when value is below min (${min})`, async ({ page }) => {
+      await getInput(page, config.controlName).fill(String(min - 1));
       await touchInput(page, config.controlName);
       await expect(getError(page, config.controlName)).toBeVisible();
     });
 
-    test(`accepts value at min boundary (${config.min})`, async ({ page }) => {
-      await getInput(page, config.controlName).fill(String(config.min));
+    test(`accepts value at min boundary (${min})`, async ({ page }) => {
+      await getInput(page, config.controlName).fill(String(min));
       await touchInput(page, config.controlName);
       await expect(getError(page, config.controlName)).not.toBeVisible();
     });
   }
 
-  if (config.max !== undefined) {
-    test(`shows error when value exceeds max (${config.max})`, async ({ page }) => {
-      await getInput(page, config.controlName).fill(String(config.max + 1));
+  if (max !== undefined) {
+    test(`shows error when value exceeds max (${max})`, async ({ page }) => {
+      await getInput(page, config.controlName).fill(String(max + 1));
       await touchInput(page, config.controlName);
       await expect(getError(page, config.controlName)).toBeVisible();
     });
 
-    test(`accepts value at max boundary (${config.max})`, async ({ page }) => {
-      await getInput(page, config.controlName).fill(String(config.max));
+    test(`accepts value at max boundary (${max})`, async ({ page }) => {
+      await getInput(page, config.controlName).fill(String(max));
       await touchInput(page, config.controlName);
       await expect(getError(page, config.controlName)).not.toBeVisible();
     });
   }
 
-  if (config.maxLength !== undefined) {
-    test(`enforces maxLength of ${config.maxLength}`, async ({ page }) => {
-      const overLimit = 'a'.repeat(config.maxLength + 1);
+  if (maxLength !== undefined) {
+    test(`enforces maxLength of ${maxLength}`, async ({ page }) => {
+      const overLimit = 'a'.repeat(maxLength + 1);
       await getInput(page, config.controlName).fill(overLimit);
       const value = await getInput(page, config.controlName).inputValue();
-      expect(value.length).toBeLessThanOrEqual(config.maxLength);
+      expect(value.length).toBeLessThanOrEqual(maxLength);
     });
   }
 }

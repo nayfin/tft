@@ -36,24 +36,26 @@ export function testRadioField(config: RadioFieldConfig) {
     await expect(getRadioGroup(page, config.controlName)).toBeVisible();
   });
 
-  if (config.label) {
+  // read into consts so the narrowing from each `if` holds inside the test callbacks
+  const label = config.label;
+  const headingLabel = config.heading?.label;
+
+  if (label) {
     test('renders label', async ({ page }) => {
-      await expect(
-        field(page).getByText(config.label, { exact: true })
-      ).toBeVisible();
+      await expect(field(page).getByText(label, { exact: true })).toBeVisible();
     });
 
     test('has the label as its accessible name', async ({ page }) => {
       await expect(
-        page.getByRole('radiogroup', { name: config.label, exact: true })
+        page.getByRole('radiogroup', { name: label, exact: true })
       ).toHaveAttribute('data-testid', config.controlName);
     });
   }
 
-  if (config.heading?.label) {
+  if (headingLabel) {
     test('renders heading', async ({ page }) => {
       await expect(
-        field(page).getByText(config.heading.label, { exact: true })
+        field(page).getByText(headingLabel, { exact: true })
       ).toBeVisible();
     });
 
@@ -61,7 +63,7 @@ export function testRadioField(config: RadioFieldConfig) {
       test('has the heading as its accessible name', async ({ page }) => {
         await expect(
           page.getByRole('radiogroup', {
-            name: config.heading.label,
+            name: headingLabel,
             exact: true,
           })
         ).toHaveAttribute('data-testid', config.controlName);

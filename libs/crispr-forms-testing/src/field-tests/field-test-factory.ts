@@ -100,6 +100,9 @@ export function testField(config: AnyFieldConfig) {
  * ```
  */
 export function testForm(config: FormConfig) {
+  if (!config.fields) {
+    throw new Error('testForm: the form config has no fields to test');
+  }
   for (const field of config.fields) {
     testField(field);
   }
