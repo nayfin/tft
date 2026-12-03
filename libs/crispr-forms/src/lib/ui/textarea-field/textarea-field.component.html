@@ -1,11 +1,11 @@
 <crispr-field-container [config]="config()" [group]="group()">
-  <mat-form-field [attr.data-testid]="testId()" [color]="config().color" [appearance]="config().appearance"
+  <mat-form-field [attr.data-testid]="testId()" [color]="config().color" [appearance]="appearance()"
     [formGroup]="group()">
     @if (config().label) {<mat-label>{{config().label}}</mat-label>}
-    <textarea [rows]="config().rows" matInput [placeholder]="config().placeholder"
+    <textarea [rows]="config().rows" matInput [placeholder]="config().placeholder ?? ''"
       [formControlName]="config().controlName">
     </textarea>
-    @if (config().info) {<crispr-info [info]="config().info" />}
+    @if (config().info; as info) {<crispr-info [info]="info" />}
     @if (config().fieldSuffix) {<span matSuffix>{{config().fieldSuffix}}</span>}
     @if (config().hint && controlValid()) {<mat-hint>{{config().hint}}</mat-hint>}
 

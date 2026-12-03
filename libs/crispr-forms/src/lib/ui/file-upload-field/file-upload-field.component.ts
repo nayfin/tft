@@ -1,6 +1,15 @@
 /* eslint-disable @nx/enforce-module-boundaries */
 import { CommonModule } from '@angular/common';
-import { Component, ElementRef, OnInit, ChangeDetectionStrategy, signal, computed, inject, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  OnInit,
+  ChangeDetectionStrategy,
+  signal,
+  computed,
+  inject,
+  viewChild,
+} from '@angular/core';
 import {
   ControlValueAccessor,
   NgControl,
@@ -12,7 +21,10 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { Observable, of } from 'rxjs';
 import { FileDropzoneDirective } from '../file-dropzone';
-import { ControlErrorContainerDirective, ControlErrorsDirective } from '@tft/form-validation-handler';
+import {
+  ControlErrorContainerDirective,
+  ControlErrorsDirective,
+} from '@tft/form-validation-handler';
 
 import { FileUploadFieldConfig } from '../../utils';
 import { FieldContainerComponent } from '../field-container';
@@ -20,24 +32,24 @@ import { SelectedFileComponent } from '../selected-file';
 import { CrisprControlComponent } from '../../utils/abstracts/crispr-control.abstract';
 
 @Component({
-    selector: 'crispr-file-upload-field',
-    templateUrl: './file-upload-field.component.html',
-    styleUrls: ['./file-upload-field.component.scss'],
-    changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [
-        CommonModule,
-        FieldContainerComponent,
-        ReactiveFormsModule,
-        MatIconModule,
-        MatButtonModule,
-        MatFormFieldModule,
-        MatInputModule,
-        SelectedFileComponent,
-        ControlErrorContainerDirective,
-        ControlErrorsDirective,
-        FileDropzoneDirective
-    ],
-    standalone: true
+  selector: 'crispr-file-upload-field',
+  templateUrl: './file-upload-field.component.html',
+  styleUrls: ['./file-upload-field.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    CommonModule,
+    FieldContainerComponent,
+    ReactiveFormsModule,
+    MatIconModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+    SelectedFileComponent,
+    ControlErrorContainerDirective,
+    ControlErrorsDirective,
+    FileDropzoneDirective,
+  ],
+  standalone: true,
 })
 export class FileUploadFieldComponent
   extends CrisprControlComponent<FileUploadFieldConfig>
@@ -45,9 +57,9 @@ export class FileUploadFieldComponent
 {
   ngControl = inject(NgControl, { optional: true, self: true });
 
-  onChange: () => void;
+  onChange: (() => void) | undefined;
 
-  defaultConfig: Partial<FileUploadFieldConfig> = {
+  override defaultConfig: Partial<FileUploadFieldConfig> = {
     allowMultipleFiles: false,
     acceptedTypes: '*.*',
     dropZoneText: 'DROP FILE HERE',
@@ -61,10 +73,14 @@ export class FileUploadFieldComponent
     disableOnUpload: true,
   };
 
-  readonly fileInputRef = viewChild<ElementRef>('fileInput');
+  readonly fileInputRef =
+    viewChild.required<ElementRef<HTMLInputElement>>('fileInput');
 
   selectedFiles = signal<FileList | null>(null);
-  selectedFilesArray = computed(() => this.selectedFiles() ? Array.from(this.selectedFiles()) : []);
+  selectedFilesArray = computed(() => {
+    const files = this.selectedFiles();
+    return files ? Array.from(files) : [];
+  });
 
   /**
    * Whether the files have been uploaded. A signal so that changes made asynchronously (e.g. from the
@@ -85,45 +101,49 @@ export class FileUploadFieldComponent
   }
 
   fileProgress: Observable<number>[] = [];
-  disabled$: Observable<boolean>;
+  // replaced in ngOnInit, before the template or an uploadFiles callback can read it
+  disabled$: Observable<boolean> = of(false);
 
   // ngControl: NgControl = null;
   constructor() {
     super();
     const ngControl = this.ngControl;
 
-    if (this.ngControl != null) {
+    if (ngControl != null) {
       // Setting the value accessor directly (instead of using
       // the providers) to avoid running into a circular import.
       ngControl.valueAccessor = this;
     }
   }
 
-  ngOnInit() {
+  override ngOnInit() {
     super.ngOnInit();
-    this.disabled$ = this.config().disabledCallback
-      ? this.config().disabledCallback(this.group())
+    const disabledCallback = this.config().disabledCallback;
+    this.disabled$ = disabledCallback
+      ? disabledCallback(this.group())
       : of(false);
   }
 
-  filesChanged(files: FileList): void {
+  filesChanged(files: FileList | null): void {
     if (files && files.length > 0) {
       this.selectedFiles.set(files);
-      this.control().patchValue(files);
+      this.control()?.patchValue(files);
       this.config().filesChanged?.(this.group(), files);
     }
   }
 
   uploadFiles() {
-    if (this.selectedFiles() && this.config().uploadFiles) {
+    const files = this.selectedFiles();
+    const uploadFiles = this.config().uploadFiles;
+    if (files && uploadFiles) {
       this.uploaded.set(true);
-      this.config().uploadFiles(this.group(), this.selectedFiles(), this);
+      uploadFiles(this.group(), files, this);
     }
   }
 
   resetFileInput(): void {
     this.fileInputRef().nativeElement.value = '';
-    this.control().patchValue(null);
+    this.control()?.patchValue(null);
     this.uploaded.set(false);
   }
 

@@ -3,7 +3,10 @@ import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { ReactiveFormsModule } from '@angular/forms';
-import { ControlErrorContainerDirective, ControlErrorsDirective } from '@tft/form-validation-handler';
+import {
+  ControlErrorContainerDirective,
+  ControlErrorsDirective,
+} from '@tft/form-validation-handler';
 import { FieldContainerComponent } from '../field-container';
 import { CheckboxFieldConfig } from '../../utils';
 import { InfoComponent } from '../info';
@@ -25,16 +28,16 @@ const defaultConfig: Partial<CheckboxFieldConfig> = {
     ReactiveFormsModule,
     FieldContainerComponent,
     ControlErrorContainerDirective,
-    ControlErrorsDirective
+    ControlErrorsDirective,
   ],
-  standalone: true
+  standalone: true,
 })
 export class CheckboxFieldComponent
   extends CrisprControlComponent<CheckboxFieldConfig>
   implements OnInit
 {
-  defaultConfig = defaultConfig;
-  ngOnInit() {
+  override defaultConfig = defaultConfig;
+  override ngOnInit() {
     super.ngOnInit();
   }
 }

@@ -1,5 +1,5 @@
 <crispr-field-container [config]="config()" [group]="group()">
-  <mat-form-field [attr.data-testid]="testId()" [color]="config().color" [appearance]="config().appearance"
+  <mat-form-field [attr.data-testid]="testId()" [color]="config().color" [appearance]="appearance()"
     [formGroup]="group()">
     <mat-label>
       {{config().label}}
@@ -7,18 +7,32 @@
     <!-- Angular's NumberValueAccessor only matches a static type="number" attribute, so
          the element is duplicated rather than binding [type] (which falls back to string values). -->
     @if (config().inputType === 'number' && config().valueAsNumber) {
-      <input type="number" matInput [placeholder]="config().placeholder"
-        [formControlName]="config().controlName" [min]="config().min" [max]="config().max"
+      <input type="number" matInput [placeholder]="config().placeholder ?? ''"
+        [formControlName]="config().controlName" [min]="config().min ?? null" [max]="config().max ?? null"
         [step]="config().step" [autofocus]="config().autofocus" [autocomplete]="config().autoComplete">
-    } @else {
-      <input [type]="config().inputType" matInput [placeholder]="config().placeholder"
+    } @else if (config().pattern; as pattern) {
+      <!-- The <input> is duplicated so [pattern] is bound only when a pattern is configured.
+           Angular's PatternValidator switches itself off when its input is null/undefined, but the
+           input is typed string | RegExp, so undefined can't be bound under strict templates.
+           '' is NOT equivalent: it switches the directive on, which writes pattern="" to the element,
+           and the browser's constraint validation reads that as ^$ and marks every non-empty value
+           as a patternMismatch (:invalid), even though Angular's own validator ignores ''.
+           Keep this <input> in sync with the one in the @else branch below. -->
+      <input [type]="config().inputType ?? 'text'" matInput [placeholder]="config().placeholder ?? ''"
         [formControlName]="config().controlName" [min]="config().min" [max]="config().max"
-        [maxlength]="config().maxLength" [step]="config().step" [autofocus]="config().autofocus"
-        [pattern]="config().pattern" [spellcheck]="config().spellcheck" [autocomplete]="config().autoComplete"
+        [maxlength]="config().maxLength ?? null" [step]="config().step" [autofocus]="config().autofocus"
+        [pattern]="pattern" [spellcheck]="config().spellcheck" [autocomplete]="config().autoComplete"
+        [autocapitalize]="config().autoCapitalize">
+    } @else {
+      <!-- Same as the <input> above, without [pattern]; keep the two in sync. -->
+      <input [type]="config().inputType ?? 'text'" matInput [placeholder]="config().placeholder ?? ''"
+        [formControlName]="config().controlName" [min]="config().min" [max]="config().max"
+        [maxlength]="config().maxLength ?? null" [step]="config().step" [autofocus]="config().autofocus"
+        [spellcheck]="config().spellcheck" [autocomplete]="config().autoComplete"
         [autocapitalize]="config().autoCapitalize">
     }
     @if (config().fieldSuffix) {<span matSuffix>{{config().fieldSuffix}}</span>}
-    @if (config().info) {<crispr-info matSuffix [info]="config().info" />}
+    @if (config().info; as info) {<crispr-info matSuffix [info]="info" />}
     @if (config().hint && hintVisible()) {<mat-hint>{{config().hint}}</mat-hint>}
 
   </mat-form-field>

@@ -6,7 +6,7 @@
   <mat-form-field
     [attr.data-testid]="testId()"
     [color]="config().color"
-    [appearance]="config().appearance"
+    [appearance]="appearance()"
     [formGroup]="group()">
     @if (config().label) {<mat-label>{{config().label}}</mat-label>}
 
@@ -15,7 +15,7 @@
     <input
       matInput
       [formControl]="autocompleteInputControl"
-      [placeholder]="config().placeholder"
+      [placeholder]="config().placeholder ?? ''"
       [matAutocomplete]="auto"
       role="textbox"
       type="textbox"
@@ -25,7 +25,7 @@
       #autoInput>
 
     @if (config().fieldSuffix) {<span matSuffix>{{config().fieldSuffix}}</span>}
-    @if (config().info) {<crispr-info matSuffix  [info]="config().info " />}
+    @if (config().info; as info) {<crispr-info matSuffix  [info]="info" />}
 
     <mat-autocomplete
       #auto="matAutocomplete"

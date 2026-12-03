@@ -4,39 +4,45 @@ import { ReactiveFormsModule } from '@angular/forms';
 
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { ControlErrorContainerDirective, ControlErrorsDirective } from '@tft/form-validation-handler';
+import {
+  ControlErrorContainerDirective,
+  ControlErrorsDirective,
+} from '@tft/form-validation-handler';
 import { FieldContainerComponent } from '../field-container';
 import { InfoComponent } from '../info';
-import {
-  TextareaFieldConfig,
-} from '../../utils';
+import { TextareaFieldConfig } from '../../utils';
 import { CrisprControlComponent } from '../../utils/abstracts/crispr-control.abstract';
+import { injectFormFieldAppearance } from '../form-field-appearance';
 
 const defaultConfig: Partial<TextareaFieldConfig> = { rows: 5 };
 
 @Component({
-    selector: 'crispr-textarea-field',
-    templateUrl: './textarea-field.component.html',
-    styleUrls: ['./textarea-field.component.scss'],
-    changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [
-        InfoComponent,
-        ReactiveFormsModule,
-        FieldContainerComponent,
-        MatFormFieldModule,
-        MatInputModule,
-        ControlErrorContainerDirective,
-        ControlErrorsDirective
-    ],
-    standalone: true
+  selector: 'crispr-textarea-field',
+  templateUrl: './textarea-field.component.html',
+  styleUrls: ['./textarea-field.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    InfoComponent,
+    ReactiveFormsModule,
+    FieldContainerComponent,
+    MatFormFieldModule,
+    MatInputModule,
+    ControlErrorContainerDirective,
+    ControlErrorsDirective,
+  ],
+  standalone: true,
 })
 export class TextareaFieldComponent
   extends CrisprControlComponent<TextareaFieldConfig>
   implements OnInit
 {
-  defaultConfig = defaultConfig;
+  override defaultConfig = defaultConfig;
+  /** The configured appearance, resolved the way MatFormField resolves an unset one */
+  readonly appearance = injectFormFieldAppearance(
+    () => this.config().appearance
+  );
 
-  ngOnInit() {
+  override ngOnInit() {
     super.ngOnInit();
   }
 }

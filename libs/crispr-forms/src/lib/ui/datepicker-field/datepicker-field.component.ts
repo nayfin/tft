@@ -7,6 +7,7 @@ import {
   computed,
 } from '@angular/core';
 import {
+  DateFilterFn,
   MatCalendarCellClassFunction,
   MatDatepickerModule,
 } from '@angular/material/datepicker';
@@ -18,49 +19,71 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatInputModule } from '@angular/material/input';
-import { ControlErrorContainerDirective, ControlErrorsDirective } from '@tft/form-validation-handler';
-import { FieldContainerComponent } from '../field-container';
 import {
-  DatepickerFieldConfig,
-} from '../../utils';
+  ControlErrorContainerDirective,
+  ControlErrorsDirective,
+} from '@tft/form-validation-handler';
+import { FieldContainerComponent } from '../field-container';
+import { DatepickerFieldConfig } from '../../utils';
 import { CrisprControlComponent } from '../../utils/abstracts/crispr-control.abstract';
+import { injectFormFieldAppearance } from '../form-field-appearance';
 
 const defaultConfig: Partial<DatepickerFieldConfig> = {
   startView: 'month',
 };
 
 @Component({
-    selector: 'crispr-datepicker-field',
-    templateUrl: './datepicker-field.component.html',
-    styleUrls: ['./datepicker-field.component.scss'],
-    changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [
-        CommonModule,
-        FieldContainerComponent,
-        MatDatepickerModule,
-        MatFormFieldModule,
-        ReactiveFormsModule,
-        MatInputModule,
-        MatButtonModule,
-        MatDateFnsModule,
-        PortalModule,
-        ControlErrorContainerDirective,
-        ControlErrorsDirective
-    ],
-    standalone: true
+  selector: 'crispr-datepicker-field',
+  templateUrl: './datepicker-field.component.html',
+  styleUrls: ['./datepicker-field.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    CommonModule,
+    FieldContainerComponent,
+    MatDatepickerModule,
+    MatFormFieldModule,
+    ReactiveFormsModule,
+    MatInputModule,
+    MatButtonModule,
+    MatDateFnsModule,
+    PortalModule,
+    ControlErrorContainerDirective,
+    ControlErrorsDirective,
+  ],
+  standalone: true,
 })
 export class DatepickerFieldComponent
   extends CrisprControlComponent<DatepickerFieldConfig>
   implements OnInit, AfterContentInit
 {
-  defaultConfig = defaultConfig;
+  override defaultConfig = defaultConfig;
+  /** The configured appearance, resolved the way MatFormField resolves an unset one */
+  readonly appearance = injectFormFieldAppearance(
+    () => this.config().appearance
+  );
 
-  dateClass: MatCalendarCellClassFunction<Date>;
-  dateClass$: Observable<MatCalendarCellClassFunction<Date>>;
-  startAt$: Observable<Date>;
+  // the template reads these after ngOnInit, which sets them
+  dateClass: MatCalendarCellClassFunction<Date> | null = null;
+  /** Gives no cell a class, as the calendar does when it has no dateClass */
+  readonly noDateClass: MatCalendarCellClassFunction<Date> = () => '';
+  dateClass$: Observable<MatCalendarCellClassFunction<Date>> | undefined;
+  startAt$: Observable<Date | null> | undefined;
 
-  /** A portal containing the footer component type for this calendar. */
-  calendarFooterPortal: Portal<any>;
+  /** A portal containing the footer component type for this calendar, when the config has `datepickerActions`. */
+  calendarFooterPortal: Portal<unknown> | undefined;
+
+  /**
+   * The configured `datepickerFilter`, adapted to the `DateFilterFn<Date | null>` that
+   * `matDatepickerFilter` takes. The public config types the filter as `(date: Date) => boolean`,
+   * and that stays as it is, so a `null` date (nothing to filter) passes without calling it,
+   * and real dates go to the consumer's filter unchanged.
+   */
+  readonly datepickerFilter = computed<DateFilterFn<Date | null> | undefined>(
+    () => {
+      const filter = this.config().datepickerFilter;
+      return filter && ((date) => date === null || filter(date));
+    }
+  );
 
   /** Whether the control holds a date. `null`, `undefined` and `''` count as no value. */
   readonly hasValue = computed(() => {
@@ -75,12 +98,13 @@ export class DatepickerFieldComponent
    */
   clear() {
     const control = this.control();
+    if (!control) return;
     control.markAsTouched();
     control.markAsDirty();
     control.setValue(null);
   }
 
-  ngOnInit() {
+  override ngOnInit() {
     super.ngOnInit();
     const config = this.config();
     this.startAt$ =
@@ -89,17 +113,16 @@ export class DatepickerFieldComponent
         : config.startAt instanceof Function
         ? config.startAt(this.group())
         : of(null);
-    this.dateClass = config?.cellClassFunction || null;
+    this.dateClass = config.cellClassFunction || null;
     this.dateClass$ = config.dateClass
-      ? config?.dateClass(this.group())
+      ? config.dateClass(this.group())
       : of(() => '');
   }
 
   ngAfterContentInit() {
-    if (this.config().datepickerActions) {
-      this.calendarFooterPortal = new ComponentPortal(
-        this.config().datepickerActions
-      );
+    const datepickerActions = this.config().datepickerActions;
+    if (datepickerActions) {
+      this.calendarFooterPortal = new ComponentPortal(datepickerActions);
     }
   }
 

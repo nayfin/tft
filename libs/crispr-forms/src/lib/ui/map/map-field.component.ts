@@ -1,7 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   inject,
+  linkedSignal,
   signal,
   viewChild,
 } from '@angular/core';
@@ -21,13 +23,13 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import {
   BehaviorSubject,
   debounceTime,
+  EMPTY,
   filter,
   map,
   of,
   startWith,
   switchMap,
 } from 'rxjs';
-import { AsyncPipe } from '@angular/common';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { CrisprControlComponent } from '../../utils/abstracts/crispr-control.abstract';
 import { AutocompleteFieldComponent } from '../autocomplete-field/autocomplete-field.component';
@@ -36,6 +38,22 @@ import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { FieldContainerComponent } from '../field-container';
 import { MatButton } from '@angular/material/button';
 import { MatInput } from '@angular/material/input';
+import { injectFormFieldAppearance } from '../form-field-appearance';
+
+type MapCenter = google.maps.LatLng | google.maps.LatLngLiteral;
+
+/** GoogleMap's own default center (@angular/google-maps 21), which it uses when neither `center` nor `options.center` is set */
+const GOOGLE_MAP_DEFAULT_CENTER: MapCenter = {
+  lat: 37.421995,
+  lng: -122.084092,
+};
+
+/** GoogleMap's own default options (@angular/google-maps 21), which it uses when its `options` input is unset */
+const GOOGLE_MAP_DEFAULT_OPTIONS: google.maps.MapOptions = {
+  center: GOOGLE_MAP_DEFAULT_CENTER,
+  zoom: 17,
+  mapTypeId: 'roadmap',
+};
 
 const defaultConfig: Partial<MapFieldConfig> = {
   debounceTime: 500,
@@ -51,7 +69,6 @@ const defaultConfig: Partial<MapFieldConfig> = {
     MatFormField,
     MatInput,
     MatLabel,
-    AsyncPipe,
     AutocompleteFieldComponent,
     FieldContainerComponent,
     MatButton,
@@ -88,10 +105,21 @@ export class MapFieldComponent extends CrisprControlComponent<MapFieldConfig> {
   selectedMarker = signal<TftMapMarker | null>(null);
 
   mapOpen = signal(false);
-  defaultConfig = defaultConfig;
+  /** The configured map options, resolved the way GoogleMap resolves unset ones */
+  readonly mapOptions = computed(
+    () => this.config().options || GOOGLE_MAP_DEFAULT_OPTIONS
+  );
+  override defaultConfig = defaultConfig;
+  /** The configured appearance, resolved the way MatFormField resolves an unset one */
+  readonly appearance = injectFormFieldAppearance(
+    () => this.config().appearance
+  );
 
   // the config input is never set while fields initialize (this read always gave undefined), and reading a required input then throws
-  locationControl = new FormControl<MapFieldConfig['location']>(undefined);
+  // holds the suggestion the search field's autocomplete selects
+  locationControl = new FormControl<
+    google.maps.places.AutocompleteSuggestion | MapFieldConfig['location']
+  >(undefined);
   locationGroup = new FormGroup({
     location: this.locationControl,
   });
@@ -119,10 +147,17 @@ export class MapFieldComponent extends CrisprControlComponent<MapFieldConfig> {
             google.maps.places.AutocompleteSuggestion.fetchAutocompleteSuggestions(
               request
             ).then((response) =>
-              response.suggestions.map((suggestion) => ({
-                value: suggestion,
-                label: suggestion.placePrediction.text.text,
-              }))
+              // a suggestion without a place prediction used to fail the whole search; it has no text to show
+              response.suggestions.flatMap((suggestion) =>
+                suggestion.placePrediction
+                  ? [
+                      {
+                        value: suggestion,
+                        label: suggestion.placePrediction.text.text,
+                      },
+                    ]
+                  : []
+              )
             );
           resolve(options);
         });
@@ -132,10 +167,16 @@ export class MapFieldComponent extends CrisprControlComponent<MapFieldConfig> {
   };
 
   inputCenter = this.locationControl.valueChanges.pipe(
-    filter((value) => !!value && typeof value !== 'string'),
-    switchMap((value: google.maps.places.AutocompleteSuggestion) => {
+    filter(
+      (value): value is google.maps.places.AutocompleteSuggestion =>
+        !!value && typeof value !== 'string'
+    ),
+    switchMap((value) => {
+      // the search only offers suggestions that have a place prediction
+      const placePrediction = value.placePrediction;
+      if (!placePrediction) return EMPTY;
       const request: google.maps.GeocoderRequest = {
-        address: value.placePrediction.text.text,
+        address: placePrediction.text.text,
       };
       return this.geoCoder.geocode(request);
     }),
@@ -145,9 +186,45 @@ export class MapFieldComponent extends CrisprControlComponent<MapFieldConfig> {
       const center = location?.toJSON();
       return center;
     }),
-    // the config input is never set while fields initialize, so this always started with undefined (the template falls
+    // the config input is never set while fields initialize, so this always started with undefined (mapCenter falls
     // back to config().center); reading the required input here would throw
     startWith(undefined)
+  );
+
+  /**
+   * The center of the place last searched for while the map is open, or undefined before a search or when a
+   * search finds no place. Each opening creates a new map, and the search is subscribed only while it is open,
+   * so a reopened map starts from the configured center as it did when the template subscribed to the search.
+   */
+  private readonly searchedCenter = toSignal(
+    toObservable(this.mapOpen).pipe(
+      switchMap((open) => (open ? this.inputCenter : of(undefined)))
+    )
+  );
+
+  /** The last center defined since the map opened: the searched place, else the configured center */
+  private readonly lastDefinedCenter = linkedSignal<
+    { open: boolean; center: MapCenter | undefined },
+    MapCenter | undefined
+  >({
+    source: () => ({
+      open: this.mapOpen(),
+      center: this.searchedCenter() || this.config().center,
+    }),
+    computation: ({ open, center }, previous) =>
+      center ?? (previous?.source.open === open ? previous.value : undefined),
+  });
+
+  /**
+   * The center bound to the map. GoogleMap's `center` input doesn't accept undefined, and it ignores an
+   * undefined center anyway: on change it keeps the current center, and on init it falls back to
+   * `options.center`, then its default. So this binds the last defined center, starting from that fallback
+   * (`mapOptions()` already carries GoogleMap's default options when none are configured).
+   */
+  readonly mapCenter = computed<MapCenter>(
+    () =>
+      this.lastDefinedCenter() ??
+      (this.mapOptions().center || GOOGLE_MAP_DEFAULT_CENTER)
   );
 
   currentMap = new BehaviorSubject<GoogleMap | null>(null);
@@ -165,9 +242,23 @@ export class MapFieldComponent extends CrisprControlComponent<MapFieldConfig> {
     this.currentMap.pipe(
       debounceTime(500),
       switchMap((map) => {
-        return this.config()?.markers?.(map, this.group()) || of([]);
+        // markers is declared to receive the map, so it is called once the map has initialized
+        return (map && this.config().markers?.(map, this.group())) || of([]);
       })
     )
+  );
+
+  /**
+   * The loaded markers that have a position, each paired with it. A marker without a position is
+   * skipped: map-marker would create it but never show it on the map. This is the one place a
+   * skipped marker is detected.
+   */
+  readonly positionedMarkers = computed(() =>
+    (this.currentMarkers() ?? []).flatMap((marker) => {
+      const position = marker.position;
+      if (!position) return [];
+      return [{ marker, position }];
+    })
   );
 
   /**
@@ -182,19 +273,21 @@ export class MapFieldComponent extends CrisprControlComponent<MapFieldConfig> {
     const clickedPosition = clickedMarker.getPosition();
     if (!clickedPosition) return;
     // A simple title match is less prone to float precision issues than position
-    const originalMarker = this.currentMarkers().find(
+    // the markers have loaded, as one was clicked
+    const originalMarker = this.currentMarkers()?.find(
       (m) => m.title === clickedMarker.getTitle()
     );
 
     if (originalMarker) {
       this.selectedMarker.set(originalMarker);
-      this.infoWindow().open(clickedMarker);
+      // the info window is in the open map, which the clicked marker is in
+      this.infoWindow()?.open(clickedMarker);
     }
   }
 
   selectMarker(marker: TftMapMarker) {
     const valueToSet = marker.value || marker.title;
-    this.control().setValue(valueToSet);
+    this.control()?.setValue(valueToSet);
     this.closeMap();
     this.infoWindow()?.close();
   }

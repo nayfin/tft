@@ -5,16 +5,16 @@
     [attr.data-testid]="testId()"
     [color]="config().color"
     [class.crispr-datepicker-clearable]="config().clearable"
-    [appearance]="config().appearance"
+    [appearance]="appearance()"
     [formGroup]="group()">
     @if (config().label) {<mat-label>{{config().label}}</mat-label>}
     <input
       matInput
       [formControlName]="config().controlName"
-      [min]="config().min"
-      [max]="config().max"
+      [min]="config().min ?? null"
+      [max]="config().max ?? null"
       [matDatepicker]="picker"
-      [matDatepickerFilter]="config().datepickerFilter">
+      [matDatepickerFilter]="datepickerFilter()">
     <!--
       A control flow block is not projected by the attributes of the element inside it, so the form field would
       place a bare @if'd matSuffix button in the input's slot, under the text. ngProjectAs on the wrapper puts
@@ -36,9 +36,9 @@
     <mat-datepicker-toggle matSuffix [for]="picker" />
     <mat-datepicker
       [touchUi]="config().touchUi"
-      [startView]="config().startView"
+      [startView]="config().startView ?? 'month'"
       [startAt]="startAt$ | async"
-      [dateClass]="dateClass || (dateClass$ | async)"
+      [dateClass]="dateClass || (dateClass$ | async) || noDateClass"
       #picker>
       @if (calendarFooterPortal) {
         <mat-datepicker-actions>

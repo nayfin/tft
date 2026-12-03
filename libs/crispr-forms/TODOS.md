@@ -11,6 +11,8 @@
 - enable triggering blur on unit-conversion field and trigger validators
 - autocomplete new chip form should use cdk overlay setting to achieve styling
 - convert to signal forms 
+- map field binds the legacy `map-marker` with `TftMapMarker`s typed as `google.maps.marker.AdvancedMarkerElementOptions`; at the next major, migrate to `map-advanced-marker` (or retype `TftMapMarker` to `google.maps.MarkerOptions`)
+- input field duplicates its text `<input>` so `[pattern]` is bound only when a pattern is configured, because `PatternValidator`'s input type (`string | RegExp`) excludes undefined and `''` writes a native `pattern=""`; collapse the two branches if Angular widens the type
 
 
 ## Later

@@ -1,10 +1,10 @@
-@if (!!config()?.label) {
+@if (!!config().label) {
   <label
     [ngClass]="config().typographyClass">
     {{ config().label }}
-    @if (config().info) {
+    @if (config().info; as info) {
       <crispr-info matSuffix
-        [info]="config().info" />
+        [info]="info" />
     }
   </label>
 }

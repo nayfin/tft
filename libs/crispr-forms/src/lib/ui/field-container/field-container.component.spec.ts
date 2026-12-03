@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup } from '@angular/forms';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { ControlType, CrisprControlConfig } from '../../utils';
 import { FieldContainerComponent } from './field-container.component';
 
@@ -54,6 +54,31 @@ describe('FieldContainerComponent', () => {
 
     expect(fixture.nativeElement.style.display).toBe('none');
     expect(fixture.nativeElement.querySelector('.field-container')).toBeNull();
+  });
+
+  it('should stop enabling and disabling the control once it is destroyed', async () => {
+    const disabled = new Subject<boolean>();
+    await init({ ...config, disabledCallback: () => disabled });
+    disabled.next(true);
+    expect(group.get('field')?.disabled).toBe(true);
+
+    fixture.destroy();
+    disabled.next(false);
+
+    expect(group.get('field')?.disabled).toBe(true);
+    expect(disabled.observed).toBe(false);
+  });
+
+  it('should stop setting the computed value once it is destroyed', async () => {
+    const computed = new Subject<string>();
+    await init({ ...config, computeValue: () => computed });
+    computed.next('first');
+    expect(group.get('field')?.value).toBe('first');
+
+    fixture.destroy();
+    computed.next('second');
+
+    expect(group.get('field')?.value).toBe('first');
   });
 
   it('should set the control to the computed value', async () => {

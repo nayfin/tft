@@ -1,6 +1,6 @@
 <crispr-field-container [config]="config()" [group]="group()">
 
-  <mat-form-field cdkOverlayOrigin [attr.data-testid]="testId()" [color]="config().color" [appearance]="config().appearance" [formGroup]="group()">
+  <mat-form-field cdkOverlayOrigin #overlayOriginRef="cdkOverlayOrigin" [attr.data-testid]="testId()" [color]="config().color" [appearance]="appearance()" [formGroup]="group()">
     @if (config().label) {<mat-label>{{config().label}}</mat-label>}
 
     <mat-chip-grid #chipList>
@@ -16,13 +16,13 @@
       <input class="hidden-error-directive-anchor" (blur)="blurField()" [formControlName]="config().controlName"
         type="text" />
 
-      <input matInput [formControl]="autocompleteInputControl" [placeholder]="config().placeholder"
+      <input matInput [formControl]="autocompleteInputControl" [placeholder]="config().placeholder ?? ''"
         [matChipInputFor]="chipList" [matAutocomplete]="auto" (keydown.tab)="handleTab($event)"
-        [matChipInputSeparatorKeyCodes]="config().separatorKeyCodes" (matChipInputTokenEnd)="handleTokenEnd($event)"
+        [matChipInputSeparatorKeyCodes]="config().separatorKeyCodes ?? []" (matChipInputTokenEnd)="handleTokenEnd($event)"
         role="searchbox" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" (blur)="blurField()"
         #autoInput />
       @if (config().fieldSuffix) {<span matSuffix>{{config().fieldSuffix}}</span>}
-      @if (config().info) {<crispr-info matSuffix [info]="config().info " />}
+      @if (config().info; as info) {<crispr-info matSuffix [info]="info" />}
 
     </mat-chip-grid>
     <mat-autocomplete #auto="matAutocomplete" [autoActiveFirstOption]="this.config().autoActiveFirstOption"
@@ -57,7 +57,7 @@
 
   <ng-template
     cdkConnectedOverlay
-    [cdkConnectedOverlayOrigin]="overlayOrigin()"
+    [cdkConnectedOverlayOrigin]="overlayOriginRef"
     [cdkConnectedOverlayOpen]="showCreateForm()"
     [cdkConnectedOverlayWidth]="overlayWidth"
     [cdkConnectedOverlayPositions]="createFormPositions"

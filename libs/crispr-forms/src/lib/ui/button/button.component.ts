@@ -1,4 +1,9 @@
-import { ChangeDetectionStrategy, Component, input, OnInit } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  input,
+  OnInit,
+} from '@angular/core';
 import { ReactiveFormsModule, FormGroup } from '@angular/forms';
 import { Observable } from 'rxjs';
 import { map, startWith } from 'rxjs/operators';
@@ -11,34 +16,37 @@ import { ControlErrorContainerDirective } from '@tft/form-validation-handler';
 import { CrisprFieldComponent, ButtonConfig } from '../../utils';
 
 @Component({
-    selector: 'crispr-button',
-    templateUrl: './button.component.html',
-    styleUrls: ['./button.component.scss'],
-    changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [
-        CommonModule,
-        MatButtonModule,
-        MatIconModule,
-        MatTooltipModule,
-        ReactiveFormsModule,
-        ControlErrorContainerDirective
-    ],
-    standalone: true
+  selector: 'crispr-button',
+  templateUrl: './button.component.html',
+  styleUrls: ['./button.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    CommonModule,
+    MatButtonModule,
+    MatIconModule,
+    MatTooltipModule,
+    ReactiveFormsModule,
+    ControlErrorContainerDirective,
+  ],
+  standalone: true,
 })
 export class ButtonComponent
   extends CrisprFieldComponent<ButtonConfig>
   implements OnInit
 {
-  defaultConfig: Partial<ButtonConfig> = {
+  override defaultConfig: Partial<ButtonConfig> = {
     buttonType: 'raised',
     type: 'submit',
   };
-  formValid$: Observable<boolean>;
+  // set in ngOnInit
+  formValid$: Observable<boolean> | undefined;
 
-  group = input<FormGroup>(null);
+  group = input.required<FormGroup>();
 
   get matButtonClass() {
-    return this.config().buttonType ? `mat-${this.config().buttonType}-button` : '';
+    return this.config().buttonType
+      ? `mat-${this.config().buttonType}-button`
+      : '';
   }
 
   ngOnInit() {
@@ -49,8 +57,9 @@ export class ButtonComponent
   }
 
   handleClick(group: FormGroup, event: MouseEvent) {
-    if (this.config().callback) {
-      this.config().callback(group, event);
+    const callback = this.config().callback;
+    if (callback) {
+      callback(group, event);
     }
   }
 }

@@ -2,8 +2,8 @@
   @if (config().label) {
   <label>
     {{config().label}}
-    @if (config().info) {
-    <crispr-info [info]="config().info" />
+    @if (config().info; as info) {
+    <crispr-info [info]="info" />
     }
   </label>
   }

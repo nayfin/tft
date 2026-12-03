@@ -1,6 +1,15 @@
 /* eslint-disable @nx/enforce-module-boundaries */
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, ElementRef, inject, OnInit, signal, untracked, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  inject,
+  OnInit,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import {
   ControlValueAccessor,
   NgControl,
@@ -15,9 +24,20 @@ import { MatInputModule } from '@angular/material/input';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer } from '@angular/platform-browser';
 import imageCompression from 'browser-image-compression';
-import { combineLatest, concat, defer, from, Observable, of, Subject } from 'rxjs';
+import {
+  combineLatest,
+  concat,
+  defer,
+  from,
+  Observable,
+  of,
+  Subject,
+} from 'rxjs';
 import { map, shareReplay, startWith, switchMap, tap } from 'rxjs/operators';
-import { ControlErrorContainerDirective, ControlErrorsDirective } from '@tft/form-validation-handler';
+import {
+  ControlErrorContainerDirective,
+  ControlErrorsDirective,
+} from '@tft/form-validation-handler';
 import { FileDropzoneDirective } from '../file-dropzone';
 import { SelectedFileComponent } from '../selected-file';
 import { FieldContainerComponent } from '../field-container';
@@ -27,6 +47,7 @@ import {
   ImageUploadFieldConfig,
 } from '../../utils';
 import { CrisprControlComponent } from '../../utils/abstracts/crispr-control.abstract';
+import { injectFormFieldAppearance } from '../form-field-appearance';
 
 /** The outcome of processing one selected file */
 interface ProcessedImage {
@@ -39,24 +60,24 @@ interface ProcessedImage {
 }
 
 @Component({
-    selector: 'crispr-image-upload-field',
-    templateUrl: './image-upload-field.component.html',
-    styleUrls: ['./image-upload-field.component.scss'],
-    changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [
-        CommonModule,
-        FieldContainerComponent,
-        ReactiveFormsModule,
-        MatIconModule,
-        MatButtonModule,
-        MatFormFieldModule,
-        MatInputModule,
-        SelectedFileComponent,
-        FileDropzoneDirective,
-        ControlErrorContainerDirective,
-        ControlErrorsDirective
-    ],
-    standalone: true
+  selector: 'crispr-image-upload-field',
+  templateUrl: './image-upload-field.component.html',
+  styleUrls: ['./image-upload-field.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    CommonModule,
+    FieldContainerComponent,
+    ReactiveFormsModule,
+    MatIconModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+    SelectedFileComponent,
+    FileDropzoneDirective,
+    ControlErrorContainerDirective,
+    ControlErrorsDirective,
+  ],
+  standalone: true,
 })
 export class ImageUploadFieldComponent
   extends CrisprControlComponent<ImageUploadFieldConfig>
@@ -65,9 +86,14 @@ export class ImageUploadFieldComponent
   ngControl = inject(NgControl, { optional: true, self: true });
   private domSanitizer = inject(DomSanitizer);
 
-  onChange: () => void;
+  onChange: (() => void) | undefined;
 
-  defaultConfig: Partial<ImageUploadFieldConfig> = {
+  /** The configured appearance, resolved the way MatFormField resolves an unset one */
+
+  readonly appearance = injectFormFieldAppearance(
+    () => this.config().appearance
+  );
+  override defaultConfig: Partial<ImageUploadFieldConfig> = {
     // allowMultipleFiles: false,
     acceptedTypes: 'image/*',
     dropZoneText: 'DROP FILE HERE',
@@ -150,33 +176,35 @@ export class ImageUploadFieldComponent
     // A selected file also gets a timer (`compressionTimeoutMs`, read when the selection starts). When it
     // fires first the compression is aborted and the file is reported as failed, and whatever the
     // compression settles with afterwards is ignored.
-    switchMap((file) =>
-      new Observable<ProcessedImage>((subscriber) => {
-        const controller = new AbortController();
-        let finished = false;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const timeoutMs = this.config().compressionTimeoutMs;
-        if (file && timeoutMs > 0) {
-          timer = setTimeout(() => {
-            if (finished) return;
+    switchMap(
+      (file) =>
+        new Observable<ProcessedImage>((subscriber) => {
+          const controller = new AbortController();
+          let finished = false;
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const timeoutMs = this.config().compressionTimeoutMs;
+          // an unset timeout never compared greater than 0
+          if (file && timeoutMs !== undefined && timeoutMs > 0) {
+            timer = setTimeout(() => {
+              if (finished) return;
+              finished = true;
+              controller.abort();
+              subscriber.next({ file: null, failed: file, timedOut: true });
+              subscriber.complete();
+            }, timeoutMs);
+          }
+          this.processFile(file, controller.signal).then((result) => {
+            if (finished || controller.signal.aborted) return;
             finished = true;
-            controller.abort();
-            subscriber.next({ file: null, failed: file, timedOut: true });
+            subscriber.next(result);
             subscriber.complete();
-          }, timeoutMs);
-        }
-        this.processFile(file, controller.signal).then((result) => {
-          if (finished || controller.signal.aborted) return;
-          finished = true;
-          subscriber.next(result);
-          subscriber.complete();
-        });
-        // completing, a new selection, a clear or a destroy all end up here, so the timer never outlives the selection
-        return () => {
-          clearTimeout(timer);
-          if (!finished) controller.abort();
-        };
-      })
+          });
+          // completing, a new selection, a clear or a destroy all end up here, so the timer never outlives the selection
+          return () => {
+            clearTimeout(timer);
+            if (!finished) controller.abort();
+          };
+        })
     ),
     // unsubscribing from the switchMap on destroy aborts any in-flight compression
     takeUntilDestroyed(),
@@ -192,17 +220,17 @@ export class ImageUploadFieldComponent
           timedOut
             ? `Compressing "${failed.name}" took too long. Please try again or choose a smaller image.`
             : `Unable to process "${failed.name}". Please try a different image.`,
-          () => control.updateValueAndValidity()
+          () => control?.updateValueAndValidity()
         );
       } else if (file) {
         this.progress.set(undefined);
         // only set the value if there is a file because resetToInitialValue sets the control value
         // to initial value and clears the compressed image, so setting it to null here would undo that
-        this.setProcessingState('idle', null, () => control.setValue(file));
+        this.setProcessingState('idle', null, () => control?.setValue(file));
         this.config().filesChanged?.(this.group(), file);
       }
       if (file || this.value()) {
-        control.markAsTouched();
+        control?.markAsTouched();
       }
     }),
     map(({ file }) => file),
@@ -235,9 +263,12 @@ export class ImageUploadFieldComponent
         useWebWorker,
       } = this.config();
       const fileSizeMb = convertBytesToMb(file.size);
+      // an unset size never compared less than the file's size
       const shouldCompress =
         compressImage &&
+        targetCompressedImageFileSizeMb !== undefined &&
         targetCompressedImageFileSizeMb < fileSizeMb &&
+        minCompressionThresholdMb !== undefined &&
         minCompressionThresholdMb < fileSizeMb;
       let processed: File = file;
       if (shouldCompress) {
@@ -283,32 +314,60 @@ export class ImageUploadFieldComponent
   }
 
   // This is what is displayed by the image preview
-  imageSrcUrl$: Observable<string | null>;
+  imageSrcUrl$: Observable<string | null> = combineLatest([
+    this.compressedImageUrlString$.pipe(startWith(null)),
+    // defer: start with the control's value at subscribe time, the template resubscribes after
+    // every processing phase and must not replay the value the control had at init
+    defer(() => {
+      const control = this.control();
+      // ngOnInit has already thrown when the group has no control
+      if (!control) return of(null);
+      return control.valueChanges.pipe(
+        startWith(control.value),
+        map((controlValue): string | null => {
+          if (!controlValue) return null;
+          if (controlValue instanceof File) return null;
+          return (
+            this.config().mapInputValueToUrl?.(controlValue) ||
+            (controlValue as string)
+          );
+        })
+      );
+    }),
+  ]).pipe(
+    map(([compressedImageUrlString, controlUrl]) => {
+      return compressedImageUrlString || controlUrl || null;
+    })
+  );
 
-  readonly fileInputRef = viewChild<ElementRef>('fileInput');
+  readonly fileInputRef =
+    viewChild.required<ElementRef<HTMLInputElement>>('fileInput');
 
-  disabled$: Observable<boolean>;
+  // set in ngOnInit
+  disabled$: Observable<boolean> | undefined;
 
   constructor() {
     super();
     const ngControl = this.ngControl;
 
-    if (this.ngControl != null) {
+    if (ngControl != null) {
       // Setting the value accessor directly (instead of using
       // the providers) to avoid running into a circular import.
       ngControl.valueAccessor = this;
     }
   }
 
-  ngOnInit() {
+  override ngOnInit() {
     super.ngOnInit();
     const control = this.control();
+    // the base ngOnInit has already thrown when the group has no control
+    if (!control) return;
     // The processing validator goes before the config's validators. Angular merges the errors of
     // validators in order and the error display shows the first key, so an appended validator would
     // show "required" while an image compresses. The config's validators are removed and added back
     // after it, individually, so `hasValidator(Validators.required)` keeps working.
-    const configValidators = (this.config().validators ?? []).filter((validator) =>
-      control.hasValidator(validator)
+    const configValidators = (this.config().validators ?? []).filter(
+      (validator) => control.hasValidator(validator)
     );
     control.removeValidators(configValidators);
     control.addValidators(this.imageProcessingValidator);
@@ -325,32 +384,13 @@ export class ImageUploadFieldComponent
         this.config().processingStateChange?.('idle', this.group());
       }
     });
-    this.imageSrcUrl$ = combineLatest([
-      this.compressedImageUrlString$.pipe(startWith(null)),
-      // defer: start with the control's value at subscribe time, the template resubscribes after
-      // every processing phase and must not replay the value the control had at init
-      defer(() => this.control().valueChanges.pipe(
-        startWith(this.control().value),
-        map((controlValue): string => {
-          if (!controlValue) return null;
-          if (controlValue instanceof File) return null;
-          return (
-            this.config().mapInputValueToUrl?.(controlValue) ||
-            (controlValue as string)
-          );
-        })
-      ))
-    ]).pipe(
-      map(([compressedImageUrlString, controlUrl]) => {
-        return compressedImageUrlString || controlUrl || null;
-      })
-    );
-    this.disabled$ = this.config().disabledCallback
-      ? this.config().disabledCallback(this.group())
+    const disabledCallback = this.config().disabledCallback;
+    this.disabled$ = disabledCallback
+      ? disabledCallback(this.group())
       : of(false);
   }
 
-  filesChanged(files: FileList): void {
+  filesChanged(files: FileList | null): void {
     if (files && files.length > 0) {
       const imageFile = files[0];
       this.latestFile = imageFile;
@@ -361,8 +401,8 @@ export class ImageUploadFieldComponent
       // touched first: the error display only shows errors of a touched control, and patchValue is what
       // emits the status event that makes it show the processing error
       this.setProcessingState('processing', null, () => {
-        this.control().markAsTouched();
-        this.control().patchValue(null);
+        this.control()?.markAsTouched();
+        this.control()?.patchValue(null);
       });
       this.inputImageFileSubject.next(imageFile);
     }
@@ -374,8 +414,8 @@ export class ImageUploadFieldComponent
     this.fileInputRef().nativeElement.value = '';
     this.progress.set(undefined);
     this.setProcessingState('idle', null, () => {
-      this.control().patchValue(null);
-      this.control().markAsTouched();
+      this.control()?.patchValue(null);
+      this.control()?.markAsTouched();
     });
   }
 
@@ -384,7 +424,7 @@ export class ImageUploadFieldComponent
     this.inputImageFileSubject.next(null);
     this.progress.set(undefined);
     this.setProcessingState('idle', null, () =>
-      this.control().patchValue(initialValue)
+      this.control()?.patchValue(initialValue)
     );
   }
 
