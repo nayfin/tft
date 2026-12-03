@@ -5,7 +5,7 @@ export default {
   title: 'SubGroupComponent'
 }
 
-export const primary = () => ({
+export const Primary = () => ({
   moduleMetadata: {
     imports: []
   },

@@ -3,8 +3,8 @@
     [ngClass]="config().classes"
     [class.inline-field]="inlineField()"
     class="field-container">
-    @if (config().heading) {
-      <crispr-heading [config]="config().heading" />
+    @if (config().heading; as heading) {
+      <crispr-heading [config]="heading" />
     }
     <ng-content />
   </div>

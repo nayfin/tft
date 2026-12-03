@@ -5,7 +5,7 @@ export default {
   title: 'FormGroupListComponent'
 }
 
-export const primary = () => ({
+export const Primary = () => ({
   moduleMetadata: {
     imports: []
   },

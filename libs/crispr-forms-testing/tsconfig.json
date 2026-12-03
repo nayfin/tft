@@ -4,7 +4,11 @@
     "target": "ES2022",
     "lib": ["dom", "es2022"],
     "moduleResolution": "bundler",
-    "useDefineForClassFields": false
+    "useDefineForClassFields": false,
+    "strict": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true
   },
   "include": ["**/*.ts"],
   "exclude": ["node_modules", "**/*.spec.ts"]

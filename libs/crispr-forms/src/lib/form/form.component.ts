@@ -11,15 +11,32 @@ import {
   untracked,
   ElementRef,
   viewChild,
-  inject
+  inject,
 } from '@angular/core';
-import { outputFromObservable, takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { ReactiveFormsModule, FormGroup, StatusChangeEvent } from '@angular/forms';
-import { distinctUntilChanged, filter, skip, startWith, switchMap } from 'rxjs/operators';
+import {
+  outputFromObservable,
+  takeUntilDestroyed,
+  toObservable,
+} from '@angular/core/rxjs-interop';
+import {
+  ReactiveFormsModule,
+  FormGroup,
+  StatusChangeEvent,
+} from '@angular/forms';
+import {
+  distinctUntilChanged,
+  filter,
+  skip,
+  startWith,
+  switchMap,
+} from 'rxjs/operators';
 import { CommonModule } from '@angular/common';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { CrisprFieldDirective } from '../field.directive';
-import { ControlErrorContainerDirective, ControlErrorsFormDirective } from '@tft/form-validation-handler';
+import {
+  ControlErrorContainerDirective,
+  ControlErrorsFormDirective,
+} from '@tft/form-validation-handler';
 import { InitialControlValuePipe } from '../pipes/initial-control-value.pipe';
 import {
   ControlGroupValue,
@@ -68,15 +85,15 @@ function sameInvalidFields(a: InvalidField[], b: InvalidField[]): boolean {
     ReactiveFormsModule,
     ControlErrorContainerDirective,
     ControlErrorsFormDirective,
-    InitialControlValuePipe
-  ]
+    InitialControlValuePipe,
+  ],
 })
 export class CrisprFormComponent implements OnInit {
   private readonly snackBar = inject(MatSnackBar);
 
   config = input.required<FormConfig>();
   form = input<FormGroup>(new FormGroup({}));
-  value = input<ControlGroupValue>(null);
+  value = input<ControlGroupValue | null>(null);
 
   submitted = output<FormGroup>();
   /**
@@ -93,7 +110,9 @@ export class CrisprFormComponent implements OnInit {
   private readonly formEventCount = signal(0);
   private readonly formEventsSubscription = toObservable(this.form)
     .pipe(
-      switchMap((f) => f.events.pipe(filter((event) => event instanceof StatusChangeEvent))),
+      switchMap((f) =>
+        f.events.pipe(filter((event) => event instanceof StatusChangeEvent))
+      ),
       takeUntilDestroyed()
     )
     .subscribe(() => this.bumpFormEventCount());
@@ -152,7 +171,8 @@ export class CrisprFormComponent implements OnInit {
     toObservable(this.form).pipe(switchMap((f) => f.statusChanges))
   );
 
-  readonly submitTrigger = viewChild<ElementRef<HTMLButtonElement>>('submitTrigger');
+  readonly submitTrigger =
+    viewChild.required<ElementRef<HTMLButtonElement>>('submitTrigger');
 
   ngOnInit() {
     // build out the form, note that we pass in the form as the third argument and the function modifies it
@@ -185,7 +205,8 @@ export class CrisprFormComponent implements OnInit {
       data: {
         fields: invalidFields,
         maxErrors: options.maxErrors ?? DEFAULT_INVALID_ERRORS_MAX,
-        dismissLabel: options.dismissLabel ?? DEFAULT_INVALID_ERRORS_DISMISS_LABEL,
+        dismissLabel:
+          options.dismissLabel ?? DEFAULT_INVALID_ERRORS_DISMISS_LABEL,
       },
     });
   }

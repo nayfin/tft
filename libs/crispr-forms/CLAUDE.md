@@ -196,6 +196,14 @@ Every `<button>` in the library's templates, inline templates included, must set
 - Use `type="submit"` only when the button is meant to submit, as the `BUTTON` field's submit type and the form's hidden submit trigger do.
 - `src/lib/button-types.spec.ts` scans every template under `libs/crispr-forms/src` and fails with `file:line` for any button without a `type`, `[type]` or `[attr.type]`. If it fails, fix the template, do not weaken the scanner.
 
+## Type strictness
+The library, spec (`crispr-forms:typecheck`) and `crispr-forms-testing` builds use `strict`, `noImplicitOverride`, `noImplicitReturns` and `noFallthroughCasesInSwitch`. Lint fails on `@typescript-eslint/no-explicit-any`, `no-non-null-assertion` and `no-unused-vars`.
+- No `!`, `prop!:`, `as any`, `$any()` or `@ts-ignore`/`@ts-expect-error`. Fix the type, guard, initialize, use `input.required`/`viewChild.required`, or `takeUntilDestroyed` instead of a stored subscription.
+- Guards: at init or config time (a missing control, an unknown `controlType`), throw a named error where the old code would have thrown a TypeError. In event handlers (clicks, keys, async callbacks) where the field simply has nothing to act on, a no-op guard is fine.
+- An optional config property bound to a Material input resolves `undefined` the way the Material component does (e.g. `injectFormFieldAppearance` in `src/lib/ui/form-field-appearance.ts`), never with a hardcoded fallback that changes behaviour. Where a Material input can't take `undefined`, bind conditionally (see `pattern` in the input field's template).
+- Public config model types (`src/lib/utils/models/`) must not get stricter for consumers. Where they keep `any`, it sits behind `// eslint-disable-next-line @typescript-eslint/no-explicit-any -- public config type; narrowing breaks consumers`.
+- Specs use `src/test-helpers.ts` (`present`, `getControl`, `query`) to narrow nullable values; it is excluded from the library build.
+
 ## Export skill
 `libs/crispr-forms/export-skill/` contains the published skill docs:
 - `SKILL.md` — feature narrative, usage examples, guidelines

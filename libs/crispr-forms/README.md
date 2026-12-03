@@ -326,6 +326,9 @@ Consumer-facing changes from the last few releases. See [CHANGELOG.md](./CHANGEL
 - **Image processing times out after 30 seconds by default.** A compression that took longer now fails with a "took too long" message. Raise `compressionTimeoutMs`, or set it to `0`, for the old behaviour.
 - **The image processing error comes before `required`.** A required image upload shows the processing message while compressing and the failure message after a failure, instead of "This field is required". Selecting a file also marks the control touched first, so the error shows at once on an untouched field.
 - **`filesChanged` now fires** on `IMAGE_UPLOAD` and `FILE_UPLOAD`. It was declared before but never called, so existing callbacks will start running.
+- **`CrisprDisplayFieldComponent` is a plain display base class (21.7.0).** It no longer extends `CrisprControlComponent`, and has only the `value` input and the `index` property. The `config`, `group` and `control` it inherited were never set for a display item; read `value` instead.
+- **Map markers without a `position` are skipped (21.7.0).** They were never shown. In dev mode the field warns once per `markers` emission, naming them.
+- **Strict type checking (21.7.0).** The library is built with `strict`, so a few members have more precise types (for example `| undefined` on values set after initialisation). `config` and `group` are required inputs on the field components and `crisprField`; `<crispr-form>` usage is unaffected.
 
 ### Fixes
 
@@ -337,6 +340,9 @@ Consumer-facing changes from the last few releases. See [CHANGELOG.md](./CHANGEL
 - **Hints react to outside changes.** Hints on the input, select, textarea, file upload, autocomplete, chiplist, datepicker and unit conversion fields now update when the control is changed from outside the template (`markAsTouched`, `setErrors`, `patchValue`, async validators). `CrisprControlComponent` exposes `controlValid`, `controlTouched` and `hintVisible` signals for this.
 - **`errorDictionary`** (`@tft/form-validation-handler`) is now reactive. A late-bound or changed dictionary is picked up, where before it was read once. `ControlErrorsDirective` also no longer throws when used outside a form.
 - **Slider** `displayWith` falls back to the raw value when it is unset.
+- **Subscriptions end with the field (21.7.0).** `disabledCallback` and `computeValue` kept running after a field was destroyed, for example after its group list item was removed.
+- **Display item `index` stays current (21.7.0).** Deleting a group list item now updates the `index` of the display components after it.
+- **Named errors (21.7.0).** A config naming a control the group doesn't have, or a `controlType` with no component, fails with an error naming it instead of a `TypeError`. The map's location search no longer fails entirely on a suggestion without a place prediction.
 - **Map field:** the unused `onSelectLocation` handler is removed (the map was already recentred on the chosen location), and the `markers` callback receives the `GoogleMap` component on initialisation. The docs app has a new `searchAutocompleteRequest` example.
 
 ### Lazy loading restored (21.2.0)

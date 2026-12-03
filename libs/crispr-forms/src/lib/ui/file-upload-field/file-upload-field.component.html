@@ -16,10 +16,10 @@
       style="display: none"
       [accept]="config().acceptedTypes"
       [multiple]="config().allowMultipleFiles"
-      (change)="filesChanged($event.target.files)"/>
+      (change)="filesChanged(fileInput.files)"/>
     <mat-label>{{config().label}}</mat-label>
 
-    @if (!selectedFiles() || selectedFiles().length === 0) {
+    @if (selectedFilesArray().length === 0) {
       <div  class="drop-info">
         <mat-icon class="drop-icon" inline="true">cloud_upload</mat-icon>
         <h2 class="mat-h2">{{config().dropZoneText}}</h2>
@@ -48,7 +48,7 @@
     }
     @if (config().hint && hintVisible()) {<mat-hint>{{config().hint}}</mat-hint>}
   </mat-form-field>
-  @if ((selectedFiles())?.length > 0) {
+  @if (selectedFilesArray().length > 0) {
     <div class="button-container">
       <button
         mat-button

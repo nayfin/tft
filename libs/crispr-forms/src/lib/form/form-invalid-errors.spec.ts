@@ -5,6 +5,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { ControlType, FormConfig, InvalidErrorsConfig } from '../utils';
 import { CrisprFormComponent } from './form.component';
 import { InvalidFieldsSnackBarComponent } from './invalid-fields-snack-bar/invalid-fields-snack-bar.component';
+import { present, query } from '../../test-helpers';
 
 const input = (controlName: string, label: string, required = true) => ({
   controlType: ControlType.INPUT as const,
@@ -183,8 +184,9 @@ describe('CrisprFormComponent invalid errors snack bar', () => {
 
     expect(open).toHaveBeenCalledTimes(1);
     expect(open.mock.calls[0][0]).toBe(InvalidFieldsSnackBarComponent);
-    expect(open.mock.calls[0][1].duration).toBe(8000);
-    expect(open.mock.calls[0][1].data).toMatchObject({
+    const snackBarConfig = present(open.mock.calls[0][1], 'a snack bar config');
+    expect(snackBarConfig.duration).toBe(8000);
+    expect(snackBarConfig.data).toMatchObject({
       maxErrors: 5,
       dismissLabel: 'Dismiss',
     });
@@ -198,7 +200,7 @@ describe('CrisprFormComponent invalid errors snack bar', () => {
     const kept = await createForm({ duration: 0 });
     kept.componentInstance.handleSubmit();
 
-    expect(open.mock.calls.map(([, config]) => config.duration)).toEqual([
+    expect(open.mock.calls.map(([, config]) => config?.duration)).toEqual([
       3000, 0,
     ]);
   });
@@ -209,9 +211,7 @@ describe('CrisprFormComponent invalid errors snack bar', () => {
     fixture.componentInstance.handleSubmit();
     await fixture.whenStable();
 
-    expect(containers()[0].querySelector('button').textContent.trim()).toBe(
-      'Got it'
-    );
+    expect(query(containers()[0], 'button').textContent?.trim()).toBe('Got it');
   });
 
   it('leaves one snack bar after two invalid submits in a row', async () => {
@@ -230,7 +230,7 @@ describe('CrisprFormComponent invalid errors snack bar', () => {
     await fixture.whenStable();
     expect(containers()).toHaveLength(1);
 
-    containers()[0].querySelector('button').click();
+    query(containers()[0], 'button').click();
     await waitFor(() => containers().length === 0);
 
     expect(containers()).toHaveLength(0);

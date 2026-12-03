@@ -3,20 +3,27 @@ import type { ValidationErrors } from '@angular/forms';
 /**
  * Interface for the error dictionary
  */
-interface ErrorDictionary<T = string> { [key: string]: ErrorFactory<T>; }
+interface ErrorDictionary<T = string> {
+  [key: string]: ErrorFactory<T>;
+}
 
 /**
  * Interface for individual errors in error dictionary.
  * Optionally takes an object as an argument from the thrown validation error,
  * which it can use to build more informative error messages
  */
-type ErrorFactory<T = string> = (errorObject: {[key: string]: T}) => string;
+type ErrorFactory<T = string> = (errorObject: { [key: string]: T }) => string;
 
 /** Formats a datepicker error's date for a message, and falls back to a generic phrase for any other value */
 function formatDate(value: unknown): string {
   return value instanceof Date && !isNaN(value.getTime())
     ? value.toLocaleDateString()
     : 'the allowed date';
+}
+
+/** Lists the names in an error's array value. The default dictionary's values are typed `string | string[]`, so a plain string is shown as it is */
+function formatList(value: string | string[]): string {
+  return Array.isArray(value) ? value.join(', ') : value;
 }
 
 /**
@@ -36,20 +43,37 @@ export const defaultErrors: ErrorDictionary<string | string[]> = {
   matDatepickerMin: ({ min }) => `Enter a date on or after ${formatDate(min)}`,
   matDatepickerMax: ({ max }) => `Enter a date on or before ${formatDate(max)}`,
   matDatepickerFilter: () => `That date isn't available`,
-  minlength: ({ requiredLength, actualLength }) => `Minimum of ${requiredLength} characters required, but you entered ${actualLength}`,
-  maxlength: ({ requiredLength, actualLength }) => `Maximum of ${requiredLength} characters allowed, but you entered ${actualLength}`,
-  min: ({min, actual}) => `The minimum allowed value is ${min}, actual value is ${actual}`,
-  max: ({max, actual}) => `The maximum allowed value is ${max}, actual value is ${actual}`,
-  pattern: ({requiredPattern, actualValue}) => `${actualValue} fails to match pattern ${requiredPattern}`,
-  maxFileSize: ({actualFileSize, maxFileSize} ) => `The maximum allowed file size is ${maxFileSize} MB, actual file size is ${actualFileSize} MB`,
-  allowedExtension: ({ allowedFileExtensions, actualExtension }: { allowedFileExtensions: string[], actualExtension: string }) =>
-    `The allowed file extensions are: ${allowedFileExtensions.join(', ')}. Actual file extension is ${actualExtension}`,
+  minlength: ({ requiredLength, actualLength }) =>
+    `Minimum of ${requiredLength} characters required, but you entered ${actualLength}`,
+  maxlength: ({ requiredLength, actualLength }) =>
+    `Maximum of ${requiredLength} characters allowed, but you entered ${actualLength}`,
+  min: ({ min, actual }) =>
+    `The minimum allowed value is ${min}, actual value is ${actual}`,
+  max: ({ max, actual }) =>
+    `The maximum allowed value is ${max}, actual value is ${actual}`,
+  pattern: ({ requiredPattern, actualValue }) =>
+    `${actualValue} fails to match pattern ${requiredPattern}`,
+  maxFileSize: ({ actualFileSize, maxFileSize }) =>
+    `The maximum allowed file size is ${maxFileSize} MB, actual file size is ${actualFileSize} MB`,
+  allowedExtension: ({ allowedFileExtensions, actualExtension }) =>
+    `The allowed file extensions are: ${formatList(
+      allowedFileExtensions
+    )}. Actual file extension is ${actualExtension}`,
   imageProcessing: () => `Please wait while the image is processed`,
-  imageProcessingFailed: ({ message }) => `${message || 'The image could not be processed. Please try a different image.'}`,
-  someControlIsValid: ({controlNames}: {controlNames: string[]}) => `At least one of the the following fields must be valid: ${controlNames.join(', ')}`,
-  minArrayLength:({ requiredMinArrayLength, actualArrayLength }) => {
-    return `You need at least ${requiredMinArrayLength} item${(+requiredMinArrayLength > 1) ? 's' : ''}, but you've only selected ${actualArrayLength}`
-  }
+  imageProcessingFailed: ({ message }) =>
+    `${
+      message ||
+      'The image could not be processed. Please try a different image.'
+    }`,
+  someControlIsValid: ({ controlNames }) =>
+    `At least one of the the following fields must be valid: ${formatList(
+      controlNames
+    )}`,
+  minArrayLength: ({ requiredMinArrayLength, actualArrayLength }) => {
+    return `You need at least ${requiredMinArrayLength} item${
+      +requiredMinArrayLength > 1 ? 's' : ''
+    }, but you've only selected ${actualArrayLength}`;
+  },
 };
 
 /**

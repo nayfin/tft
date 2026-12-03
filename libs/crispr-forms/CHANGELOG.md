@@ -1,5 +1,24 @@
 # Changelog
 
+## 21.7.0
+
+### Added
+- In dev mode, the `MAP` field logs a `console.warn` when `markers` emits markers without a `position`, naming them by `title` (or their index). It warns once per distinct set of such markers, not on every pan or zoom. Those markers are skipped, see below.
+
+### Fixed
+- A field's `disabledCallback` and `computeValue` subscriptions kept running after the field was destroyed (for example after its group list item was removed). They now end with the field.
+- Deleting a group list item left the display components of the items after it with their old `index`. A `displayItemComponent` now gets its new `index` when its position changes. A display component may also declare `index` as an input (`index = input<number>()`); it is set through the input instead of overwriting it.
+- A config that names a control the form group doesn't have, or a `controlType` with no component, now fails with an error naming the control or control type, instead of a `TypeError`. `testForm` from `@tft/crispr-forms-testing` does the same for a config without `fields`.
+- The map field's location search failed entirely when one suggestion had no place prediction. Such suggestions are now left out, and the rest are shown.
+- The `AUTOCOMPLETE` and `AUTOCOMPLETE_CHIPLIST` fields kept their search and a live `options` observable subscribed after the field was destroyed. They now unsubscribe with the field.
+
+### Changed (may need code updates)
+- `CrisprDisplayFieldComponent` (the optional base class for a group list's `displayItemComponent`) no longer extends `CrisprControlComponent`. It only has the `value` input and the plain `index` property. The `config`, `group` and `control` it inherited were never set, so a display component that read them got `undefined`; read `value` instead.
+- `CrisprDisplayFieldDirective` no longer has a `group` input. It was never used.
+- `config` and `group` are required inputs on the field components and on `CrisprFieldDirective`. Inside `<crispr-form>` nothing changes; a custom field or a direct use of `crisprField` must bind both.
+- Map markers without a `position` are skipped. They were created but never shown on the map.
+- The library is built with strict type checking, so a few members have more precise types (for example `| undefined` on values that are only set after initialisation). Code that used them without a check may need one.
+
 ## 21.6.1
 
 ### Fixed

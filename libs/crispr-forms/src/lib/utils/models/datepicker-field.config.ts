@@ -26,6 +26,7 @@ export interface DatepickerFieldConfig extends CrisprControlConfig,
    * `@angular/material/datepicker`), because a `matDatepickerCancel` or `matDatepickerApply` attribute is inert
    * without its directive.
    */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- public config type; narrowing breaks consumers
   datepickerActions?: ComponentType<any>;
   /**
    * Show a small text button next to the datepicker toggle while the control has a value and is enabled.

@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup } from '@angular/forms';
 import { InputFieldConfig, ControlType } from '../../utils';
 import { InputFieldComponent } from './input-field.component';
+import { getControl } from '../../../test-helpers';
 
 describe('InputFieldComponent', () => {
   let component: InputFieldComponent;
@@ -36,7 +37,7 @@ describe('InputFieldComponent', () => {
   });
 
   it('should write the control value to the input', async () => {
-    group.get('field').setValue('Ada');
+    getControl(group, 'field').setValue('Ada');
     await fixture.whenStable();
 
     const input: HTMLInputElement =
@@ -59,7 +60,7 @@ describe('InputFieldComponent', () => {
     });
 
     it('should hide the hint when the form touches the control and sets an error on it', async () => {
-      const control = group.get('field');
+      const control = getControl(group, 'field');
       control.markAsTouched();
       control.setErrors({ required: true });
       await fixture.whenStable();
@@ -68,7 +69,7 @@ describe('InputFieldComponent', () => {
     });
 
     it('should show the hint again when the form clears the error', async () => {
-      const control = group.get('field');
+      const control = getControl(group, 'field');
       control.markAsTouched();
       control.setErrors({ required: true });
       await fixture.whenStable();
@@ -82,7 +83,7 @@ describe('InputFieldComponent', () => {
 
   describe('control state signals', () => {
     it('should follow the control when the form changes it from outside the template', async () => {
-      const control = group.get('field');
+      const control = getControl(group, 'field');
       expect(component.controlValid()).toBe(true);
       expect(component.controlTouched()).toBe(false);
       expect(component.hintVisible()).toBe(true);
@@ -101,7 +102,7 @@ describe('InputFieldComponent', () => {
     });
 
     it('should show the hint again when the control is untouched, even if it is invalid', () => {
-      group.get('field').setErrors({ required: true });
+      getControl(group, 'field').setErrors({ required: true });
 
       expect(component.controlValid()).toBe(false);
       expect(component.hintVisible()).toBe(true);
@@ -129,7 +130,7 @@ describe('InputFieldComponent', () => {
 
       type('3');
 
-      const value = group.get('field').value;
+      const value = getControl(group, 'field').value;
       expect(value).toBe(3);
       expect(typeof value).toBe('number');
     });
@@ -140,13 +141,13 @@ describe('InputFieldComponent', () => {
       type('3');
       type('');
 
-      expect(group.get('field').value).toBeNull();
+      expect(getControl(group, 'field').value).toBeNull();
     });
 
     it('should render a number set on the control in the input', async () => {
       await configure({ inputType: 'number', valueAsNumber: true });
 
-      group.get('field').setValue(2);
+      getControl(group, 'field').setValue(2);
       await fixture.whenStable();
 
       expect(input().type).toBe('number');
@@ -158,7 +159,7 @@ describe('InputFieldComponent', () => {
 
       type('3');
 
-      expect(group.get('field').value).toBe('3');
+      expect(getControl(group, 'field').value).toBe('3');
     });
 
     it('should ignore the flag when the input type is not number', async () => {
@@ -166,7 +167,7 @@ describe('InputFieldComponent', () => {
 
       type('3');
 
-      expect(group.get('field').value).toBe('3');
+      expect(getControl(group, 'field').value).toBe('3');
     });
   });
 });

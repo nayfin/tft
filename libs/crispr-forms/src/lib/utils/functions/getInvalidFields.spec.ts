@@ -20,6 +20,7 @@ import {
 import { buildFormGroupFromConfig } from './buildFormGroupFromConfig';
 import { createControlForType } from './createControlForType';
 import { getInvalidFields } from './getInvalidFields';
+import { getControl } from '../../../test-helpers';
 
 const input = (
   controlName: string,
@@ -33,6 +34,16 @@ const input = (
 });
 
 const required = [Validators.required];
+
+/**
+ * The config without its label. The config types require a label, and these tests cover configs that arrive
+ * without one anyway (from untyped code, say), so the key is removed at runtime rather than typed away.
+ */
+const withoutLabel = <T extends { label: string }>(config: T): T => {
+  const copy = { ...config };
+  Reflect.deleteProperty(copy, 'label');
+  return copy;
+};
 
 const subGroup = (
   controlName: string,
@@ -145,9 +156,9 @@ describe('getInvalidFields', () => {
         ],
       };
       const group = buildFormGroupFromConfig(config);
-      group.get('a').disable();
+      getControl(group, 'a').disable();
       // validators such as someControlIsValid set errors by hand, and setErrors still applies to a disabled control
-      group.get('a').setErrors({ required: true });
+      getControl(group, 'a').setErrors({ required: true });
 
       expect(getInvalidFields(config, group).map((f) => f.path)).toEqual(['b']);
     });
@@ -160,8 +171,8 @@ describe('getInvalidFields', () => {
         ],
       };
       const group = buildFormGroupFromConfig(config);
-      group.get('address').disable();
-      group.get('address.street').setErrors({ required: true });
+      getControl(group, 'address').disable();
+      getControl(group, 'address.street').setErrors({ required: true });
 
       expect(getInvalidFields(config, group)).toEqual([]);
     });
@@ -193,9 +204,7 @@ describe('getInvalidFields', () => {
 
     it('falls back to the control name when there is no label', () => {
       const config: FormConfig = {
-        fields: [
-          { ...input('name', { validators: required }), label: undefined },
-        ],
+        fields: [withoutLabel(input('name', { validators: required }))],
       };
       const group = buildFormGroupFromConfig(config);
 
@@ -220,13 +229,12 @@ describe('getInvalidFields', () => {
     it('names a field with no label by its heading label', () => {
       const config: FormConfig = {
         fields: [
-          {
-            ...input('name', {
+          withoutLabel(
+            input('name', {
               heading: { label: 'Personal' },
               validators: required,
-            }),
-            label: undefined,
-          },
+            })
+          ),
         ],
       };
       const group = buildFormGroupFromConfig(config);
@@ -240,13 +248,12 @@ describe('getInvalidFields', () => {
           subGroup(
             'address',
             [
-              {
-                ...input('street', {
+              withoutLabel(
+                input('street', {
                   heading: { label: 'Radio caption' },
                   validators: required,
-                }),
-                label: undefined,
-              },
+                })
+              ),
             ],
             { heading: { label: 'Address' } }
           ),
@@ -263,13 +270,12 @@ describe('getInvalidFields', () => {
       const photos = list(
         'photos',
         [
-          {
-            ...input('caption', {
+          withoutLabel(
+            input('caption', {
               heading: { label: 'Radio caption' },
               validators: required,
-            }),
-            label: undefined,
-          },
+            })
+          ),
         ],
         { heading: { label: 'Photos' } }
       );
@@ -327,7 +333,7 @@ describe('getInvalidFields', () => {
 
       getInvalidFields(config, group);
 
-      expect(group.get('name').touched).toBe(false);
+      expect(getControl(group, 'name').touched).toBe(false);
     });
   });
 
@@ -408,8 +414,10 @@ describe('getInvalidFields', () => {
         ],
       };
       const group = buildFormGroupFromConfig(config);
-      group.get('address').updateValueAndValidity();
-      expect(group.get('address').errors).toEqual({ groupBroken: true });
+      getControl(group, 'address').updateValueAndValidity();
+      expect(getControl(group, 'address').errors).toEqual({
+        groupBroken: true,
+      });
 
       const fields = getInvalidFields(config, group);
 
@@ -426,7 +434,7 @@ describe('getInvalidFields', () => {
         ],
       };
       const group = buildFormGroupFromConfig(config);
-      group.get('address').updateValueAndValidity();
+      getControl(group, 'address').updateValueAndValidity();
 
       const fields = getInvalidFields(config, group, {
         groupBroken: () => 'Address is broken',
@@ -559,7 +567,9 @@ describe('getInvalidFields', () => {
       const config: FormConfig = { fields: [photos] };
       const group = buildFormGroupFromConfig(config);
       addItem(group, photos);
-      expect(group.get('photos').errors).toHaveProperty('minArrayLength');
+      expect(getControl(group, 'photos').errors).toHaveProperty(
+        'minArrayLength'
+      );
 
       const fields = getInvalidFields(config, group);
 

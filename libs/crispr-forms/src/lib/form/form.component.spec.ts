@@ -7,6 +7,7 @@ import {
   createControlForType,
 } from '../utils';
 import { CrisprFormComponent } from './form.component';
+import { getControl, present } from '../../test-helpers';
 
 describe('CrisprFormComponent', () => {
   let component: CrisprFormComponent;
@@ -128,13 +129,13 @@ describe('CrisprFormComponent', () => {
     it('shrinks as fields are filled and grows again when they are cleared', async () => {
       const { componentInstance: form } = await createForm(formConfig);
 
-      form.form().get('name').setValue('Ada');
+      getControl(form.form(), 'name').setValue('Ada');
       expect(labels(form)).toEqual(['Street in Address']);
 
-      form.form().get('address.street').setValue('Main St');
+      getControl(form.form(), 'address.street').setValue('Main St');
       expect(labels(form)).toEqual([]);
 
-      form.form().get('name').setValue('');
+      getControl(form.form(), 'name').setValue('');
       expect(labels(form)).toEqual(['Name']);
     });
 
@@ -143,7 +144,7 @@ describe('CrisprFormComponent', () => {
       form.form().patchValue({ name: 'Ada', address: { street: 'Main St' } });
       expect(labels(form)).toEqual([]);
 
-      form.form().get('mail').setErrors({ taken: true });
+      getControl(form.form(), 'mail').setErrors({ taken: true });
 
       expect(form.invalidFields().map((f) => f.errorKey)).toEqual(['taken']);
     });
@@ -161,10 +162,10 @@ describe('CrisprFormComponent', () => {
     it('excludes a disabled field and includes it again when it is re-enabled', async () => {
       const { componentInstance: form } = await createForm(formConfig);
 
-      form.form().get('name').disable();
+      getControl(form.form(), 'name').disable();
       expect(labels(form)).toEqual(['Street in Address']);
 
-      form.form().get('name').enable();
+      getControl(form.form(), 'name').enable();
       expect(labels(form)).toEqual(['Name', 'Street in Address']);
     });
 
@@ -185,7 +186,7 @@ describe('CrisprFormComponent', () => {
       const { componentInstance: form } = await createForm(formConfig);
       const before = form.invalidFields();
 
-      form.form().get('name').markAsTouched();
+      getControl(form.form(), 'name').markAsTouched();
       form.form().markAllAsTouched();
 
       expect(form.invalidFields()).toBe(before);
@@ -196,7 +197,7 @@ describe('CrisprFormComponent', () => {
       const before = form.invalidFields();
 
       form.form().updateValueAndValidity();
-      form.form().get('name').updateValueAndValidity();
+      getControl(form.form(), 'name').updateValueAndValidity();
 
       expect(form.invalidFields()).toBe(before);
     });
@@ -215,13 +216,13 @@ describe('CrisprFormComponent', () => {
 
       it('returns a new array when the message changes but the error key stays', async () => {
         const { componentInstance: form } = await createForm(codeConfig);
-        form.form().get('code').setValue('ab');
+        getControl(form.form(), 'code').setValue('ab');
         const before = form.invalidFields();
         expect(before[0].message).toBe(
           'Minimum of 5 characters required, but you entered 2'
         );
 
-        form.form().get('code').setValue('abc');
+        getControl(form.form(), 'code').setValue('abc');
 
         const after = form.invalidFields();
         expect(after).not.toBe(before);
@@ -236,7 +237,7 @@ describe('CrisprFormComponent', () => {
         const before = form.invalidFields();
         expect(before[0].errorKey).toBe('required');
 
-        form.form().get('code').setValue('ab');
+        getControl(form.form(), 'code').setValue('ab');
 
         const after = form.invalidFields();
         expect(after).not.toBe(before);
@@ -250,10 +251,11 @@ describe('CrisprFormComponent', () => {
         'Name',
         'Street in Address',
       ]);
+      const fields = present(formConfig.fields, 'the form config fields');
       const other = new FormGroup({
-        name: createControlForType(formConfig.fields[0] as never),
-        mail: createControlForType(formConfig.fields[1] as never),
-        address: createControlForType(formConfig.fields[2] as never),
+        name: createControlForType(fields[0] as never),
+        mail: createControlForType(fields[1] as never),
+        address: createControlForType(fields[2] as never),
         photos: createControlForType(photos),
       });
       other.patchValue({ name: 'Ada' });
@@ -264,7 +266,7 @@ describe('CrisprFormComponent', () => {
         'Street in Address',
       ]);
 
-      other.get('address.street').setValue('Main St');
+      getControl(other, 'address.street').setValue('Main St');
       expect(labels(formFixture.componentInstance)).toEqual([]);
     });
 
@@ -416,7 +418,7 @@ describe('CrisprFormComponent', () => {
 
     it('follows a field from processing to failed to idle', async () => {
       const { componentInstance: form } = await createForm();
-      const name = form.form().get('name');
+      const name = getControl(form.form(), 'name');
 
       name.setErrors(processing);
       expect(form.processingState()).toBe('processing');
@@ -431,7 +433,7 @@ describe('CrisprFormComponent', () => {
     it('reacts to a field in a sub-group', async () => {
       const { componentInstance: form } = await createForm();
 
-      form.form().get('address.street').setErrors(processing);
+      getControl(form.form(), 'address.street').setErrors(processing);
 
       expect(form.processingState()).toBe('processing');
     });
@@ -441,21 +443,26 @@ describe('CrisprFormComponent', () => {
       const list = form.form().get('photos') as FormArray;
       list.push(
         createControlForType(
-          (imageConfig.fields[2] as FormGroupListConfig).itemConfig
+          (
+            present(
+              imageConfig.fields,
+              'the form config fields'
+            )[2] as FormGroupListConfig
+          ).itemConfig
         ) as FormGroup
       );
 
-      list.at(0).get('caption').setErrors(failed);
+      getControl(list.at(0), 'caption').setErrors(failed);
 
       expect(form.processingState()).toBe('failed');
     });
 
     it('is idle again when the processing field is disabled', async () => {
       const { componentInstance: form } = await createForm();
-      form.form().get('name').setErrors(processing);
+      getControl(form.form(), 'name').setErrors(processing);
       expect(form.processingState()).toBe('processing');
 
-      form.form().get('name').disable();
+      getControl(form.form(), 'name').disable();
 
       expect(form.processingState()).toBe('idle');
     });
@@ -465,7 +472,7 @@ describe('CrisprFormComponent', () => {
       const formFixture = await createForm((f) =>
         f.processingStateChange.subscribe((state) => changes.push(state))
       );
-      const name = formFixture.componentInstance.form().get('name');
+      const name = getControl(formFixture.componentInstance.form(), 'name');
       expect(changes).toEqual([]);
 
       name.setErrors(processing);
@@ -483,15 +490,15 @@ describe('CrisprFormComponent', () => {
       const formFixture = await createForm((f) =>
         f.processingStateChange.subscribe((state) => changes.push(state))
       );
-      const name = formFixture.componentInstance.form().get('name');
+      const name = getControl(formFixture.componentInstance.form(), 'name');
 
       name.setErrors(processing);
       await formFixture.whenStable();
       // another field starts processing, the aggregate is still processing
-      formFixture.componentInstance
-        .form()
-        .get('address.street')
-        .setErrors(processing);
+      getControl(
+        formFixture.componentInstance.form(),
+        'address.street'
+      ).setErrors(processing);
       await formFixture.whenStable();
       name.setErrors({ required: true });
       await formFixture.whenStable();

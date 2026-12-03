@@ -5,16 +5,16 @@
   <mat-form-field
     [attr.data-testid]="testId()"
     [color]="config().color"
-    [appearance]="config().appearance"
+    [appearance]="appearance()"
     [formGroup]="group()">
     @if (config().label) {<mat-label>{{config().label}}</mat-label>}
     <mat-select
       #selectField
       [formControlName]="config().controlName"
-      [placeholder]="config().placeholder"
+      [placeholder]="config().placeholder ?? ''"
       [multiple]="config().multiple">
 
-      @if (config()?.multiple && config().enableToggleAll) {
+      @if (config().multiple && config().enableToggleAll) {
         <mat-checkbox
           [color]="config().color"
           [checked]="allSelected()"
@@ -32,7 +32,7 @@
     </mat-select>
 
     @if (config().fieldSuffix) {<span matSuffix>{{config().fieldSuffix}}</span>}
-    @if (config().info) {<crispr-info matSuffix [info]="config().info" />}
+    @if (config().info; as info) {<crispr-info matSuffix [info]="info" />}
     @if (config().hint && hintVisible()) {<mat-hint>{{config().hint}}</mat-hint>}
 
   </mat-form-field>

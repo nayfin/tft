@@ -96,7 +96,7 @@ Include the following types depending on what UI elements you need:
 - `HEADING` / `DIVIDER`: Structural and visual layout fields (not form controls).
 - `SUB_GROUP` / `GROUP_LIST`: For nested `FormGroup`s and `FormArray`s.
 - `BUTTON`: Submit or regular buttons.
-- `MAP`: Map selection.
+- `MAP`: Map selection. Markers from `markers` need a `position`; markers without one are skipped, with a console warning in dev mode.
 - `UNIT_CONVERSION`: Measurements. The user types in a display unit and the control holds the converted stored value. `storedValueConversion` and `initialDisplayValueConversion` may return `null`, and `initialDisplayValueConversion` receives the stored value unchanged (a stored `0` arrives as `0`, a missing value as `null`). Return `null` from both for an empty field where `null` and `0` mean different things, so it stays `null` on load and a `required` field starts invalid.
 
 ## 5. Creating New Chips via Inline Sub-Form (`createChip`)
@@ -154,7 +154,7 @@ Include the following types depending on what UI elements you need:
 ## 6. Advanced Configuration Notes
 - **Computed Values**: You can use `computeFieldConfig` or `computeValue` to create reactive fields that change their state (e.g., disabled, different options) based on other field values.
 - **Validation**: Pass standard Angular `Validators` arrays into the `validators` property of any field. Error messages will be automatically handled if `@tft/form-validation-handler` is set up properly.
-- **Custom Components**: You are not limited to the pre-built components. You can define custom field types and register them within the library's `field-component-map.const.ts` pattern.
+- **Custom Components**: You are not limited to the pre-built components. You can define custom field types and register them within the library's `field-component-map.const.ts` pattern. A field component receives `config` and `group` as required inputs.
 - **Density**: Set `density` on `FormConfig` to apply Angular Material's density scale to all fields at once. Valid values are `0` (default) through `-5` (most compact). Changing `density` at runtime re-renders the form at the new density — useful for user-controlled compact/spacious toggles:
   ```typescript
   config: FormConfig = { density: -2, fields: [...] };

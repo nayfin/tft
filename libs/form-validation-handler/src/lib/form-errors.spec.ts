@@ -68,9 +68,9 @@ describe('getErrorMessage', () => {
   });
 
   it('has a default message for the datepicker parse error, which carries the typed text', () => {
-    expect(getErrorMessage({ matDatepickerParse: { text: 'not a date' } })).toBe(
-      'Enter a valid date'
-    );
+    expect(
+      getErrorMessage({ matDatepickerParse: { text: 'not a date' } })
+    ).toBe('Enter a valid date');
   });
 
   it('prefers the caller dictionary over the default datepicker parse message', () => {
@@ -85,18 +85,22 @@ describe('getErrorMessage', () => {
   it('names the limit in the default datepicker min and max messages', () => {
     const min = new Date(2024, 0, 15);
     const max = new Date(2024, 11, 31);
-    expect(getErrorMessage({ matDatepickerMin: { min, actual: new Date(2023, 0, 1) } })).toBe(
-      `Enter a date on or after ${min.toLocaleDateString()}`
-    );
-    expect(getErrorMessage({ matDatepickerMax: { max, actual: new Date(2025, 0, 1) } })).toBe(
-      `Enter a date on or before ${max.toLocaleDateString()}`
-    );
+    expect(
+      getErrorMessage({
+        matDatepickerMin: { min, actual: new Date(2023, 0, 1) },
+      })
+    ).toBe(`Enter a date on or after ${min.toLocaleDateString()}`);
+    expect(
+      getErrorMessage({
+        matDatepickerMax: { max, actual: new Date(2025, 0, 1) },
+      })
+    ).toBe(`Enter a date on or before ${max.toLocaleDateString()}`);
   });
 
   it('still words the datepicker min and max messages when the limit is not a Date', () => {
-    expect(getErrorMessage({ matDatepickerMin: { min: 'x', actual: 'y' } })).toBe(
-      'Enter a date on or after the allowed date'
-    );
+    expect(
+      getErrorMessage({ matDatepickerMin: { min: 'x', actual: 'y' } })
+    ).toBe('Enter a date on or after the allowed date');
     expect(getErrorMessage({ matDatepickerMax: {} })).toBe(
       'Enter a date on or before the allowed date'
     );
@@ -106,6 +110,22 @@ describe('getErrorMessage', () => {
     expect(getErrorMessage({ matDatepickerFilter: true })).toBe(
       "That date isn't available"
     );
+  });
+
+  it('lists the names in the allowedExtension and someControlIsValid messages', () => {
+    expect(
+      getErrorMessage({
+        allowedExtension: {
+          allowedFileExtensions: ['png', 'jpg'],
+          actualExtension: 'gif',
+        },
+      })
+    ).toBe(
+      'The allowed file extensions are: png, jpg. Actual file extension is gif'
+    );
+    expect(
+      getErrorMessage({ someControlIsValid: { controlNames: ['a', 'b'] } })
+    ).toBe('At least one of the the following fields must be valid: a, b');
   });
 
   it('passes the error value to the message factory', () => {

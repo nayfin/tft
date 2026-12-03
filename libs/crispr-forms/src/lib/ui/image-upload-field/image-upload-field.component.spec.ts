@@ -9,6 +9,7 @@ import { getErrorMessage } from '@tft/form-validation-handler';
 import imageCompression from 'browser-image-compression';
 import { ImageUploadFieldConfig, ControlType } from '../../utils';
 import { ImageUploadFieldComponent } from './image-upload-field.component';
+import { present } from '../../../test-helpers';
 
 // the real library needs canvas and workers, tests control when (and how) a compression finishes instead
 jest.mock('browser-image-compression', () => {
@@ -292,7 +293,7 @@ describe('ImageUploadFieldComponent', () => {
       jest.advanceTimersByTime(1);
       expect(component.processingState()).toBe('failed');
       expect(component.failureMessage()).toBe(tookTooLong);
-      expect(Object.keys(control.errors)).toEqual([
+      expect(Object.keys(present(control.errors, 'errors'))).toEqual([
         'imageProcessingFailed',
         'required',
       ]);
@@ -380,7 +381,9 @@ describe('ImageUploadFieldComponent', () => {
 
       component.filesChanged(files('second.png'));
       expect(component.processingState()).toBe('processing');
-      expect(Object.keys(control.errors)[0]).toBe('imageProcessing');
+      expect(Object.keys(present(control.errors, 'errors'))[0]).toBe(
+        'imageProcessing'
+      );
       finish(new File(['small'], 'second.png', { type: 'image/png' }));
       await flushMicrotasks();
 

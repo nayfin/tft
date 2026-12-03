@@ -1,29 +1,49 @@
 import {
-  Directive, OnInit, OnDestroy, ComponentRef, computed, signal,
-  ViewContainerRef, HostListener, DestroyRef, inject } from '@angular/core';
+  Directive,
+  OnInit,
+  ComponentRef,
+  computed,
+  signal,
+  ViewContainerRef,
+  HostListener,
+  DestroyRef,
+  inject,
+} from '@angular/core';
 import { NgControl } from '@angular/forms';
-import { Subscription, EMPTY, Observable, merge, Subject } from 'rxjs';
-import { takeUntil, tap } from 'rxjs/operators';
-import { defaultErrors, ErrorDictionary, lookupErrorMessage } from '../form-errors';
+import {
+  Subscription,
+  EMPTY,
+  Observable,
+  merge,
+  Subject,
+  throwError,
+} from 'rxjs';
+import { tap } from 'rxjs/operators';
+import {
+  defaultErrors,
+  ErrorDictionary,
+  lookupErrorMessage,
+} from '../form-errors';
 import { ControlErrorsFormDirective } from './control-errors-form.directive';
 import { ControlErrorComponent } from '../components';
 import { ControlErrorContainerDirective } from './control-error-container.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Directive({
-    // we want to hook into all formControls so we use these selectors
-    // eslint-disable-next-line @angular-eslint/directive-selector
-    selector: '[formControl], [formControlName]'
+  // we want to hook into all formControls so we use these selectors
+  // eslint-disable-next-line @angular-eslint/directive-selector
+  selector: '[formControl], [formControlName]',
 })
 export class ControlErrorsDirective implements OnInit {
-
-  destroyRef = inject(DestroyRef)
+  destroyRef = inject(DestroyRef);
   ngControl = inject(NgControl, { self: true });
   form = inject(ControlErrorsFormDirective, { optional: true });
-  controlErrorContainer = inject(ControlErrorContainerDirective, { optional: true });
+  controlErrorContainer = inject(ControlErrorContainerDirective, {
+    optional: true,
+  });
   private vcr = inject(ViewContainerRef);
 
-  ref: ComponentRef<ControlErrorComponent>;
+  ref: ComponentRef<ControlErrorComponent> | undefined;
   container: ViewContainerRef;
   submit$: Observable<string | never>;
   blur$ = new Subject<void>();
@@ -56,39 +76,48 @@ export class ControlErrorsDirective implements OnInit {
 
   ngOnInit() {
     // build array of subscriptions
-    if(!this.ngControl) console.log('onInit', this.ngControl);
+    if (!this.ngControl) console.log('onInit', this.ngControl);
     if (this.ngControl) {
-      this.getInteractionHandler().pipe(
-        takeUntilDestroyed(this.destroyRef)
-      ).subscribe()
+      this.getInteractionHandler()
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe();
     }
   }
 
-
-
   // merges ui events into a single stream and handles events displaying errors when appropriate
   getInteractionHandler() {
+    const control = this.ngControl.control;
+    if (!control) {
+      // Angular sets the control up before ngOnInit, so this cannot happen in a working form. Merging the
+      // missing control's null streams has always errored the stream, so keep failing the same way, with a clear message.
+      return throwError(
+        () =>
+          new Error(
+            'ControlErrorsDirective: the form control directive has no control'
+          )
+      );
+    }
     return merge(
       this.submit$,
       this.blur$,
-      this.ngControl.valueChanges,
-      this.ngControl.statusChanges
+      control.valueChanges,
+      control.statusChanges
     ).pipe(
-      tap( event => {
+      tap((event) => {
         // prevents displaying error messages before user interaction unless submitting
         if (this.ngControl.touched || ['submitted', 'VALID'].includes(event)) {
           const errorMessage = this.getErrorMessage();
           this.setError(errorMessage);
           // Trigger warning colors in UI of invalid fields
           if (event === 'submitted') {
-            this.ngControl?.control.updateValueAndValidity();
+            this.ngControl.control?.updateValueAndValidity();
           }
         }
       })
     );
   }
 
-  setError(text: string) {
+  setError(text: string | null) {
     if (!this.ref) {
       this.ref = this.container.createComponent(ControlErrorComponent);
     }
@@ -99,4 +128,3 @@ export class ControlErrorsDirective implements OnInit {
     return lookupErrorMessage(this.ngControl.errors, this.errors);
   }
 }
-

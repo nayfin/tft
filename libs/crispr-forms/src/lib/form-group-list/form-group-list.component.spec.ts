@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, Type } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { FormArray, FormGroup, Validators } from '@angular/forms';
@@ -6,6 +6,7 @@ import { CrisprFormComponent } from '../form/form.component';
 import {
   buildFormGroupFromConfig,
   ControlType,
+  CrisprDisplayFieldComponent,
   FormGroupListConfig,
 } from '../utils';
 import { FormGroupListComponent } from './form-group-list.component';
@@ -269,3 +270,105 @@ describe('FormGroupListComponent edit buttons inside a crispr-form', () => {
     expect(editButton(formFixture).type).toBe('button');
   });
 });
+
+@Component({
+  selector: 'crispr-test-subclass-display-item',
+  template: `<span class="item">{{ index }}:{{ value()?.name }}</span>`,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class SubclassDisplayItemComponent extends CrisprDisplayFieldComponent {}
+
+@Component({
+  selector: 'crispr-test-plain-display-item',
+  template: `<span class="item">{{ index }}:{{ value()?.name }}</span>`,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class PlainDisplayItemComponent {
+  value = input<{ name: string } | null>();
+  index = 0;
+}
+
+@Component({
+  selector: 'crispr-test-input-index-display-item',
+  template: `<span class="item">{{ index() }}:{{ value()?.name }}</span>`,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class InputIndexDisplayItemComponent {
+  value = input<{ name: string } | null>();
+  index = input<number>();
+}
+
+describe.each<[string, Type<unknown>]>([
+  ['extends CrisprDisplayFieldComponent', SubclassDisplayItemComponent],
+  [
+    'is a plain component with a value input and an index property',
+    PlainDisplayItemComponent,
+  ],
+  [
+    'is a plain component with value and index inputs',
+    InputIndexDisplayItemComponent,
+  ],
+])(
+  'FormGroupListComponent display items, when the displayItemComponent %s',
+  (_, displayItemComponent) => {
+    let component: FormGroupListComponent;
+    let fixture: ComponentFixture<FormGroupListComponent>;
+
+    /** The text of each displayed item, as `index:name`. The directive inserts the item component next to its container. */
+    function displayedItems(): string[] {
+      return Array.from(fixture.nativeElement.querySelectorAll('.item')).map(
+        (el) => (el as HTMLElement).textContent?.trim() ?? ''
+      );
+    }
+
+    beforeEach(async () => {
+      const config: FormGroupListConfig = {
+        controlName: 'items',
+        controlType: ControlType.GROUP_LIST,
+        minListLength: 0,
+        displayItemComponent,
+        itemConfig: {
+          controlName: 'item',
+          controlType: ControlType.SUB_GROUP,
+          fields: [
+            {
+              controlName: 'name',
+              controlType: ControlType.INPUT,
+              label: 'Name',
+            },
+          ],
+        },
+      };
+      await TestBed.configureTestingModule({
+        imports: [FormGroupListComponent],
+      }).compileComponents();
+
+      fixture = TestBed.createComponent(FormGroupListComponent);
+      component = fixture.componentInstance;
+      fixture.componentRef.setInput('config', config);
+      fixture.componentRef.setInput(
+        'group',
+        buildFormGroupFromConfig({ fields: [config] })
+      );
+      fixture.componentRef.setInput('value', [
+        { name: 'a' },
+        { name: 'b' },
+        { name: 'c' },
+      ]);
+      await fixture.whenStable();
+    });
+
+    it('renders each displayed item with its value and index', () => {
+      // the last item is open for editing, the others are displayed
+      expect(displayedItems()).toEqual(['0:a', '1:b']);
+    });
+
+    it('updates the index of the items after a deleted one', async () => {
+      component.clickDelete(0);
+      await fixture.whenStable();
+
+      // 'b' moved from index 1 to 0; 'c' is the last item, so it is open for editing
+      expect(displayedItems()).toEqual(['0:b']);
+    });
+  }
+);

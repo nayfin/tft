@@ -4,22 +4,24 @@ import {
   OnInit,
   ChangeDetectionStrategy,
   ElementRef,
-  OnDestroy,
-  viewChild
+  viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   MatAutocompleteTrigger,
   MatAutocompleteSelectedEvent,
   MatAutocompleteModule,
 } from '@angular/material/autocomplete';
 
-import { Subscription } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatInputModule } from '@angular/material/input';
 import { MatOptionModule } from '@angular/material/core';
 import { OptionComponent } from '../option';
-import { ControlErrorContainerDirective, ControlErrorsDirective } from '@tft/form-validation-handler';
+import {
+  ControlErrorContainerDirective,
+  ControlErrorsDirective,
+} from '@tft/form-validation-handler';
 
 import { FieldContainerComponent } from '../field-container';
 import {
@@ -29,6 +31,7 @@ import {
   DEFAULT_EMPTY_OPTIONS_MESSAGE,
 } from '../../utils';
 import { InfoComponent } from '../info';
+import { injectFormFieldAppearance } from '../form-field-appearance';
 
 const defaultConfig: Partial<AutocompleteFieldConfig> = {
   autoActiveFirstOption: true,
@@ -37,52 +40,53 @@ const defaultConfig: Partial<AutocompleteFieldConfig> = {
 };
 
 @Component({
-    selector: 'crispr-autocomplete-field',
-    templateUrl: './autocomplete-field.component.html',
-    styleUrls: ['./autocomplete-field.component.scss'],
-    changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [
-        CommonModule,
-        InfoComponent,
-        OptionComponent,
-        ReactiveFormsModule,
-        FieldContainerComponent,
-        MatAutocompleteModule,
-        MatInputModule,
-        MatOptionModule,
-        ControlErrorContainerDirective,
-        ControlErrorsDirective
-    ],
-    standalone: true
+  selector: 'crispr-autocomplete-field',
+  templateUrl: './autocomplete-field.component.html',
+  styleUrls: ['./autocomplete-field.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    CommonModule,
+    InfoComponent,
+    OptionComponent,
+    ReactiveFormsModule,
+    FieldContainerComponent,
+    MatAutocompleteModule,
+    MatInputModule,
+    MatOptionModule,
+    ControlErrorContainerDirective,
+    ControlErrorsDirective,
+  ],
+  standalone: true,
 })
 export class AutocompleteFieldComponent
   extends AbstractAutocompleteComponent<AutocompleteFieldConfig>
-  implements OnInit, OnDestroy
+  implements OnInit
 {
-  defaultConfig = defaultConfig;
+  override defaultConfig = defaultConfig;
+  /** The configured appearance, resolved the way MatFormField resolves an unset one */
+  readonly appearance = injectFormFieldAppearance(
+    () => this.config().appearance
+  );
   readonly autoInput = viewChild('autoInput', { read: MatAutocompleteTrigger });
-  readonly autoInputRef = viewChild<ElementRef<HTMLInputElement>>('autoInput');
+  readonly autoInputRef =
+    viewChild.required<ElementRef<HTMLInputElement>>('autoInput');
 
-  clearFieldSubscription: Subscription;
-
-  ngOnInit() {
+  override ngOnInit() {
     super.ngOnInit();
-    this.clearFieldSubscription =
-      this.autocompleteInputControl.valueChanges.subscribe((text: string) => {
-        if (typeof text === 'string' && text?.trim() === '') {
-          this.control().setValue(null);
+    this.autocompleteInputControl.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((text: string | null) => {
+        if (typeof text === 'string' && text.trim() === '') {
+          this.control()?.setValue(null);
         }
       });
   }
 
-  ngOnDestroy() {
-    this.clearFieldSubscription.unsubscribe();
-  }
-
-  setControlValue(value: SelectOption) {
-    if (this.control() && value) {
+  override setControlValue(value: SelectOption) {
+    const control = this.control();
+    if (control && value) {
       // sets the initial value on the control if one is passed
-      this.control().setValue(value.value || '');
+      control.setValue(value.value || '');
       this.autocompleteInputControl.setValue(value.label || '');
     }
   }
@@ -94,23 +98,27 @@ export class AutocompleteFieldComponent
    * input is expecting.
    * @param options the array of options to search for option with corresponding value
    */
-  displayLabel(options: SelectOption[]) {
-    if (this.config().displayWith) {
-      return this.config().displayWith(options);
+  displayLabel(options: SelectOption[] | null): (value: unknown) => string {
+    const displayWith = this.config().displayWith;
+    if (displayWith) {
+      // the async pipe gives null until the options first load, and displayWith is declared to receive an array
+      return displayWith(options ?? []);
     }
-    return (value: any) => {
-      const label: string =
-        !!options && Array.isArray(options)
-          ? options.find(
-              (option) => JSON.stringify(option.value) === JSON.stringify(value)
-            )?.label
-          : value;
-      return label;
+    // MatAutocomplete shows '' for a null or undefined display value, and the input shows the text of any other value
+    return (value: unknown) => {
+      if (Array.isArray(options)) {
+        return (
+          options.find(
+            (option) => JSON.stringify(option.value) === JSON.stringify(value)
+          )?.label ?? ''
+        );
+      }
+      return value == null ? '' : String(value);
     };
   }
 
   handleSelect(event: MatAutocompleteSelectedEvent) {
-    this.control().setValue(event.option.value);
+    this.control()?.setValue(event.option.value);
     this.autoInputRef().nativeElement.blur();
   }
 }

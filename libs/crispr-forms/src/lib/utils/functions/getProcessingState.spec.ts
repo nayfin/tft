@@ -1,5 +1,6 @@
 import { FormArray, FormControl, FormGroup } from '@angular/forms';
 import { getProcessingState } from './getProcessingState';
+import { getControl } from '../../../test-helpers';
 
 const processing = { imageProcessing: true };
 const failed = { imageProcessingFailed: { message: 'x' } };
@@ -114,8 +115,8 @@ describe('getProcessingState', () => {
       other: controlWith(null),
       address: new FormGroup({ image: controlWith(null) }),
     });
-    group.get('address').disable();
-    group.get('address.image').setErrors(failed);
+    getControl(group, 'address').disable();
+    getControl(group, 'address.image').setErrors(failed);
 
     expect(getProcessingState(group)).toBe('idle');
   });

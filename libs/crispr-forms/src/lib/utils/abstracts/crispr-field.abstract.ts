@@ -1,20 +1,16 @@
-import type {
-  CrisprFieldConfig,
-  CrisprControlConfig,
-} from '../models';
+import type { CrisprFieldConfig, CrisprControlConfig } from '../models';
 import { computed, Directive, input } from '@angular/core';
 
 @Directive({
-  standalone: true
+  standalone: true,
 })
 export abstract class CrisprFieldComponent<C extends CrisprFieldConfig> {
-
   defaultConfig?: Partial<C>;
 
   // eslint-disable-next-line @angular-eslint/no-input-rename -- `config` is the public binding name consumers use (<tft-input-field [config]=...>); the `config` computed below holds the merged value
-  inputConfig = input<C | null>(null, { alias: 'config' });
+  inputConfig = input.required<C>({ alias: 'config' });
 
-  config = computed<C | null>(() => {
+  config = computed<C>(() => {
     const c = this.inputConfig();
     return c && this.defaultConfig ? { ...this.defaultConfig, ...c } : c;
   });
@@ -23,12 +19,10 @@ export abstract class CrisprFieldComponent<C extends CrisprFieldConfig> {
 
   testId = computed(() => {
     const config = this.config();
-    const id = config?.testId || (config as unknown as CrisprControlConfig)?.controlName;
+    const id =
+      config?.testId || (config as unknown as CrisprControlConfig)?.controlName;
     if (!id) return undefined;
     const prefix = this.testIdPrefix();
     return prefix ? `${prefix}.${id}` : id;
   });
-
 }
-
-

@@ -5,7 +5,7 @@
   <mat-form-field floatLabel="always"
     [attr.data-testid]="testId()"
     [color]="config().color"
-    [appearance]="config().appearance"
+    [appearance]="appearance()"
     [formGroup]="group()">
     <mat-label>{{config().label}}</mat-label>
     <input [formControlName]="config().controlName" matInput type="text"/>
@@ -13,7 +13,7 @@
       #fileInput
       type="file"
       [accept]="config().acceptedTypes"
-      (change)="filesChanged($event.target.files)"/>
+      (change)="filesChanged(fileInput.files)"/>
     <div class="ui-container">
 
       <div class="image-preview" [style.height]="config().imagePreviewHeight">

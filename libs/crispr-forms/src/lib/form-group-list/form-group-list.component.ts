@@ -1,4 +1,10 @@
-import { Component, OnInit, ChangeDetectionStrategy, computed, signal } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  ChangeDetectionStrategy,
+  computed,
+  signal,
+} from '@angular/core';
 import { FormArray, FormGroup } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -8,6 +14,7 @@ import { ReactiveFormsModule } from '@angular/forms';
 
 import { ControlErrorContainerDirective } from '@tft/form-validation-handler';
 import {
+  ControlValue,
   createControlForType,
   FormGroupListConfig,
 } from '../utils';
@@ -21,27 +28,27 @@ const defaultConfig: Partial<FormGroupListConfig> = {
 };
 
 @Component({
-    selector: 'crispr-form-group-list',
-    templateUrl: './form-group-list.component.html',
-    styleUrls: ['./form-group-list.component.scss'],
-    changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [
-        MatButtonModule,
-        MatIconModule,
-        FieldContainerComponent,
-        ReactiveFormsModule,
-        CrisprFieldDirective,
-        CrisprDisplayFieldDirective,
-        InitialControlValuePipe,
-        ControlErrorContainerDirective
-    ],
-    standalone: true
+  selector: 'crispr-form-group-list',
+  templateUrl: './form-group-list.component.html',
+  styleUrls: ['./form-group-list.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    MatButtonModule,
+    MatIconModule,
+    FieldContainerComponent,
+    ReactiveFormsModule,
+    CrisprFieldDirective,
+    CrisprDisplayFieldDirective,
+    InitialControlValuePipe,
+    ControlErrorContainerDirective,
+  ],
+  standalone: true,
 })
 export class FormGroupListComponent
   extends CrisprControlComponent<FormGroupListConfig>
   implements OnInit
 {
-  defaultConfig = defaultConfig;
+  override defaultConfig = defaultConfig;
   /**
    * By setting this to true when adding/removing items from array,
    * we can block original values from overwriting form values
@@ -51,14 +58,16 @@ export class FormGroupListComponent
   readonly selectedIndex = signal<number | null>(null);
 
   /** The item groups of the list's form array, typed for the template bindings. */
-  readonly itemGroups = computed(() => (this.control() as FormArray<FormGroup> | null)?.controls);
+  readonly itemGroups = computed(
+    () => (this.control() as FormArray<FormGroup> | null)?.controls
+  );
 
-  ngOnInit() {
+  override ngOnInit() {
     super.ngOnInit();
     // TODO: this is required to ngFor of controls in template, must be a better way
   }
 
-  setControlValue(values: any[]) {
+  override setControlValue(values: ControlValue[]) {
     const formArray = this.control() as FormArray;
     if (formArray) {
       if (values?.length > 0) {
@@ -95,7 +104,7 @@ export class FormGroupListComponent
     this.selectedIndex.set(null);
   }
 
-  addGroup(value = null) {
+  addGroup(value: ControlValue = null) {
     const formArray = this.control() as FormArray;
     formArray.push(createControlForType(this.config().itemConfig, value));
   }

@@ -20,6 +20,7 @@ export type ReactiveOptionsCallback =  (group?: FormGroup) => Observable<SelectO
 export type AutocompleteOptionsCallback = (group?: FormGroup, searchTerm?: string) => OptionsType;
 export interface SelectOption {
   label: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- public config type; narrowing breaks consumers
   value: any;
   imageUrl?: string;
   info?: Info;

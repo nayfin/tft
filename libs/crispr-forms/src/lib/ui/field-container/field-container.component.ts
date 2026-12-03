@@ -2,12 +2,14 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
+  inject,
   input,
-  OnDestroy,
   OnInit,
   signal,
 } from '@angular/core';
-import { Observable, of, Subscription } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Observable, of } from 'rxjs';
 import { FormGroup } from '@angular/forms';
 import { tap, distinctUntilChanged } from 'rxjs/operators';
 import { CommonModule } from '@angular/common';
@@ -16,55 +18,60 @@ import { HeadingComponent } from '../heading';
 import type { CrisprControlConfig } from '../../utils';
 
 @Component({
-    selector: 'crispr-field-container',
-    templateUrl: './field-container.component.html',
-    styleUrls: ['./field-container.component.scss'],
-    changeDetection: ChangeDetectionStrategy.OnPush,
-    standalone: true,
-    imports: [CommonModule, HeadingComponent],
-    host: {
-      '[style.display]': 'isHidden() ? "none" : ""',
-      '[class.crispr-field-hidden]': 'isHidden()',
-    },
+  selector: 'crispr-field-container',
+  templateUrl: './field-container.component.html',
+  styleUrls: ['./field-container.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  standalone: true,
+  imports: [CommonModule, HeadingComponent],
+  host: {
+    '[style.display]': 'isHidden() ? "none" : ""',
+    '[class.crispr-field-hidden]': 'isHidden()',
+  },
 })
-export class FieldContainerComponent implements OnInit, OnDestroy {
+export class FieldContainerComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   // the configuration object for the field
   config = input.required<CrisprControlConfig>();
   // the parent formGroup
   group = input.required<FormGroup>();
   // boolean whether field-container is inline
   inlineField = input(false);
-  // used to determine whether or not field should be shown
-  disabled$: Observable<boolean>;
+  // used to determine whether or not field should be shown; set in ngOnInit
+  disabled$: Observable<boolean> | undefined;
 
   private readonly isDisabled = signal(false);
-  readonly isHidden = computed(() => this.isDisabled() && !!this.config().hideDisabled);
-
-  subs: Subscription[] = [];
+  readonly isHidden = computed(
+    () => this.isDisabled() && !!this.config().hideDisabled
+  );
 
   ngOnInit() {
-    this.disabled$ = this.connectDisabledCallback(this.group(), this.config());
-    this.subs.push(
-      this.disabled$.subscribe(disabled => this.isDisabled.set(disabled))
-    );
+    const disabled$ = this.connectDisabledCallback(this.group(), this.config());
+    this.disabled$ = disabled$;
+    disabled$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((disabled) => this.isDisabled.set(disabled));
     // we tried moving this into afterViewChecked and afterContentChecked lifecycle hooks without any luck
-    if (this.config().computeValue) {
-      this.subs.push(
-        this.config()
-          .computeValue(this.group())
-          .pipe(
-            distinctUntilChanged(),
-            tap((computedValue) =>
-              this.group().get(this.config().controlName).setValue(computedValue)
-            )
-          )
-          .subscribe()
-      );
+    const computeValue = this.config().computeValue;
+    if (computeValue) {
+      computeValue(this.group())
+        .pipe(
+          distinctUntilChanged(),
+          tap((computedValue) => {
+            const controlName = this.config().controlName;
+            const control = this.group().get(controlName);
+            if (!control) {
+              // setting the missing control's value has always thrown here; say which control is missing
+              throw new Error(
+                `The form group has no control named "${controlName}"`
+              );
+            }
+            control.setValue(computedValue);
+          }),
+          takeUntilDestroyed(this.destroyRef)
+        )
+        .subscribe();
     }
-  }
-
-  ngOnDestroy(): void {
-    this.subs.forEach((sub) => sub.unsubscribe);
   }
   /**
    * Connects user defined disabledCallback function to the the view, so that the control is enabled/disabled
@@ -75,20 +82,29 @@ export class FieldContainerComponent implements OnInit, OnDestroy {
    */
   connectDisabledCallback(
     group: FormGroup,
-    config: CrisprControlConfig = null
-  ) {
+    config: CrisprControlConfig
+  ): Observable<boolean> {
+    // the control is looked up once, so a later replacement in the group is not picked up
     const control = group.get(config.controlName);
     // If the disabled$ function exists on the field config then call it with the disabledCallbackConfig
     // as a parameter otherwise return an observable of true.
-    return config?.disabledCallback &&
+    return config.disabledCallback &&
       config.disabledCallback instanceof Function
       ? config.disabledCallback(group as FormGroup).pipe(
           // This enables/disables when callback conditions are met
-          tap((shouldDisable) =>
-            shouldDisable
-              ? control.disable({ emitEvent: false })
-              : control.enable({ emitEvent: false })
-          )
+          tap((shouldDisable) => {
+            if (!control) {
+              // disabling the missing control has always thrown here; say which control is missing
+              throw new Error(
+                `The form group has no control named "${config.controlName}"`
+              );
+            }
+            if (shouldDisable) {
+              control.disable({ emitEvent: false });
+            } else {
+              control.enable({ emitEvent: false });
+            }
+          })
         )
       : of(false);
   }

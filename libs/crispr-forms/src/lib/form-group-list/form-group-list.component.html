@@ -7,8 +7,11 @@
     @if (!config().displayItemComponent || i === selectedIndex() || (last && selectedIndex() === null)) {
     <!-- TODO: use content projection to allow custom item label component -->
     <div class="item-header">
-      <span class="mat-h2"> {{ config().itemLabelBuilder ? config().itemLabelBuilder(i) : 'Item ' + (i + 1) }} </span>
-      @if (i + 1 > config().minListLength) {
+      @let itemLabelBuilder = config().itemLabelBuilder;
+      @let minListLength = config().minListLength;
+      <span class="mat-h2"> {{ itemLabelBuilder ? itemLabelBuilder(i) : 'Item ' + (i + 1) }} </span>
+      <!-- an unset minListLength never compared less than the item count -->
+      @if (minListLength !== undefined && i + 1 > minListLength) {
       <button mat-icon-button type="button">
         <mat-icon (click)="clickDelete(i)">delete</mat-icon>
       </button>
@@ -29,14 +32,6 @@
       </button>
     </div>
     }
-    <ng-template #display>
-      <div class="display-field-container" crisprDisplayField [component]="config().displayItemComponent"
-        [value]="itemControl.value" [index]="i">
-        <button mat-icon-button type="button" (click)="clickEditItem(i)">
-          <mat-icon>edit</mat-icon>
-        </button>
-      </div>
-    </ng-template>
     }
   </div>
   <div class="group-footer">

@@ -61,7 +61,7 @@ afterEach(() => {
     const messages = calls
       .map((args) =>
         args
-          .map((arg) =>
+          .map((arg: unknown) =>
             arg instanceof Error ? arg.stack ?? arg.message : String(arg)
           )
           .join(' ')

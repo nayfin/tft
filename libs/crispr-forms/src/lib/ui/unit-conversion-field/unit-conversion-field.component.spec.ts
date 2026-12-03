@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { ControlType, UnitConversionFieldConfig } from '../../utils';
 import { UnitConversionFieldComponent } from './unit-conversion-field.component';
+import { getControl, query } from '../../../test-helpers';
 
 describe('UnitConversionFieldComponent', () => {
   let component: UnitConversionFieldComponent;
@@ -42,7 +43,7 @@ describe('UnitConversionFieldComponent', () => {
     component.displayValueControl.setValue('5');
     await fixture.whenStable();
 
-    expect(group.get('field').value).toBe(5);
+    expect(getControl(group, 'field').value).toBe(5);
   });
 
   describe('storedValueConversion returning null', () => {
@@ -66,14 +67,56 @@ describe('UnitConversionFieldComponent', () => {
       component.displayValueControl.setValue('');
       await fixture.whenStable();
 
-      expect(group.get('field').value).toBeNull();
+      expect(getControl(group, 'field').value).toBeNull();
     });
 
     it('still stores a typed 0 as 0', async () => {
       component.displayValueControl.setValue('0');
       await fixture.whenStable();
 
-      expect(group.get('field').value).toBe(0);
+      expect(getControl(group, 'field').value).toBe(0);
+    });
+  });
+
+  describe('selectableUnits', () => {
+    const units = [
+      { label: 'feet', value: 'ft' },
+      { label: 'inches', value: 'in' },
+    ];
+
+    async function render(selectableUnits: unknown) {
+      fixture = TestBed.createComponent(UnitConversionFieldComponent);
+      component = fixture.componentInstance;
+      group = new FormGroup({ field: new FormControl(null) });
+      // an untyped config (a SUB_GROUP's fields are untyped) can pass anything; setInput takes it as it is
+      fixture.componentRef.setInput('config', {
+        ...config,
+        showUnitSelect: true,
+        initialDisplayUnit: 'ft',
+        selectableUnits,
+      });
+      fixture.componentRef.setInput('group', group);
+      await fixture.whenStable();
+    }
+
+    async function renderedOptions(): Promise<string[]> {
+      query(fixture.nativeElement, '.mat-mdc-select-trigger').click();
+      await fixture.whenStable();
+      return Array.from(document.querySelectorAll('mat-option')).map(
+        (option) => option.textContent?.trim() ?? ''
+      );
+    }
+
+    it('renders the options of a selectableUnits function', async () => {
+      await render(() => units);
+
+      expect(await renderedOptions()).toEqual(['feet', 'inches']);
+    });
+
+    it('renders the options of a selectableUnits array, which an untyped config can pass', async () => {
+      await render(units);
+
+      expect(await renderedOptions()).toEqual(['feet', 'inches']);
     });
   });
 
@@ -101,15 +144,15 @@ describe('UnitConversionFieldComponent', () => {
       await setup(0);
 
       expect(component.displayValueControl.value).toBe(0);
-      expect(group.get('field').value).toBe(0);
+      expect(getControl(group, 'field').value).toBe(0);
     });
 
     it('keeps a missing value null, so a required field is invalid', async () => {
       await setup(null);
 
       expect(component.displayValueControl.value).toBeNull();
-      expect(group.get('field').value).toBeNull();
-      expect(group.get('field').valid).toBe(false);
+      expect(getControl(group, 'field').value).toBeNull();
+      expect(getControl(group, 'field').valid).toBe(false);
     });
   });
 });

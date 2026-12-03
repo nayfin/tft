@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup } from '@angular/forms';
 import { RadioFieldConfig, ControlType } from '../../utils';
 import { RadioFieldComponent } from './radio-field.component';
+import { present } from '../../../test-helpers';
 
 describe('RadioFieldComponent', () => {
   let component: RadioFieldComponent;
@@ -60,12 +61,15 @@ describe('RadioFieldComponent', () => {
       f.nativeElement.querySelector('mat-radio-group') as HTMLElement;
     const visibleLabel = (f: ComponentFixture<RadioFieldComponent>) =>
       f.nativeElement.querySelector('.radio-label') as HTMLElement | null;
+    /** The visible label, for the tests that expect one */
+    const requiredLabel = (f: ComponentFixture<RadioFieldComponent>) =>
+      present(visibleLabel(f), 'a visible label');
 
     it('renders the label visibly and points the group at it with aria-labelledby', async () => {
       const labelled = await render({ label: 'Favourite colour' });
 
-      const label = visibleLabel(labelled);
-      expect(label.textContent.trim()).toBe('Favourite colour');
+      const label = requiredLabel(labelled);
+      expect(label.textContent?.trim()).toBe('Favourite colour');
       expect(label.id).toBeTruthy();
       expect(radioGroup(labelled).getAttribute('aria-labelledby')).toBe(
         label.id
@@ -90,7 +94,7 @@ describe('RadioFieldComponent', () => {
       });
 
       expect(radioGroup(both).getAttribute('aria-labelledby')).toBe(
-        visibleLabel(both).id
+        requiredLabel(both).id
       );
       expect(radioGroup(both).hasAttribute('aria-label')).toBe(false);
       expect(both.nativeElement.querySelector('crispr-heading')).toBeTruthy();
@@ -108,12 +112,12 @@ describe('RadioFieldComponent', () => {
       const first = await render({ label: 'First' }, 'first');
       const second = await render({ label: 'Second' }, 'second');
 
-      expect(visibleLabel(first).id).not.toBe(visibleLabel(second).id);
+      expect(requiredLabel(first).id).not.toBe(requiredLabel(second).id);
       expect(radioGroup(first).getAttribute('aria-labelledby')).toBe(
-        visibleLabel(first).id
+        requiredLabel(first).id
       );
       expect(radioGroup(second).getAttribute('aria-labelledby')).toBe(
-        visibleLabel(second).id
+        requiredLabel(second).id
       );
     });
   });
