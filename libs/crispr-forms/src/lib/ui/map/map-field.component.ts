@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   inject,
+  isDevMode,
   linkedSignal,
   signal,
   viewChild,
@@ -29,6 +30,7 @@ import {
   of,
   startWith,
   switchMap,
+  tap,
 } from 'rxjs';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { CrisprControlComponent } from '../../utils/abstracts/crispr-control.abstract';
@@ -54,6 +56,41 @@ const GOOGLE_MAP_DEFAULT_OPTIONS: google.maps.MapOptions = {
   zoom: 17,
   mapTypeId: 'roadmap',
 };
+
+/**
+ * Splits loaded markers into those with a position (each paired with it) and those without one, which are
+ * skipped: map-marker would create them but never show them on the map. This is the one place a skipped
+ * marker is detected.
+ */
+function partitionMarkers(markers: TftMapMarker[]) {
+  const positioned: {
+    marker: TftMapMarker;
+    position: NonNullable<TftMapMarker['position']>;
+  }[] = [];
+  const skipped: { marker: TftMapMarker; index: number }[] = [];
+  markers.forEach((marker, index) => {
+    const position = marker.position;
+    if (position) {
+      positioned.push({ marker, position });
+    } else {
+      skipped.push({ marker, index });
+    }
+  });
+  return { markers, positioned, skipped };
+}
+
+/** In dev mode, warns about the markers that were skipped for having no position, naming each by title, else index */
+function warnSkippedMarkers({ skipped }: ReturnType<typeof partitionMarkers>) {
+  if (!skipped.length || !isDevMode()) return;
+  const names = skipped.map(({ marker, index }) =>
+    marker.title ? `"${marker.title}"` : `at index ${index}`
+  );
+  console.warn(
+    `crispr-map: skipped ${
+      skipped.length
+    } marker(s) because they have no position: ${names.join(', ')}`
+  );
+}
 
 const defaultConfig: Partial<MapFieldConfig> = {
   debounceTime: 500,
@@ -238,27 +275,28 @@ export class MapFieldComponent extends CrisprControlComponent<MapFieldConfig> {
     )
   );
 
-  currentMarkers = toSignal<TftMapMarker[]>(
+  /**
+   * The markers loaded for the map, partitioned once per emission, so a skipped marker is warned about once
+   * per markers emission rather than each time a signal reading it re-evaluates
+   */
+  private readonly loadedMarkers = toSignal(
     this.currentMap.pipe(
       debounceTime(500),
       switchMap((map) => {
         // markers is declared to receive the map, so it is called once the map has initialized
         return (map && this.config().markers?.(map, this.group())) || of([]);
-      })
+      }),
+      map(partitionMarkers),
+      tap(warnSkippedMarkers)
     )
   );
 
-  /**
-   * The loaded markers that have a position, each paired with it. A marker without a position is
-   * skipped: map-marker would create it but never show it on the map. This is the one place a
-   * skipped marker is detected.
-   */
-  readonly positionedMarkers = computed(() =>
-    (this.currentMarkers() ?? []).flatMap((marker) => {
-      const position = marker.position;
-      if (!position) return [];
-      return [{ marker, position }];
-    })
+  /** All the loaded markers, including any skipped for having no position */
+  readonly currentMarkers = computed(() => this.loadedMarkers()?.markers);
+
+  /** The loaded markers that have a position, each paired with it (see partitionMarkers) */
+  readonly positionedMarkers = computed(
+    () => this.loadedMarkers()?.positioned ?? []
   );
 
   /**
