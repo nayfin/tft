@@ -64,7 +64,7 @@ export class FieldContainerComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.subs.forEach((sub) => sub.unsubscribe);
+    this.subs.forEach((sub) => sub.unsubscribe());
   }
   /**
    * Connects user defined disabledCallback function to the the view, so that the control is enabled/disabled
