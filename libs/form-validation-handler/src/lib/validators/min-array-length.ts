@@ -1,15 +1,15 @@
-import { FormControl, ValidatorFn } from "@angular/forms";
+import { AbstractControl, ValidatorFn } from '@angular/forms';
 
 export function minArrayLength(minLength: number): ValidatorFn {
-  return (formControl: FormControl) => {
+  return (formControl: AbstractControl) => {
     const value = formControl.value;
     const length = Array.isArray(value) ? value.length : 0;
     if (minLength <= length) return null;
     return {
       minArrayLength: {
         requiredMinArrayLength: minLength,
-        actualArrayLength: length
-      }
-    }
+        actualArrayLength: length,
+      },
+    };
   };
 }
