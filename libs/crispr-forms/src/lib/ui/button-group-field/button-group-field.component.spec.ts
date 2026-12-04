@@ -272,6 +272,46 @@ describe('ButtonGroupFieldComponent', () => {
     });
   });
 
+  describe('value input', () => {
+    // A falsy option value (false, 0, '') must preset the control like any other value
+    it.each([
+      [
+        false,
+        'No',
+        [
+          { label: 'No', value: false },
+          { label: 'Yes', value: true },
+        ],
+      ],
+      [
+        0,
+        'None',
+        [
+          { label: 'None', value: 0 },
+          { label: 'One', value: 1 },
+        ],
+      ],
+    ] as const)(
+      'presets the control with the falsy value %p',
+      async (value, label, falsyOptions) => {
+        const fixture = TestBed.createComponent(ButtonGroupFieldComponent);
+        const group = new FormGroup({ field: new FormControl<unknown>(null) });
+        fixture.componentRef.setInput('config', {
+          ...baseConfig,
+          options: [...falsyOptions],
+        });
+        fixture.componentRef.setInput('group', group);
+        fixture.componentRef.setInput('value', value);
+        await fixture.whenStable();
+
+        expect(getControl(group, 'field').value).toBe(value);
+        expect(
+          button(fixture, label).closest('mat-button-toggle')?.classList
+        ).toContain('mat-button-toggle-checked');
+      }
+    );
+  });
+
   describe('alignment', () => {
     // The multiple class left-aligns the options (a checklist column); without it they are centred
     const isMultiple = (f: ComponentFixture<ButtonGroupFieldComponent>) =>

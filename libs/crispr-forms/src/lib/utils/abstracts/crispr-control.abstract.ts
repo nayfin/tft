@@ -107,8 +107,9 @@ export class CrisprControlComponent<C extends CrisprControlConfig>
   }
 
   setControlValue(value: ControlValue) {
-    // read the control only for a value, as before, so the effect that calls this tracks the same signals
-    if (!value) return;
+    // read the control only for a value, as before, so the effect that calls this tracks the same signals.
+    // Only null and undefined mean "no value": false, 0 and '' are values an option or input can hold.
+    if (value === null || value === undefined) return;
     const control = this.control();
     if (control && this.config().controlType !== ControlType.SUB_GROUP) {
       control.setValue(value);

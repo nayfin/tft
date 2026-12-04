@@ -364,6 +364,7 @@ Consumer-facing changes from the last few releases. See [CHANGELOG.md](./CHANGEL
 
 ### Fixes
 
+- **Falsy initial values (21.8.0).** A field's initial value of `false`, `0` or `''` is now applied; only `null` and `undefined` mean no value. A button group option with `value: false` can be preselected, and a `UNIT_CONVERSION` field with a stored `0` shows `0`.
 - **Form group list:**
   - Items now receive their initial values. Nested fields that read only the `value` input (such as `AUTOCOMPLETE_CHIPLIST`) used to start empty and fire their required validators.
   - With a `displayItemComponent`, only the selected item opens for editing (or the last one when nothing is selected). Adding an item opens the new one, and deleting an item keeps the selection correct.

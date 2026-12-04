@@ -10,6 +10,9 @@
 - `OptionsType`, `OptionsCallback`, `AutocompleteOptionsCallback`, `observablifyOptions` and `callOptionsIfFunction` are generic over the option type. The type parameter defaults to `SelectOption`, so existing code compiles unchanged; a button group's options are `OptionsType<ButtonGroupOption>`.
 - The form's `density` now also applies to button toggles inside the form. Material's button-toggle density stops at `-4`, so `-5` renders like `-4`.
 
+### Fixed
+- A field's initial value of `false`, `0` or `''` now reaches the field. The `value` input and the initial value passed to each field treated every falsy value as "no value", so, for example, a button group option with `value: false` could not be preselected. Only `null` and `undefined` mean no value now. A `UNIT_CONVERSION` field with a stored `0` now shows `0` instead of being blank.
+
 ## 21.7.1
 
 ### Fixed

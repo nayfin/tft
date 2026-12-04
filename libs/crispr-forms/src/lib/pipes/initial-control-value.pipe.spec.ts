@@ -17,6 +17,13 @@ describe('InitialControlValuePipe', () => {
     expect(pipe.transform({ name: 'Ada' }, inputConfig)).toBe('Ada');
   });
 
+  it.each([0, false, ''])(
+    'should keep a falsy initial value (%p) instead of replacing it with null',
+    (value) => {
+      expect(pipe.transform({ name: value }, inputConfig)).toBe(value);
+    }
+  );
+
   it('should return null when the initial value has no entry for the control', () => {
     expect(pipe.transform({ other: 'x' }, inputConfig)).toBeNull();
   });
