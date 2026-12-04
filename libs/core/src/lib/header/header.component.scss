@@ -1,3 +1,8 @@
 .sub-title {
   margin: 0 12px;
 }
+
+// Pushes projected content to the right end of the toolbar
+.spacer {
+  flex: 1 1 auto;
+}
