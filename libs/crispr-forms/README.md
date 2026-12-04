@@ -135,6 +135,7 @@ The following field types are supported:
 - Autocomplete
 - Autocomplete Chiplist
 - Button
+- Button Group
 - Checkbox
 - Datepicker
 - Divider
@@ -246,6 +247,34 @@ export class DatepickerFooterComponent {}
 
 `ControlType.FILE_UPLOAD`'s `filesChanged?: (parentGroup, files) => void` (previously declared but never called) now fires with the selected or dropped `FileList` after it is set as the control value. The `uploadComponent` passed to `uploadFiles` keeps its `isUploaded` boolean; it is now signal-backed, so assigning it asynchronously (e.g. when an upload completes) re-renders the field without zone.js.
 
+## Button Group Field
+
+`ControlType.BUTTON_GROUP` shows its options as buttons. One can be picked, or several with `multiple: true`; the value is then an array of option values, in the order they were picked.
+
+```ts
+{
+  controlType: ControlType.BUTTON_GROUP,
+  controlName: 'sunExposure',
+  label: 'Sun exposure',
+  columns: 2, // a 2-column grid; leave it out for one row of equal-width buttons
+  options: [
+    { label: 'Full Sun', value: 'fullSun', icon: 'sunny' },
+    { label: 'Partial Sun', value: 'partialSun', icon: 'wb_cloudy' },
+    { label: 'Dappled', value: 'dappled', icon: 'filter_drama' },
+    { label: 'Full Shade', value: 'fullShade', icon: 'cloud' },
+  ],
+}
+```
+
+- `appearance` takes the form field appearance names: `'fill'` (one tonal surface, the selected button fills and becomes a pill) or `'outline'` (separate outlined tiles, content left-aligned). When it is left out the group follows the app's `MAT_FORM_FIELD_DEFAULT_OPTIONS`, then `'fill'`, so it matches the form fields next to it. It does not change with `multiple`.
+- Each option can have an `icon` (a Material icon name, shown before the label), a `badge` (short text at the end of the button) and `disabled`.
+- `label` is shown above the buttons and names the group; with only a `heading`, the heading's text names it. The label and `hint` are styled like a form field's floated label and hint. The hint stays when an error shows below it.
+- In multiple mode each button shows a check indicator (an empty circle while unselected). `hideSelectionIndicator: true` hides it.
+- A single-selection group behaves like a radio group: one tab stop, and the arrow keys move the selection. In multiple mode each button is a toggle button of its own.
+- Its colours come from Material's system variables (`--mat-sys-primary` and others), which an M3 theme defines. On an M2 theme, add `@include mat.m2-theme($theme);` (for example on `html`) to define them from your palette; without it the field uses the M3 baseline colours.
+
+**Badges that follow the selection.** `options` can be a function of the form group that returns an observable, so the options can change with the form's value. The docs demo maps the soil field's `valueChanges` (with `startWith` its current value) to options where the first soil picked has the badge "Primary" and later ones "Mix". The buttons are tracked by `value`, so rebuilding the options keeps the buttons and their selection.
+
 ## Showing what is wrong when a form is submitted
 
 Each field shows its own error once it is touched. To list everything that is wrong in one place, use `showInvalidErrors`, the `invalidFields` signal and the `invalidSubmit` output.
@@ -316,6 +345,7 @@ Consumer-facing changes from the last few releases. See [CHANGELOG.md](./CHANGEL
 - **`testId` on any field config**, including buttons. See [Test IDs](#test-ids).
 - **`processingState` and `processingStateChange` on `IMAGE_UPLOAD`.** See [Image Upload Field](#image-upload-field).
 - **`compressionTimeoutMs` on `IMAGE_UPLOAD`, and `processingState` / `processingStateChange` on `<crispr-form>`.** A stalled compression fails after a timeout (default 30 s), and the form reports the state of all its image fields. See [Compression timeout](#compression-timeout) and [Following all image fields from the form](#following-all-image-fields-from-the-form).
+- **`BUTTON_GROUP` field (21.8.0).** One option or several, picked from a row or grid of buttons, with optional icons, badges and disabled options. See [Button Group Field](#button-group-field).
 - **`showInvalidErrors` on `FormConfig`, the `invalidFields` signal and the `invalidSubmit` output on `<crispr-form>`.** List what is wrong when a form is submitted, with an opt-in snack bar. `submitted` is unchanged. Requires `@tft/form-validation-handler` `^21.2.0`. See [Showing what is wrong when a form is submitted](#showing-what-is-wrong-when-a-form-is-submitted).
 
 ### Behaviour changes
@@ -328,6 +358,8 @@ Consumer-facing changes from the last few releases. See [CHANGELOG.md](./CHANGEL
 - **`filesChanged` now fires** on `IMAGE_UPLOAD` and `FILE_UPLOAD`. It was declared before but never called, so existing callbacks will start running.
 - **`CrisprDisplayFieldComponent` is a plain display base class (21.7.0).** It no longer extends `CrisprControlComponent`, and has only the `value` input and the `index` property. The `config`, `group` and `control` it inherited were never set for a display item; read `value` instead.
 - **Map markers without a `position` are skipped (21.7.0).** They were never shown. In dev mode the field warns once per `markers` emission, naming them.
+- **Form `density` applies to button toggles (21.8.0).** Material button toggles inside a `<crispr-form>` with `density` set now follow it, like the other fields. Material's button-toggle density stops at `-4`.
+- **Generic option types (21.8.0).** `OptionsType`, `OptionsCallback` and `AutocompleteOptionsCallback` take the option type as a parameter, defaulting to `SelectOption`; existing code is unaffected.
 - **Strict type checking (21.7.0).** The library is built with `strict`, so a few members have more precise types (for example `| undefined` on values set after initialisation). `config` and `group` are required inputs on the field components and `crisprField`; `<crispr-form>` usage is unaffected.
 
 ### Fixes

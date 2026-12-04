@@ -1,5 +1,15 @@
 # Changelog
 
+## 21.8.0
+
+### Added
+- `BUTTON_GROUP` field: a row of buttons, built on Material's button toggles, for picking one option, or several with `multiple: true` (the value is then an array). `appearance` takes the form field names: `'fill'` (one tonal surface where the selected button fills and becomes a pill) or `'outline'` (separate outlined tiles), and when it is left out the group follows the app's `MAT_FORM_FIELD_DEFAULT_OPTIONS`, then `'fill'`, like the form fields; and `columns` lays the buttons out in a grid. Options can have an `icon`, a `badge` and `disabled`; its label and `hint` are styled like a form field's floated label and hint, and in multiple mode a check indicator on each button unless `hideSelectionIndicator` is set.
+- `@tft/crispr-forms-testing`: `testButtonGroupField` (picked up by `testForm` and `testField`) and the `getButtonGroup`, `getButtonGroupOption`, `selectButtonGroupOption` and `getButtonGroupHint` helpers.
+
+### Changed
+- `OptionsType`, `OptionsCallback`, `AutocompleteOptionsCallback`, `observablifyOptions` and `callOptionsIfFunction` are generic over the option type. The type parameter defaults to `SelectOption`, so existing code compiles unchanged; a button group's options are `OptionsType<ButtonGroupOption>`.
+- The form's `density` now also applies to button toggles inside the form. Material's button-toggle density stops at `-4`, so `-5` renders like `-4`.
+
 ## 21.7.1
 
 ### Fixed
