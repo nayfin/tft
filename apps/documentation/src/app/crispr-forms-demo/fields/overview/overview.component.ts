@@ -14,6 +14,7 @@ interface GroupListItem {
   secondSubField?: string;
 }
 
+
 @Component({
     selector: 'doc-display-item',
     template: `<div>
@@ -340,6 +341,39 @@ export class OverviewComponent implements OnInit{
         appearance: 'outline',
         color: 'accent',
         hint: 'Select Field hint'
+      },
+      {
+        controlType: ControlType.BUTTON_GROUP,
+        controlName: 'sunExposure',
+        label: 'Sun exposure',
+        columns: 2,
+        hint: 'Pick the sun exposure your roof receives',
+        appearance: 'fill',
+        options: [
+          { label: 'Full Sun', value: 'fullSun', icon: 'sunny' },
+          {
+            label: 'Partial Sun',
+            value: 'partialSun',
+            icon: 'partly_cloudy_day',
+          },
+          { label: 'Dappled', value: 'dappled', icon: 'filter_drama' },
+          { label: 'Full Shade', value: 'fullShade', icon: 'cloud' },
+        ],
+      },
+      {
+        controlType: ControlType.BUTTON_GROUP,
+        controlName: 'soilTypes',
+        label: 'Soil types',
+        hint: 'Pick one or more. The first one you pick is the primary soil.',
+        multiple: true,
+        appearance: 'fill',
+        columns: 2,
+        options:  [
+            { label: 'Loamy', value: 'loamy', icon: 'cloud' },
+            { label: 'Sandy', value: 'sandy' },
+            { label: 'Clay', value: 'clay' },
+            { label: 'Silty', value: 'silty' },
+          ]
       },
       {
         controlType: ControlType.AUTOCOMPLETE,

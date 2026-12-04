@@ -66,6 +66,10 @@ export const appNavTree: SidenavSection[] = [
             path: 'crispr-forms-demo/fields/radio'
           },
           {
+            title: 'Button Group Field',
+            path: 'crispr-forms-demo/fields/button-group'
+          },
+          {
             title: 'Slider Field',
             path: 'crispr-forms-demo/fields/slider'
           },
