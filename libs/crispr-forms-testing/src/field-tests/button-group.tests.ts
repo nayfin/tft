@@ -121,12 +121,18 @@ export function testButtonGroupField(config: ButtonGroupFieldConfig) {
       });
     }
 
-    if (config.multiple) {
+    if (config.multiple && enabled.length) {
       test('clicking options adds each one, and clicking one again removes it', async ({
         page,
       }) => {
         for (const each of enabled) {
-          await selectButtonGroupOption(page, config.controlName, each.label);
+          // an option selected by the initial value is already checked, and clicking it would unselect it
+          const checked = await option(page, each.label).evaluate((el) =>
+            el.classList.contains('mat-button-toggle-checked')
+          );
+          if (!checked) {
+            await selectButtonGroupOption(page, config.controlName, each.label);
+          }
         }
         for (const each of enabled) {
           await expect(option(page, each.label)).toHaveClass(CHECKED);
@@ -139,7 +145,7 @@ export function testButtonGroupField(config: ButtonGroupFieldConfig) {
           await expect(option(page, each.label)).toHaveClass(CHECKED);
         }
       });
-    } else {
+    } else if (!config.multiple) {
       test('selecting an option selects it and unselects the others', async ({
         page,
       }) => {
