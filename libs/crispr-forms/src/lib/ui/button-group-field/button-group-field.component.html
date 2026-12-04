@@ -1,0 +1,61 @@
+<crispr-field-container [config]="config()" [group]="group()">
+  @if (config().label) {
+  <label class="crispr-button-group-label" [attr.id]="labelId">{{
+    config().label
+  }}</label>
+  }
+  <!-- controlErrorContainer makes the control's error render right after this wrapper, inside this field, so it
+  lands below the hint. Without it the error falls back to the form's container and lands at the end of the form.
+  The hint sits outside mat-button-toggle-group so the radiogroup/group role holds only the buttons. -->
+  <div class="crispr-button-group-field" controlErrorContainer>
+    <!-- Material's own check indicators are hidden: they only show on selected buttons, and the design shows an
+    empty circle on unselected ones too, so the indicator is rendered below instead.
+    appearance="standard" is set, not left to Material's default options, because the restyle builds on the
+    standard appearance's tokens; an app default of 'legacy' would otherwise break it. -->
+    <mat-button-toggle-group
+      class="crispr-button-group"
+      [class.crispr-button-group-connected]="appearance() === 'connected'"
+      [class.crispr-button-group-standard]="appearance() === 'standard'"
+      [class.crispr-button-group-grid]="columns()"
+      [style.grid-template-columns]="gridTemplateColumns()"
+      appearance="standard"
+      hideSingleSelectionIndicator
+      hideMultipleSelectionIndicator
+      [multiple]="multiple()"
+      [attr.aria-labelledby]="config().label ? labelId : null"
+      [attr.aria-label]="ariaLabel()"
+      [attr.aria-describedby]="config().hint ? hintId : null"
+      [attr.data-testid]="testId()"
+      [formControl]="buttonGroupControl()"
+    >
+      @for (option of options$ | async; track option.value) {
+      <mat-button-toggle [value]="option.value" [disabled]="option.disabled">
+        <span class="crispr-button-group-option">
+          @if (showSelectionIndicator()) {
+          <mat-icon class="crispr-button-group-indicator" aria-hidden="true">{{
+            selectedValues().has(option.value)
+              ? 'check_circle'
+              : 'radio_button_unchecked'
+          }}</mat-icon>
+          } @if (option.icon) {
+          <mat-icon class="crispr-button-group-icon" aria-hidden="true">{{
+            option.icon
+          }}</mat-icon>
+          }
+          <span class="crispr-button-group-option-label">{{
+            option.label
+          }}</span>
+          @if (option.badge) {
+          <span class="crispr-button-group-badge">{{ option.badge }}</span>
+          }
+        </span>
+      </mat-button-toggle>
+      }
+    </mat-button-toggle-group>
+    @if (config().hint) {
+    <p class="crispr-button-group-hint" [attr.id]="hintId">
+      {{ config().hint }}
+    </p>
+    }
+  </div>
+</crispr-field-container>

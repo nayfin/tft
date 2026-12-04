@@ -12,6 +12,7 @@ export * from './info';
 export type { AutocompleteChiplistFieldComponent } from './autocomplete-chiplist-field';
 export type { AutocompleteFieldComponent } from './autocomplete-field';
 export type { ButtonComponent } from './button';
+export type { ButtonGroupFieldComponent } from './button-group-field';
 export type { CheckboxFieldComponent } from './checkbox-field';
 export type { DatepickerFieldComponent } from './datepicker-field';
 export type { DividerComponent } from './divider';
