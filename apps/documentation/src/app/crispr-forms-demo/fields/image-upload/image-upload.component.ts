@@ -96,6 +96,16 @@ export class ImageUploadComponent {
   /** Records every processing state change along with the form status at the time of the callback */
   processingLog = signal<{ state: ImageProcessingState; formStatus: string }[]>([]);
 
+  /**
+   * Records every state the form's `processingStateChange` output emits. Compression can block the page,
+   * so a test that only watches the live state text can miss a short 'processing'; the log keeps every change.
+   */
+  formProcessingLog = signal<ImageProcessingState[]>([]);
+
+  logFormProcessing(state: ImageProcessingState) {
+    this.formProcessingLog.update((log) => [...log, state]);
+  }
+
   /** Records every `filesChanged` call as `<file name>:<file size>` */
   filesChangedLog = signal<string[]>([]);
 

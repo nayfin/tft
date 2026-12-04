@@ -1,6 +1,25 @@
 ::ng-deep mat-form-field.mat-mdc-form-field {
   display: block;
-  padding: .25em 0;
+  padding: 0.25em 0;
+}
+
+// Material reserves one line below a form field (an inline-block `::before` on the subscript
+// wrapper) and lays the hint over it with `position: absolute`, so a hint that wraps spills
+// under the next field. Putting the hint inline on that same line keeps Material's reservation
+// (its height still comes from the theme's subscript typography) and lets the line grow only
+// when the hint wraps. Material has no density setting or CSS variable for the subscript height
+// (density only changes the container's height and padding), so it can't be fixed by config.
+// Scoped to crispr's fields, and only to `subscriptSizing: 'fixed'`: with 'dynamic' Material
+// already makes the hint static and drops the reservation.
+:host
+  ::ng-deep
+  .mat-mdc-form-field-subscript-wrapper:not(.mat-mdc-form-field-subscript-dynamic-size)
+  .mat-mdc-form-field-hint-wrapper {
+  position: static;
+  display: inline-flex;
+  vertical-align: top;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .inline-field {

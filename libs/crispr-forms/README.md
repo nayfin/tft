@@ -343,6 +343,8 @@ Consumer-facing changes from the last few releases. See [CHANGELOG.md](./CHANGEL
 - **Subscriptions end with the field (21.7.0).** `disabledCallback` and `computeValue` kept running after a field was destroyed, for example after its group list item was removed.
 - **Display item `index` stays current (21.7.0).** Deleting a group list item now updates the `index` of the display components after it.
 - **Named errors (21.7.0).** A config naming a control the group doesn't have, or a `controlType` with no component, fails with an error naming it instead of a `TypeError`. The map's location search no longer fails entirely on a suggestion without a place prediction.
+- **Long hints (21.7.1)** no longer run under the next field. The field grows when its hint wraps; fields with a one-line hint keep their height.
+- **Checkbox error (21.7.1)** no longer overlaps the checkbox label. 16px is reserved below every checkbox field, as for radio.
 - **Map field:** the unused `onSelectLocation` handler is removed (the map was already recentred on the chosen location), and the `markers` callback receives the `GoogleMap` component on initialisation. The docs app has a new `searchAutocompleteRequest` example.
 
 ### Lazy loading restored (21.2.0)
