@@ -11,11 +11,11 @@ import { callOptionsIfFunction } from "./callOptionsIfFunction";
  * @param options the options passed in from the config
  * @param emptyMessageOption the message to display when the array is empty
  */
- export function observablifyOptions(
-  options: OptionsType,
+ export function observablifyOptions<T extends SelectOption = SelectOption>(
+  options: OptionsType<T>,
   parentGroup: FormGroup,
   searchString?: string,
-): Observable<SelectOption[]> {
+): Observable<T[]> {
   const calledOptions = callOptionsIfFunction(options, parentGroup, searchString);
   // if options are a promise
   const observableOptions = calledOptions instanceof Promise

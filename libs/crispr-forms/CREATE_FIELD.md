@@ -17,5 +17,5 @@
 
 - Generate demo component
 `ng g c crispr-forms-demo/fields/<field-name> --project=documentation`
-- Add route to `fields-routing.module.ts`
+- Add route to `fields.routes.ts`
 - Add to sidenav config in `app-nav-tree.ts`

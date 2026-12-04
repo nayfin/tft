@@ -36,7 +36,7 @@ List what is wrong with the form in one place:
 
 ## ControlType enum
 `INPUT`, `SELECT`, `TEXTAREA`, `CHECKBOX`, `RADIO`, `AUTOCOMPLETE`, `AUTOCOMPLETE_CHIPLIST`,
-`DATEPICKER`, `SLIDER`, `BUTTON`, `HEADING`, `DIVIDER`, `FILE_UPLOAD`, `IMAGE_UPLOAD`,
+`DATEPICKER`, `SLIDER`, `BUTTON`, `BUTTON_GROUP`, `HEADING`, `DIVIDER`, `FILE_UPLOAD`, `IMAGE_UPLOAD`,
 `MAP`, `UNIT_CONVERSION`, `GROUP_LIST`, `SUB_GROUP`, `CUSTOM`
 
 ## Common field config properties (on all control fields)
@@ -106,6 +106,22 @@ List what is wrong with the form in one place:
 ```ts
 { controlType: ControlType.CHECKBOX, controlName: 'agree', label: 'I agree' }
 ```
+
+### BUTTON_GROUP
+```ts
+{
+  controlType: ControlType.BUTTON_GROUP,
+  controlName: 'sunExposure',
+  label: 'Sun exposure',      // visible label and accessible name; falls back to heading.label, like radio
+  multiple: false,            // true: the value is an array of option values, in the order picked
+  appearance: 'fill',         // MatFormFieldAppearance: 'fill' (tonal surface) or 'outline' (tiles). Unset: MAT_FORM_FIELD_DEFAULT_OPTIONS, then 'fill' (injectFormFieldAppearance). Does not follow `multiple`
+  columns: 2,                 // grid of N columns; omit for one row of equal-width buttons
+  hideSelectionIndicator: false, // multiple mode shows a check / empty circle per button unless true
+  hint: 'Pick one',           // shown under the buttons; stays when the error shows below it
+  options: [{ label: 'Full Sun', value: 'fullSun', icon: 'sunny', badge: 'Best', disabled: false }],
+}
+```
+Built on `MatButtonToggleGroup`, restyled with `mat.button-toggle-overrides` tokens and plain CSS. The label and hint read Material's form-field tokens (floated label at 0.75 scale, subscript text) and are indented 16px, so they match the form fields. `options` is `OptionsType<ButtonGroupOption>`; a function of the group returning an observable can rebuild options (e.g. badges that follow the selection), and buttons are tracked by `value` so they keep their state. Code: `src/lib/ui/button-group-field/`.
 
 ### DATEPICKER
 ```ts

@@ -13,6 +13,7 @@ import type {
   FileUploadFieldConfig,
   UnitConversionFieldConfig,
   RadioFieldConfig,
+  ButtonGroupFieldConfig,
 } from '@tft/crispr-forms';
 import { testInputField } from './input.tests';
 import { testTextareaField } from './textarea.tests';
@@ -25,6 +26,7 @@ import { testAutocompleteChiplistField } from './autocomplete-chiplist.tests';
 import { testFileUploadField } from './file-upload.tests';
 import { testUnitConversionField } from './unit-conversion.tests';
 import { testRadioField } from './radio.tests';
+import { testButtonGroupField } from './button-group.tests';
 
 /**
  * Registers a `test.describe` block for a field config, automatically selecting
@@ -82,6 +84,9 @@ export function testField(config: AnyFieldConfig) {
         break;
       case 'radio':
         testRadioField(config as RadioFieldConfig);
+        break;
+      case 'buttonGroup':
+        testButtonGroupField(config as ButtonGroupFieldConfig);
         break;
     }
   });

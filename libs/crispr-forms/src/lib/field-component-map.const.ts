@@ -13,6 +13,7 @@ import type { FileUploadFieldComponent } from './ui/file-upload-field';
 import type { SliderFieldComponent } from './ui/slider-field';
 import type { DividerComponent } from './ui/divider';
 import type { ButtonComponent } from './ui/button';
+import type { ButtonGroupFieldComponent } from './ui/button-group-field';
 import type { UnitConversionFieldComponent } from './ui/unit-conversion-field';
 
 import type { AutocompleteChiplistFieldComponent } from './ui/autocomplete-chiplist-field';
@@ -40,6 +41,10 @@ export const FIELD_COMPONENTS = {
   radio: () =>
     import('./ui/radio-field').then(
       ({ RadioFieldComponent }) => RadioFieldComponent
+    ),
+  buttonGroup: () =>
+    import('./ui/button-group-field').then(
+      ({ ButtonGroupFieldComponent }) => ButtonGroupFieldComponent
     ),
   autocomplete: () =>
     import('./ui/autocomplete-field').then(
@@ -121,6 +126,7 @@ export type CrisprControlComponentType =
   | InputFieldComponent
   | SelectFieldComponent
   | RadioFieldComponent
+  | ButtonGroupFieldComponent
   | SubGroupComponent
   | FormGroupListComponent
   | AutocompleteFieldComponent

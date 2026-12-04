@@ -1,0 +1,14 @@
+<mat-card>
+  <h2 class="mat-h2">
+    Button group field
+  </h2>
+  <p>
+    A row of buttons for picking one option, or several with <code>multiple: true</code>.
+    <code>appearance</code> takes the form field names: <code>'fill'</code> (one tonal surface) or
+    <code>'outline'</code> (separate tiles), and like a form field it defaults to the app's
+    <code>MAT_FORM_FIELD_DEFAULT_OPTIONS</code>, then <code>'fill'</code>. <code>columns</code> lays the buttons out in a grid. Options can have an <code>icon</code>,
+    a <code>badge</code> and <code>disabled</code>. The soil badges below follow the selection: the options are a
+    function that rebuilds them from the control's value.
+  </p>
+  <crispr-form [config]="formConfig" />
+</mat-card>

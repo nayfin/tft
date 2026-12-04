@@ -135,6 +135,32 @@ export async function selectRadioOption(page: Page, testId: string, optionLabel:
     .click();
 }
 
+/** Returns the `<mat-button-toggle-group>` of a button group field. */
+export function getButtonGroup(page: Page, testId: string): Locator {
+  return page.locator(`mat-button-toggle-group[data-testid="${testId}"]`);
+}
+
+/**
+ * Returns the `<mat-button-toggle>` of one option of a button group field, found by its exact label (the badge is
+ * not part of the match). It has the `mat-button-toggle-checked` class while selected; the `<button>` inside it is
+ * what the user clicks and focuses.
+ */
+export function getButtonGroupOption(page: Page, testId: string, optionLabel: string): Locator {
+  return getButtonGroup(page, testId)
+    .locator('mat-button-toggle')
+    .filter({ has: page.locator('.crispr-button-group-option-label').getByText(optionLabel, { exact: true }) });
+}
+
+/** Clicks the button of one option of a button group field, as a user would. In multiple mode a second click unselects it. */
+export async function selectButtonGroupOption(page: Page, testId: string, optionLabel: string): Promise<void> {
+  await getButtonGroupOption(page, testId, optionLabel).locator('button').click();
+}
+
+/** Returns the hint shown under a button group field (button groups have no `mat-hint`). */
+export function getButtonGroupHint(page: Page, testId: string): Locator {
+  return page.locator(`crispr-button-group-field:has([data-testid="${testId}"]) .crispr-button-group-hint`);
+}
+
 /**
  * Programmatically clicks the hidden crispr-form submit button.
  *

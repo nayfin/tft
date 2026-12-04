@@ -76,6 +76,7 @@ for (const field of profileFormConfig.fields) {
 | `AUTOCOMPLETE_CHIPLIST` | `testAutocompleteChiplistField` | label, hint, typing shows options, add chip, remove chip, `minArrayLength` error |
 | `FILE_UPLOAD` | `testFileUploadField` | label, drop zone text, select button |
 | `UNIT_CONVERSION` | `testUnitConversionField` | label, number input, unit select |
+| `BUTTON_GROUP` | `testButtonGroupField` | group renders, label and accessible name, heading, hint, options, disabled options, selecting (single) or adding and removing (multiple), required (via `submitForm`) |
 | `RADIO` | `testRadioField` | group renders, label and accessible name, heading, options, selecting an option, required (via `submitForm`) |
 
 `testForm` and `testField` do **not** cover:
@@ -113,8 +114,11 @@ Fields without a `controlName`, such as buttons, have no test id by default. Set
 | `getCheckbox(page, testId)` | The `mat-checkbox` element |
 | `getRadioGroup(page, testId)` | The `mat-radio-group` of a radio field |
 | `getRadioOption(page, testId, optionLabel)` | The radio input of one option, found by its exact label. Assert `toBeChecked()` on it. |
+| `getButtonGroup(page, testId)` | The `mat-button-toggle-group` of a button group field |
+| `getButtonGroupOption(page, testId, optionLabel)` | The `mat-button-toggle` of one option, found by its exact label. It has the `mat-button-toggle-checked` class while selected. |
+| `getButtonGroupHint(page, testId)` | The hint under a button group field |
 | `getAutocompleteInput(page, testId)` | The visible text input of an autocomplete or chiplist |
-| `getError(page, testId, fieldType = 'input')` | The displayed error message. Pass the field's kebab-case type for non-input fields: `'select'`, `'textarea'`, `'checkbox'`, `'datepicker'`, `'radio'`, `'autocomplete'` or `'autocomplete-chiplist'`. |
+| `getError(page, testId, fieldType = 'input')` | The displayed error message. Pass the field's kebab-case type for non-input fields: `'select'`, `'textarea'`, `'checkbox'`, `'datepicker'`, `'radio'`, `'button-group'`, `'autocomplete'` or `'autocomplete-chiplist'`. |
 
 ### Actions
 
@@ -127,6 +131,7 @@ Fields without a `controlName`, such as buttons, have no test id by default. Set
 | `touchDatepicker(page, testId)` | Clicks the input, then Tabs away |
 | `openSelect(page, testId)` | Opens the select panel |
 | `selectRadioOption(page, testId, optionLabel)` | Clicks the visible radio button with that label, as a user would |
+| `selectButtonGroupOption(page, testId, optionLabel)` | Clicks the button of that option. In multiple mode a second click unselects it. |
 | `selectOption(page, testId, optionLabel)` | Opens the select and picks the option with that label |
 | `submitForm(page, nth = 0)` | Submits the `nth` crispr form on the page, which shows every control's errors |
 

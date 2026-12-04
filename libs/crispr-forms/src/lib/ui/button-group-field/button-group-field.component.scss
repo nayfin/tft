@@ -1,0 +1,286 @@
+@use '@angular/material' as mat;
+
+// Colours come from Material's button-toggle tokens where one exists (set with button-toggle-overrides, so the
+// toggle's own hover, focus and disabled styles keep working); shape, layout and spacing have no token and are
+// plain CSS. Fallbacks are the M3 baseline values, for apps on an M2 theme that defines no --mat-sys-* tokens.
+// Only system variables that mean the same in M2 (an M2 theme emits them with mat.m2-theme) and M3 are used: M2
+// maps every surface-container to white, secondary-container to the accent, and swaps outline and outline-variant.
+
+.crispr-button-group-label {
+  display: block;
+  margin-bottom: 4px;
+  // indented like a form field's label and hint
+  padding: 0 16px;
+}
+
+// Styled like a floated form-field label of the same appearance: the tokens and fallbacks Material's floating
+// label reads, at the 0.75 scale it floats at.
+.crispr-button-group-label-fill {
+  color: var(
+    --mat-form-field-filled-label-text-color,
+    var(--mat-sys-on-surface-variant, rgba(0, 0, 0, 0.6))
+  );
+  font-family: var(
+    --mat-form-field-filled-label-text-font,
+    var(--mat-sys-body-large-font)
+  );
+  font-size: calc(
+    var(
+        --mat-form-field-filled-label-text-size,
+        var(--mat-sys-body-large-size, 16px)
+      ) * 0.75
+  );
+  font-weight: var(
+    --mat-form-field-filled-label-text-weight,
+    var(--mat-sys-body-large-weight)
+  );
+  letter-spacing: var(
+    --mat-form-field-filled-label-text-tracking,
+    var(--mat-sys-body-large-tracking)
+  );
+}
+
+.crispr-button-group-label-outline {
+  color: var(
+    --mat-form-field-outlined-label-text-color,
+    var(--mat-sys-on-surface-variant, rgba(0, 0, 0, 0.6))
+  );
+  font-family: var(
+    --mat-form-field-outlined-label-text-font,
+    var(--mat-sys-body-large-font)
+  );
+  font-size: calc(
+    var(
+        --mat-form-field-outlined-label-text-size,
+        var(--mat-sys-body-large-size, 16px)
+      ) * 0.75
+  );
+  font-weight: var(
+    --mat-form-field-outlined-label-text-weight,
+    var(--mat-sys-body-large-weight)
+  );
+  letter-spacing: var(
+    --mat-form-field-outlined-label-text-tracking,
+    var(--mat-sys-body-large-tracking)
+  );
+}
+
+// The error component pulls itself up 16px so it sits in a form field's reserved subscript area.
+// A button group has no such area, so reserve the space here, or the error overlaps the buttons (or the hint).
+// Reserving it always, not only on error, keeps the content below from jumping when an error appears.
+// It is on the wrapper, not the group, so the reserved space stays outside the group's tonal surface.
+.crispr-button-group-field {
+  padding-bottom: 16px;
+}
+
+// No `columns`: one row of equal-width buttons. With `columns`, the template binds grid-template-columns.
+.crispr-button-group {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  // Material draws the group as one bordered, rounded, clipped strip; the appearances below restyle it
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+
+  @include mat.button-toggle-overrides(
+    (
+      background-color: transparent,
+      disabled-state-background-color: transparent,
+    )
+  );
+}
+
+.crispr-button-group-grid {
+  grid-auto-flow: row;
+}
+
+// Beats Material's `toggle + toggle` divider border, which assumes buttons that touch.
+.crispr-button-group .mat-button-toggle.mat-button-toggle-appearance-standard {
+  --crispr-button-group-radius: 8px;
+  // Material's focus indicator and first/last-button corners read these, so they follow the button's own shape
+  --mat-focus-indicator-border-radius: var(--crispr-button-group-radius);
+  --mat-button-toggle-shape: var(--crispr-button-group-radius);
+  // flex so the inner <button> stretches to the row's height when a neighbour's label wraps
+  display: flex;
+  border: 0;
+  border-radius: var(--crispr-button-group-radius);
+  // Material keeps labels on one line; equal-width columns need them to wrap
+  white-space: normal;
+  transition: border-radius 200ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 200ms cubic-bezier(0.2, 0, 0, 1);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* stylelint-disable-next-line selector-pseudo-element-no-unknown */
+.crispr-button-group ::ng-deep {
+  .mat-button-toggle-label-content {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-height: var(--mat-button-toggle-height, 40px);
+    padding: 4px 16px;
+    // Material sets line-height to the button height for a single line; a wrapped label needs a text line-height
+    line-height: var(--mat-button-toggle-label-text-line-height, 20px);
+  }
+
+  // Material relies on the group's overflow: hidden to clip the ripple; each button clips its own instead
+  .mat-button-toggle-ripple {
+    border-radius: inherit;
+  }
+}
+
+.crispr-button-group-option {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+// Multiple mode lines its options up on the left, so the indicators form a checklist column; a single choice
+// stays centred. This follows `multiple`, not the appearance.
+.crispr-button-group-multiple {
+  .mat-button-toggle {
+    text-align: start;
+  }
+
+  .crispr-button-group-option {
+    justify-content: flex-start;
+  }
+}
+
+.crispr-button-group-option-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.crispr-button-group-icon,
+.crispr-button-group-indicator {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+}
+
+.crispr-button-group-indicator {
+  color: var(--mat-sys-on-surface-variant, #49454f);
+}
+
+.crispr-button-group-badge {
+  margin-inline-start: auto;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mat-sys-primary, #6750a4);
+}
+
+// appearance: 'fill': one tonal surface with 2px seams; the selected button fills and morphs to a pill
+.crispr-button-group-fill {
+  @include mat.button-toggle-overrides(
+    (
+      selected-state-background-color: var(--mat-sys-primary, #6750a4),
+      selected-state-text-color: var(--mat-sys-on-primary, #ffffff),
+      divider-color: transparent,
+    )
+  );
+
+  &.crispr-button-group {
+    gap: 2px;
+    padding: 4px;
+    border-radius: 10px;
+    // surface-variant, not surface-container: the only surface an M2 theme doesn't map to plain white
+    background: var(--mat-sys-surface-variant, #e7e0ec);
+  }
+
+  .mat-button-toggle.mat-button-toggle-checked {
+    --crispr-button-group-radius: 999px;
+  }
+
+  // primary on a primary fill would vanish, so take the selected text colour
+  .mat-button-toggle-checked {
+    .crispr-button-group-indicator,
+    .crispr-button-group-badge {
+      color: inherit;
+    }
+  }
+}
+
+// appearance: 'outline': separate outlined tiles, content left-aligned; the selected tile fills tonal
+.crispr-button-group-outline {
+  @include mat.button-toggle-overrides(
+    (
+      selected-state-background-color: var(--mat-sys-primary-container, #eaddff),
+      selected-state-text-color: var(--mat-sys-on-primary-container, #4f378b),
+      // a light line in both M2 and M3, which swap outline and outline-variant
+      divider-color:
+        color-mix(in srgb, var(--mat-sys-on-surface, #1d1b20) 12%, transparent),
+    )
+  );
+
+  &.crispr-button-group {
+    gap: 8px;
+  }
+
+  .mat-button-toggle.mat-button-toggle-appearance-standard {
+    --crispr-button-group-radius: 12px;
+    border: 1px solid var(--mat-button-toggle-divider-color, #cac4d0);
+  }
+
+  .mat-button-toggle.mat-button-toggle-checked {
+    --crispr-button-group-radius: 16px;
+    border-color: var(--mat-sys-primary, #6750a4);
+  }
+
+  /* stylelint-disable-next-line selector-pseudo-element-no-unknown */
+  ::ng-deep .mat-button-toggle-label-content {
+    // 48px at the default 40px height; follows the form's density with the 'fill' buttons
+    min-height: calc(var(--mat-button-toggle-height, 40px) + 8px);
+  }
+
+  .mat-button-toggle-checked .crispr-button-group-indicator {
+    color: var(--mat-sys-primary, #6750a4);
+  }
+}
+
+// Styled like a form field's hint: the subscript tokens and fallbacks Material reads, its 16px indent, and no colour
+// of its own (mat-hint sets none). <mat-hint> isn't used: outside a form field it gets none of those styles.
+// Unlike mat-form-field's hint, this one is not replaced by the error: it stays, and the error shows below it.
+.crispr-button-group-hint {
+  margin: 0;
+  padding: 0 16px;
+  font-family: var(
+    --mat-form-field-subscript-text-font,
+    var(--mat-sys-body-small-font)
+  );
+  line-height: var(
+    --mat-form-field-subscript-text-line-height,
+    var(--mat-sys-body-small-line-height)
+  );
+  font-size: var(
+    --mat-form-field-subscript-text-size,
+    var(--mat-sys-body-small-size)
+  );
+  letter-spacing: var(
+    --mat-form-field-subscript-text-tracking,
+    var(--mat-sys-body-small-tracking)
+  );
+  font-weight: var(
+    --mat-form-field-subscript-text-weight,
+    var(--mat-sys-body-small-weight)
+  );
+}
+
+// A disabled button dims its text through Material's colour; the indicator and badge set their own, so follow it.
+// Last and more specific so it also wins over the selected colours above.
+.crispr-button-group .mat-button-toggle.mat-button-toggle-disabled {
+  .crispr-button-group-indicator,
+  .crispr-button-group-badge {
+    color: inherit;
+  }
+}

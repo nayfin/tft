@@ -291,6 +291,26 @@ interface RadioFieldConfig extends CrisprControlConfig, MatFieldProperties {
 }
 ```
 
+### Button Group Field (`ControlType.BUTTON_GROUP`)
+```typescript
+interface ButtonGroupFieldConfig extends CrisprControlConfig {
+  controlType: ControlType.BUTTON_GROUP;
+  label?: string; // Visible label of the group and its accessible name. Without it, heading.label names the group
+  info?: Info;
+  options: OptionsType<ButtonGroupOption>; // OptionsType is generic over the option type, default SelectOption
+  multiple?: boolean; // The value is an array of option values (in the order picked) when true. Default false
+  appearance?: MatFormFieldAppearance; // 'fill' (tonal surface) or 'outline' (tiles). Unset: MAT_FORM_FIELD_DEFAULT_OPTIONS, then 'fill'; does not follow `multiple`
+  columns?: number; // Grid with this many columns. Omitted: one row of equal-width buttons
+  hideSelectionIndicator?: boolean; // Hide the check indicator shown in multiple mode. Default false
+}
+
+interface ButtonGroupOption extends SelectOption {
+  icon?: string; // Material icon name shown before the label
+  badge?: string; // Short text at the end of the button, e.g. "Primary"
+  disabled?: boolean;
+}
+```
+
 ### Slider Field (`ControlType.SLIDER`)
 ```typescript
 interface SliderFieldConfig extends CrisprControlConfig {

@@ -1,6 +1,6 @@
 {
   "name": "@tft/crispr-forms-testing",
-  "version": "21.0.28",
+  "version": "21.0.29-0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/nayfin/tft.git",
@@ -18,6 +18,6 @@
     "@angular/compiler": "^21.0.0",
     "@angular/forms": "^21.0.0",
     "@playwright/test": ">=1.40.0",
-    "@tft/crispr-forms": "*"
+    "@tft/crispr-forms": "^21.8.0"
   }
 }

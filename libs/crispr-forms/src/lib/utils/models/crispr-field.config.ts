@@ -9,6 +9,7 @@ import type {
   SelectFieldConfig,
   HeadingConfig,
   ButtonConfig,
+  ButtonGroupFieldConfig,
   DatepickerFieldConfig,
   InputFieldConfig,
   CheckboxFieldConfig,
@@ -34,6 +35,7 @@ export enum ControlType {
   AUTOCOMPLETE = 'autocomplete',
   AUTOCOMPLETE_CHIPLIST = 'autocompleteChiplist',
   BUTTON = 'button',
+  BUTTON_GROUP = 'buttonGroup',
   CHECKBOX = 'checkbox',
   CUSTOM = 'custom',
   DATEPICKER = 'datepicker',
@@ -149,6 +151,7 @@ export type AnyFieldConfig =
   | InputFieldConfig
   | SelectFieldConfig
   | RadioFieldConfig
+  | ButtonGroupFieldConfig
   | FormGroupListConfig
   | SubGroupConfig
   | AutocompleteFieldConfig

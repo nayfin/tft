@@ -102,11 +102,14 @@ getMatSelect(page, testId)        // mat-select inside a select field
 getCheckbox(page, testId)         // mat-checkbox element
 getRadioGroup(page, testId)       // mat-radio-group of a radio field
 getRadioOption(page, testId, label) // the radio input of one option, by exact label (assert toBeChecked())
+getButtonGroup(page, testId)      // mat-button-toggle-group of a button group field
+getButtonGroupOption(page, testId, label) // mat-button-toggle of one option, by exact label (has mat-button-toggle-checked while selected)
+getButtonGroupHint(page, testId)  // the hint under a button group
 getAutocompleteInput(page, testId) // the visible role="textbox" input in autocomplete (NOT the hidden formControlName anchor)
 getError(page, testId, fieldType?) // <p class="tft-control-error"> paragraph
                                    // fieldType defaults to 'input'; pass kebab-case type for others:
                                    // 'select', 'autocomplete', 'autocomplete-chiplist',
-                                   // 'checkbox', 'datepicker', 'textarea', 'radio'
+                                   // 'checkbox', 'datepicker', 'textarea', 'radio', 'button-group'
 ```
 
 ### Actions
@@ -124,6 +127,7 @@ getCalendarDayClasses(page)             // { [day]: class names } of the open mo
 openSelect(page, testId)          // clicks mat-select to open the panel
 selectOption(page, testId, label) // opens select and clicks the named option
 selectRadioOption(page, testId, label) // clicks the visible mat-radio-button with that label
+selectButtonGroupOption(page, testId, label) // clicks the option's button (a second click unselects it in multiple mode)
 submitForm(page, nth?)            // programmatically clicks crispr-form's hidden submit button
                                   // (index nth, defaults to 0)
 ```
@@ -147,6 +151,7 @@ Each factory is a function that registers `test()` calls conditioned on the conf
 | `testFileUploadField` | `FileUploadFieldConfig` | label, drop zone text, select button |
 | `testUnitConversionField` | `UnitConversionFieldConfig` | label, number input, unit select |
 | `testRadioField` | `RadioFieldConfig` | group renders, label + accessible name, heading (+ accessible name when no label), static options render + select option, required (via submitForm, error under the group: `getError(page, id, 'radio')`) |
+| `testButtonGroupField` | `ButtonGroupFieldConfig` | group renders, label + accessible name, heading (+ accessible name when no label), hint + accessible description, static options render, disabled options can't be selected, select (single) or add/remove (multiple), required (via submitForm, `getError(page, id, 'button-group')`) |
 | `testField` | `AnyFieldConfig` | dispatches to the correct factory above; skips non-control fields |
 
 ### Adding a new field test factory

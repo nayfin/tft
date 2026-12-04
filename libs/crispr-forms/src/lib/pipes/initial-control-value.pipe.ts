@@ -7,8 +7,9 @@ export class InitialControlValuePipe implements PipeTransform {
     initialFormValue: ControlGroupValue | null | undefined,
     fieldConfig: AnyFieldConfig
   ): unknown {
+    // ?? not ||, so a falsy value (false, 0, '') reaches the field instead of turning into null
     return initialFormValue && isControlConfig(fieldConfig)
-      ? initialFormValue[fieldConfig.controlName] || null
+      ? initialFormValue[fieldConfig.controlName] ?? null
       : null;
   }
 }

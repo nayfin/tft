@@ -53,15 +53,15 @@
         "no-restricted-syntax": [
           "error",
           {
-            "selector": "ExportAllDeclaration[source.value=/^([.]+.)+(ui.)?(autocomplete-chiplist-field|autocomplete-field|button|checkbox-field|datepicker-field|divider|image-upload-field|input-field|map|option|radio-field|select-field|slider-field|textarea-field|unit-conversion-field|form-group-list|sub-group)(.(index|public-api))?$/]",
+            "selector": "ExportAllDeclaration[source.value=/^([.]+.)+(ui.)?(autocomplete-chiplist-field|autocomplete-field|button|button-group-field|checkbox-field|datepicker-field|divider|image-upload-field|input-field|map|option|radio-field|select-field|slider-field|textarea-field|unit-conversion-field|form-group-list|sub-group)(.(index|public-api))?$/]",
             "message": "Lazily loaded field components must not be value exports. Use `export type { X } from '...'`, or Rollup inlines the lazy chunks into the entry bundle (see CREATE_FIELD.md)."
           },
           {
-            "selector": "ExportNamedDeclaration[exportKind='value'][source.value=/^([.]+.)+(ui.)?(autocomplete-chiplist-field|autocomplete-field|button|checkbox-field|datepicker-field|divider|image-upload-field|input-field|map|option|radio-field|select-field|slider-field|textarea-field|unit-conversion-field|form-group-list|sub-group)(.(index|public-api))?$/]",
+            "selector": "ExportNamedDeclaration[exportKind='value'][source.value=/^([.]+.)+(ui.)?(autocomplete-chiplist-field|autocomplete-field|button|button-group-field|checkbox-field|datepicker-field|divider|image-upload-field|input-field|map|option|radio-field|select-field|slider-field|textarea-field|unit-conversion-field|form-group-list|sub-group)(.(index|public-api))?$/]",
             "message": "Lazily loaded field components must not be value exports. Use `export type { X } from '...'`, or Rollup inlines the lazy chunks into the entry bundle (see CREATE_FIELD.md)."
           },
           {
-            "selector": "ImportDeclaration[importKind='value'][source.value=/^([.]+.)+(ui.)?(autocomplete-chiplist-field|autocomplete-field|button|checkbox-field|datepicker-field|divider|image-upload-field|input-field|map|option|radio-field|select-field|slider-field|textarea-field|unit-conversion-field|form-group-list|sub-group)(.(index|public-api))?$/]",
+            "selector": "ImportDeclaration[importKind='value'][source.value=/^([.]+.)+(ui.)?(autocomplete-chiplist-field|autocomplete-field|button|button-group-field|checkbox-field|datepicker-field|divider|image-upload-field|input-field|map|option|radio-field|select-field|slider-field|textarea-field|unit-conversion-field|form-group-list|sub-group)(.(index|public-api))?$/]",
             "message": "Eagerly loaded code must not import lazily loaded field components as values; use `import type`, or load them through FIELD_COMPONENTS (see CREATE_FIELD.md)."
           }
         ]

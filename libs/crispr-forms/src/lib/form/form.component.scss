@@ -21,6 +21,8 @@
       @include mat.datepicker-density($density);
       @include mat.checkbox-density($density);
       @include mat.radio-density($density);
+      // Material clamps button-toggle density to -4 itself, so -5 is accepted and renders like -4
+      @include mat.button-toggle-density($density);
       @include mat.slider-density($density);
       @include mat.button-density($density);
       @include mat.icon-button-density($density);

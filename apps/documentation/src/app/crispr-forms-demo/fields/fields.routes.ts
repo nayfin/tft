@@ -63,6 +63,13 @@ export const FIELDS_ROUTES: Routes = [
       import('./radio/radio.component').then((m) => m.RadioComponent),
   },
   {
+    path: 'button-group',
+    loadComponent: () =>
+      import('./button-group/button-group.component').then(
+        (m) => m.ButtonGroupComponent
+      ),
+  },
+  {
     path: 'datepicker',
     loadComponent: () =>
       import('./datepicker/datepicker.component').then(

@@ -12,12 +12,13 @@ export interface SelectFieldConfig extends Omit<CrisprControlConfig, 'placeholde
   options: OptionsType;
 }
 
-export type OptionsType = SelectOption[] | Observable<SelectOption[]> | OptionsCallback | Promise<SelectOption[]>;
+/** The ways a config can give its options. Generic so fields with richer options (a button group's icons) keep their type. */
+export type OptionsType<T extends SelectOption = SelectOption> = T[] | Observable<T[]> | OptionsCallback<T> | Promise<T[]>;
 
-export type OptionsCallback = (group?: FormGroup) => OptionsType;
+export type OptionsCallback<T extends SelectOption = SelectOption> = (group?: FormGroup) => OptionsType<T>;
 export type ReactiveOptionsCallback =  (group?: FormGroup) => Observable<SelectOption[]>;
 // tslint:disable-next-line: max-line-length
-export type AutocompleteOptionsCallback = (group?: FormGroup, searchTerm?: string) => OptionsType;
+export type AutocompleteOptionsCallback<T extends SelectOption = SelectOption> = (group?: FormGroup, searchTerm?: string) => OptionsType<T>;
 export interface SelectOption {
   label: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- public config type; narrowing breaks consumers
