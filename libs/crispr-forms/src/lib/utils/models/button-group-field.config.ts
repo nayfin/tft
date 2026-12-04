@@ -1,3 +1,4 @@
+import type { MatFormFieldAppearance } from '@angular/material/form-field';
 import {
   ControlType,
   CrisprControlConfig,
@@ -28,8 +29,12 @@ export interface ButtonGroupFieldConfig
    * @default false
    */
   multiple?: boolean;
-  /** @default 'connected' */
-  appearance?: 'connected' | 'standard';
+  /**
+   * Uses the form field appearance names, so a button group can match the form fields next to it:
+   * 'fill' is one tonal surface whose selected button becomes a pill, 'outline' is separate outlined tiles.
+   * When left out it follows the app's `MAT_FORM_FIELD_DEFAULT_OPTIONS`, then 'fill', like the form fields.
+   */
+  appearance?: MatFormFieldAppearance;
   /**
    * Lays the buttons out in a grid with this many columns.
    * When left out, all buttons sit in one row at equal widths.

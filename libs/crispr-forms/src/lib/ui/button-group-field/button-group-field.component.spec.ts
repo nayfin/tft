@@ -2,6 +2,10 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup } from '@angular/forms';
 import { of } from 'rxjs';
 import {
+  MAT_FORM_FIELD_DEFAULT_OPTIONS,
+  MatFormFieldAppearance,
+} from '@angular/material/form-field';
+import {
   ButtonGroupFieldConfig,
   ButtonGroupOption,
   ControlType,
@@ -268,41 +272,92 @@ describe('ButtonGroupFieldComponent', () => {
     });
   });
 
+  describe('alignment', () => {
+    // The multiple class left-aligns the options (a checklist column); without it they are centred
+    const isMultiple = (f: ComponentFixture<ButtonGroupFieldComponent>) =>
+      toggleGroup(f).classList.contains('crispr-button-group-multiple');
+
+    it.each(['fill', 'outline'] as const)(
+      'left-aligns in multiple mode with the %s appearance',
+      async (appearance) => {
+        const { fixture } = await render({ multiple: true, appearance });
+
+        expect(isMultiple(fixture)).toBe(true);
+      }
+    );
+
+    it.each(['fill', 'outline'] as const)(
+      'centres in single mode with the %s appearance',
+      async (appearance) => {
+        const { fixture } = await render({ appearance });
+
+        expect(isMultiple(fixture)).toBe(false);
+      }
+    );
+  });
+
   describe('appearance', () => {
     const classes = (f: ComponentFixture<ButtonGroupFieldComponent>) =>
       toggleGroup(f).classList;
+    const label = (f: ComponentFixture<ButtonGroupFieldComponent>) =>
+      query(el(f), '.crispr-button-group-label').classList;
+    /** Sets the app's form field defaults, as an app would with MAT_FORM_FIELD_DEFAULT_OPTIONS */
+    const provideDefaultAppearance = (appearance: MatFormFieldAppearance) =>
+      TestBed.overrideProvider(MAT_FORM_FIELD_DEFAULT_OPTIONS, {
+        useValue: { appearance },
+      });
 
-    it('is connected by default', async () => {
-      const { fixture } = await render();
+    it('is fill when neither the config nor the app sets one', async () => {
+      const { fixture } = await render({ label: 'Watering' });
 
-      expect(classes(fixture).contains('crispr-button-group-connected')).toBe(
+      expect(classes(fixture).contains('crispr-button-group-fill')).toBe(true);
+      expect(classes(fixture).contains('crispr-button-group-outline')).toBe(
+        false
+      );
+      expect(label(fixture).contains('crispr-button-group-label-fill')).toBe(
         true
       );
-      expect(classes(fixture).contains('crispr-button-group-standard')).toBe(
+    });
+
+    it("follows the app's MAT_FORM_FIELD_DEFAULT_OPTIONS appearance, like the form fields", async () => {
+      provideDefaultAppearance('outline');
+      const { fixture } = await render({ label: 'Watering' });
+
+      expect(classes(fixture).contains('crispr-button-group-outline')).toBe(
+        true
+      );
+      expect(classes(fixture).contains('crispr-button-group-fill')).toBe(false);
+      expect(label(fixture).contains('crispr-button-group-label-outline')).toBe(
+        true
+      );
+    });
+
+    it("prefers the config's appearance over the app's default", async () => {
+      provideDefaultAppearance('outline');
+      const { fixture } = await render({ appearance: 'fill' });
+
+      expect(classes(fixture).contains('crispr-button-group-fill')).toBe(true);
+      expect(classes(fixture).contains('crispr-button-group-outline')).toBe(
         false
       );
     });
 
-    it('stays connected in multiple mode, so appearance does not follow multiple', async () => {
+    it('stays fill in multiple mode, so appearance does not follow multiple', async () => {
       const { fixture } = await render({ multiple: true });
 
-      expect(classes(fixture).contains('crispr-button-group-connected')).toBe(
-        true
-      );
-      expect(classes(fixture).contains('crispr-button-group-standard')).toBe(
+      expect(classes(fixture).contains('crispr-button-group-fill')).toBe(true);
+      expect(classes(fixture).contains('crispr-button-group-outline')).toBe(
         false
       );
     });
 
-    it('is standard when set', async () => {
-      const { fixture } = await render({ appearance: 'standard' });
+    it('is outline when set', async () => {
+      const { fixture } = await render({ appearance: 'outline' });
 
-      expect(classes(fixture).contains('crispr-button-group-standard')).toBe(
+      expect(classes(fixture).contains('crispr-button-group-outline')).toBe(
         true
       );
-      expect(classes(fixture).contains('crispr-button-group-connected')).toBe(
-        false
-      );
+      expect(classes(fixture).contains('crispr-button-group-fill')).toBe(false);
     });
   });
 

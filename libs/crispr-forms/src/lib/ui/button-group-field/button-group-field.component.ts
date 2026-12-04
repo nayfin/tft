@@ -22,6 +22,7 @@ import {
   observablifyOptions,
 } from '../../utils';
 import { CrisprControlComponent } from '../../utils/abstracts/crispr-control.abstract';
+import { injectFormFieldAppearance } from '../form-field-appearance';
 
 /** Gives each button group's label and hint unique ids, for `aria-labelledby` and `aria-describedby`. */
 let nextId = 0;
@@ -61,7 +62,13 @@ export class ButtonGroupFieldComponent
     this.config().label ? null : this.config().heading?.label ?? null
   );
   readonly multiple = computed(() => this.config().multiple ?? false);
-  readonly appearance = computed(() => this.config().appearance ?? 'connected');
+  /**
+   * Resolved like the form fields' appearance (config, then the app's MAT_FORM_FIELD_DEFAULT_OPTIONS, then 'fill'),
+   * so a group matches the form fields next to it. It deliberately does not follow `multiple`.
+   */
+  readonly appearance = injectFormFieldAppearance(
+    () => this.config().appearance
+  );
   /** Only a whole number of at least one makes a grid; anything else keeps the single row. */
   readonly columns = computed(() => {
     const columns = this.config().columns;
