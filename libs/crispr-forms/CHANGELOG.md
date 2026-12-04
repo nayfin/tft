@@ -12,6 +12,7 @@
 
 ### Fixed
 - A field's initial value of `false`, `0` or `''` now reaches the field. The `value` input and the initial value passed to each field treated every falsy value as "no value", so, for example, a button group option with `value: false` could not be preselected. Only `null` and `undefined` mean no value now. A `UNIT_CONVERSION` field with a stored `0` now shows `0` instead of being blank.
+- `@tft/crispr-forms-testing` declares `@tft/crispr-forms` `^21.8.0` as its peer dependency (it was `*`), since its button group tests import types that 21.8.0 adds.
 
 ## 21.7.1
 
