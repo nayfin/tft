@@ -28,4 +28,13 @@ export class PinchToZoomComponent {
   onGestureEnd(event: TftGestureEvent) {
     console.log('end', {scale: this.scale, event });
   }
+
+  // handles mousewheel and trackpad pinch to zoom
+  handleMouseWheel(event: WheelEvent) {
+    if (event.ctrlKey) {
+      event.preventDefault();
+      const delta = -(event.deltaY / 200); // here
+      this.scale += delta;
+    }
+  }
 }
