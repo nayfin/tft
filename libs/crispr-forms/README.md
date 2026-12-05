@@ -439,3 +439,4 @@ To create a new field type for CRISPR Forms, follow these steps:
 - **Computed Values:** Field values can be calculated based on the values of other fields.
 - **Dynamically Disabled Fields:** Fields can be disabled reactively based on the values of other fields.
 - **Custom Components:** You can pass your own custom components to be rendered as fields.
+- **Colour:** A field's `color` (`'primary'`, `'accent'` or `'warn'`) is passed to Material's `color` input, which only M2 themes use. On an M3 theme (`mat.theme`) Material ignores it unless the app includes `@include mat.color-variants-backwards-compatibility($theme);`, which maps accent to tertiary and warn to error. Alternatively, give the field `classes` and style that class with Material's `*-overrides` mixins (for example `mat.form-field-overrides`).

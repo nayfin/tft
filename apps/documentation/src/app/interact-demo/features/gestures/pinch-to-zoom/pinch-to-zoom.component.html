@@ -1,5 +1,5 @@
-<div class="gesturable" tftDragRoot [style.touchAction]="'pan-x pan-y'" [style.fontSize]="scale + 'px'" tftDropzone
-  tftAccountForScale [scale]="scale" [style.transformOrigin]="transformOrigin" tftGesturable
+<div class="gesturable" tftDragRoot [style.touchAction]="'pan-x pan-y'" [style.fontSize]="scale() + 'px'" tftDropzone
+  tftAccountForScale [scale]="scale()" tftGesturable
   (gestureMove)="onGestureMove($event)" (gestureStart)="onGestureStart($event)" (gestureEnd)="onGestureEnd($event)"
   (wheel)="handleMouseWheel($event)">
 

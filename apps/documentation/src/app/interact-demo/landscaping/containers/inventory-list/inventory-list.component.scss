@@ -12,6 +12,8 @@
   width: 100%;
   bottom: 0;
   background: wheat;
+  // Fixed light backgrounds in both colour schemes, so dark text instead of the theme's on-surface
+  color: #1a1c18;
   .drag-origin {
     display: flex;
     flex-direction: column;
@@ -47,5 +49,7 @@
     width: 40em;
     height: 40em;
     background: white;
+    // Set here too: the dragged copy is moved into the yard, whose text is white
+    color: #1a1c18;
   }
 }

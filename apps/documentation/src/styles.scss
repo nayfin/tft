@@ -18,6 +18,26 @@ html {
   );
 }
 
+// The same palettes as a theme object, for the mixins below. `use-system-variables` makes them emit
+// var(--mat-sys-*) instead of the light colours, so they follow `color-scheme` like the theme above.
+$theme: mat.define-theme(
+  (
+    color: (
+      primary: mat.$spring-green-palette,
+      tertiary: mat.$rose-palette,
+      use-system-variables: true,
+    ),
+  )
+);
+
+// M3 ignores the `color` input (`color="accent"` / `"warn"`). This restores it: accent maps to
+// tertiary and warn to error.
+@include mat.color-variants-backwards-compatibility($theme);
+
+// The `.mat-h1`, `.mat-h2`... classes the demos use came with the prebuilt M2 theme. The M3 hierarchy
+// maps `.mat-h2` to display-medium (45px), so the M2 one is used to keep their old sizes.
+@include mat.typography-hierarchy(mat.m2-define-typography-config());
+
 html, body { height: 100%; }
 body {
   margin: 0;
@@ -30,20 +50,17 @@ mat-card {
   margin: 16px;
 }
 
-
 .weather-station-map-marker * {
-    height: 30px;
-    border-radius: 5px;
-    padding: 4px;
-    background-color: var(--mat-sys-primary);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    color: var(--mat-sys-on-primary);
-    font-size: 16px;
-    font-weight: bold;
-    cursor: pointer;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-  
- 
+  height: 30px;
+  border-radius: 5px;
+  padding: 4px;
+  background-color: var(--mat-sys-primary);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  color: var(--mat-sys-on-primary);
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
