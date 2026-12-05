@@ -2,6 +2,8 @@
 h2 {
   position: absolute;
   font-size: 16px;
+  // The canvas is hotpink in both colour schemes, so the heading keeps dark text instead of the theme's on-surface
+  color: #1a1c18;
 }
 .gesturable {
   width: 1600em;

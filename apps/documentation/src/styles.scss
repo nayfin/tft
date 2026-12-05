@@ -2,43 +2,65 @@
 
 /* You can add global styles to this file, and also import other style files */
 
-// The app's colours come from the prebuilt indigo-pink theme in project.json. That M2 theme sets only each
-// component's own variables, not the --mat-sys-* system variables that custom-styled fields (the button group)
-// read, so emit those from the same palette. m2-theme adds variables only; it restyles no Material component.
-$theme: mat.m2-define-light-theme(
+// M3 theme for the docs app. It emits the --mat-sys-* system variables that the library fields read.
+// `color-scheme: light dark` makes the theme follow the OS until the header switch overrides it.
+html {
+  color-scheme: light dark;
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$spring-green-palette,
+        tertiary: mat.$rose-palette,
+      ),
+      typography: Roboto,
+      density: 0,
+    )
+  );
+}
+
+// The same palettes as a theme object, for the mixins below. `use-system-variables` makes them emit
+// var(--mat-sys-*) instead of the light colours, so they follow `color-scheme` like the theme above.
+$theme: mat.define-theme(
   (
     color: (
-      primary: mat.m2-define-palette(mat.$m2-indigo-palette),
-      accent: mat.m2-define-palette(mat.$m2-pink-palette, A200, A100, A400),
+      primary: mat.$spring-green-palette,
+      tertiary: mat.$rose-palette,
+      use-system-variables: true,
     ),
   )
 );
 
-html {
-  @include mat.m2-theme($theme);
-}
+// M3 ignores the `color` input (`color="accent"` / `"warn"`). This restores it: accent maps to
+// tertiary and warn to error.
+@include mat.color-variants-backwards-compatibility($theme);
+
+// The `.mat-h1`, `.mat-h2`... classes the demos use came with the prebuilt M2 theme. The M3 hierarchy
+// maps `.mat-h2` to display-medium (45px), so the M2 one is used to keep their old sizes.
+@include mat.typography-hierarchy(mat.m2-define-typography-config());
 
 html, body { height: 100%; }
-body { margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; }
+body {
+  margin: 0;
+  font-family: Roboto, "Helvetica Neue", sans-serif;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+}
 
 mat-card {
   margin: 16px;
 }
 
-
 .weather-station-map-marker * {
-    height: 30px;
-    border-radius: 5px;
-    padding: 4px;
-    background-color: #1976d2;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    color: white;
-    font-size: 16px;
-    font-weight: bold;
-    cursor: pointer;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-  
- 
+  height: 30px;
+  border-radius: 5px;
+  padding: 4px;
+  background-color: var(--mat-sys-primary);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  color: var(--mat-sys-on-primary);
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }

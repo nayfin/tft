@@ -14,7 +14,7 @@ export const appNavTree: SidenavSection[] = [
     subsections: [
       {
         title: 'Fields',
-        subtitle: 'Fields subtitle',
+        subtitle: 'Explore the available fields',
         description: 'Available configuration fields',
         links: [
           {
@@ -92,8 +92,8 @@ export const appNavTree: SidenavSection[] = [
         ]
       },
       {
-        title: 'Field Feature',
-        subtitle: 'Configure fields that react to other field values',
+        title: 'Field Features',
+        subtitle: 'What they can do',
         description: 'Configure fields that react to other field values',
         links: [
           {

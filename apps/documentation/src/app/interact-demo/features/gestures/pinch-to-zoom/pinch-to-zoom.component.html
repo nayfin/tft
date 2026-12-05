@@ -1,22 +1,11 @@
-<div class="gesturable"
-  tftDragRoot
-  [style.touchAction]="'pan-x pan-y'"
-  [style.fontSize]="scale + 'px'"
-  tftDropzone
-  tftAccountForScale
-  [scale]="scale"
-  [style.transformOrigin]="transformOrigin"
-  tftGesturable
-  (gestureMove)="onGestureMove($event)"
-  (gestureStart)="onGestureStart($event)"
-  (gestureEnd)="onGestureEnd($event)">
+<div class="gesturable" tftDragRoot [style.touchAction]="'pan-x pan-y'" [style.fontSize]="scale() + 'px'" tftDropzone
+  tftAccountForScale [scale]="scale()" tftGesturable
+  (gestureMove)="onGestureMove($event)" (gestureStart)="onGestureStart($event)" (gestureEnd)="onGestureEnd($event)"
+  (wheel)="handleMouseWheel($event)">
 
-      <section class="drag-canvas" tftResizable tftDraggable tftDropzone>
-        <h2>Pinch To Zoom</h2>
-        <div class="draggable"
-          tftDraggable
-          [x]="150"
-          [y]="150">
-        </div>
-      </section>
+  <section class="drag-canvas" tftResizable tftDraggable tftDropzone>
+    <h2>Pinch To Zoom</h2>
+    <div class="draggable" tftDraggable [x]="150" [y]="150">
+    </div>
+  </section>
 </div>

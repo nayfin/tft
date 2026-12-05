@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { HeaderComponent } from './header.component';
@@ -41,4 +42,22 @@ describe('HeaderComponent', () => {
 
     expect(emitted).toHaveBeenCalledTimes(1);
   });
+
+  it('should render projected content inside the toolbar, after the spacer', async () => {
+    const hostFixture = TestBed.createComponent(HeaderHostComponent);
+    await hostFixture.whenStable();
+
+    const toolbar: HTMLElement =
+      hostFixture.nativeElement.querySelector('mat-toolbar');
+    const projected = toolbar.querySelector('.projected');
+    expect(projected?.textContent).toBe('Projected');
+    expect(toolbar.lastElementChild).toBe(projected);
+    expect(projected?.previousElementSibling?.classList).toContain('spacer');
+  });
 });
+
+@Component({
+  imports: [HeaderComponent],
+  template: `<tft-header><span class="projected">Projected</span></tft-header>`,
+})
+class HeaderHostComponent {}
