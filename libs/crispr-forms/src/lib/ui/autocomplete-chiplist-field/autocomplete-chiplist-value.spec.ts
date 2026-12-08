@@ -18,7 +18,7 @@ const tagsConfig: AutocompleteChiplistFieldConfig = {
   controlType: ControlType.AUTOCOMPLETE_CHIPLIST,
   controlName: 'tags',
   label: 'Tags',
-  options: [],
+  options: () => [],
 };
 const nameConfig: AnyFieldConfig = {
   controlType: ControlType.INPUT,
@@ -157,6 +157,18 @@ describe('chiplist control value before the field renders', () => {
     expect(group.value).toEqual({
       tags: valuesOf(options),
       sub: { tags: valuesOf(options) },
+    });
+  });
+
+  it('is converted once when two fields share a controlName', () => {
+    const fixture = createForm([tagsConfig, { ...tagsConfig }], {
+      tags: strings,
+    });
+
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.form().value).toEqual({
+      tags: valuesOf(strings),
     });
   });
 

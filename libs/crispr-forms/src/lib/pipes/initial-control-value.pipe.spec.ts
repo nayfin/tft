@@ -42,7 +42,7 @@ describe('InitialControlValuePipe', () => {
       controlName: 'tags',
       controlType: ControlType.AUTOCOMPLETE_CHIPLIST,
       label: 'Tags',
-      options: [],
+      options: () => [],
     };
     expect(pipe.transform({ tags: null }, chiplist)).toBeNull();
     expect(pipe.transform({ other: 'x' }, chiplist)).toBeUndefined();

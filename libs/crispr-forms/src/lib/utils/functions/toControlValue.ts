@@ -46,18 +46,19 @@ export function toGroupValue(
   if (!value || typeof value !== 'object') return value;
   const groupValue = { ...value };
   (fields ?? []).forEach((field) => {
-    if (!isControlConfig(field) || !(field.controlName in groupValue)) return;
+    if (!isControlConfig(field) || !(field.controlName in value)) return;
     const { controlName } = field;
     if (
       field.controlType === ControlType.AUTOCOMPLETE_CHIPLIST &&
-      groupValue[controlName] === undefined
+      value[controlName] === undefined
     ) {
       // patching a group with an undefined entry would set the control to undefined
       delete groupValue[controlName];
     } else {
+      // from the loaded value, so fields that share a controlName don't convert it twice
       groupValue[controlName] = toControlValue(
         field as AnyFieldConfig,
-        groupValue[controlName]
+        value[controlName]
       );
     }
   });
