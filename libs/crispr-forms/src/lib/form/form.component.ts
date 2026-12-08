@@ -46,6 +46,7 @@ import {
   buildFormGroupFromConfig,
   getInvalidFields,
   getProcessingState,
+  toGroupValue,
 } from '../utils';
 import { InvalidFieldsSnackBarComponent } from './invalid-fields-snack-bar/invalid-fields-snack-bar.component';
 
@@ -158,7 +159,9 @@ export class CrisprFormComponent implements OnInit {
     const value = this.value();
     untracked(() => {
       if (value) {
-        this.form().patchValue(value, { emitEvent: false });
+        this.form().patchValue(toGroupValue(this.config().fields, value), {
+          emitEvent: false,
+        });
       }
     });
   });

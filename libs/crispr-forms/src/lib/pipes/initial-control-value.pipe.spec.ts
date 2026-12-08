@@ -1,4 +1,9 @@
-import { ControlType, InputFieldConfig, HeadingConfig } from '../utils';
+import {
+  AutocompleteChiplistFieldConfig,
+  ControlType,
+  InputFieldConfig,
+  HeadingConfig,
+} from '../utils';
 import { InitialControlValuePipe } from './initial-control-value.pipe';
 
 describe('InitialControlValuePipe', () => {
@@ -30,6 +35,18 @@ describe('InitialControlValuePipe', () => {
 
   it('should return null when there is no initial value', () => {
     expect(pipe.transform(null, inputConfig)).toBeNull();
+  });
+
+  it('should tell a missing chiplist value (undefined) from a null one', () => {
+    const chiplist: AutocompleteChiplistFieldConfig = {
+      controlName: 'tags',
+      controlType: ControlType.AUTOCOMPLETE_CHIPLIST,
+      label: 'Tags',
+      options: [],
+    };
+    expect(pipe.transform({ tags: null }, chiplist)).toBeNull();
+    expect(pipe.transform({ other: 'x' }, chiplist)).toBeUndefined();
+    expect(pipe.transform(null, chiplist)).toBeUndefined();
   });
 
   it('should return null for a field that is not a control', () => {

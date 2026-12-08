@@ -1,5 +1,12 @@
 # Changelog
 
+## 21.8.2
+
+### Fixed
+- An `AUTOCOMPLETE_CHIPLIST` control holds its options' values from creation and after every change of the form's `[value]`, also inside sub groups and group lists. It used to hold the options themselves (`SelectOption[]`) until the lazily loaded field rendered, and again after a `[value]` change that reused the same options array. The field is still loaded with options. **Check** code that read labels from the control in that window, such as a group list's `displayItemComponent`: an item not yet opened for editing now shows values, as an opened one already did.
+- Chips can be cleared from outside: setting the field's value to `null`, or resetting the control or the form, removes the chips and leaves the control at `[]`. A value that is not given (`undefined`) leaves the chips alone.
+- A group list given a new `[value]` after the user added or deleted an item now passes it to the items' fields, so their chips no longer come up empty.
+
 ## 21.8.0
 
 ### Added
