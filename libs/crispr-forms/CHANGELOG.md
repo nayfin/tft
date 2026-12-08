@@ -1,5 +1,13 @@
 # Changelog
 
+## 21.8.3
+
+### Fixed
+- Reopening a collapsed group list item (one with a `displayItemComponent`) keeps its edits. Its fields were recreated from the value first loaded, which overwrote edits and brought values back after a reset; after an item was added or deleted, chips came up empty instead. An item's fields now stay rendered, hidden, once it has been opened, and each item keeps its own loaded value.
+
+### Deprecated
+- `FormGroupListComponent.blockValue`: the list no longer uses it.
+
 ## 21.8.2
 
 ### Fixed
