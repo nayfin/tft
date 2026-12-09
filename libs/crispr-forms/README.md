@@ -364,6 +364,7 @@ Consumer-facing changes from the last few releases. See [CHANGELOG.md](./CHANGEL
 
 ### Fixes
 
+- **Chiplist values (21.8.2).** An `AUTOCOMPLETE_CHIPLIST` control always holds its options' values, where it held the `SelectOption[]` it was loaded with until the field rendered. Code that read labels from the control before then, such as a group list's `displayItemComponent`, needs to look them up. Setting the value to `null`, or resetting the control or form, now removes the chips and leaves `[]`.
 - **Falsy initial values (21.8.0).** A field's initial value of `false`, `0` or `''` is now applied; only `null` and `undefined` mean no value. A button group option with `value: false` can be preselected, and a `UNIT_CONVERSION` field with a stored `0` shows `0`.
 - **Form group list:**
   - Items now receive their initial values. Nested fields that read only the `value` input (such as `AUTOCOMPLETE_CHIPLIST`) used to start empty and fire their required validators.

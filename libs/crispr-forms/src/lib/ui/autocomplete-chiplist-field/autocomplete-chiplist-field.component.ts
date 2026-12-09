@@ -5,6 +5,7 @@ import {
   ChangeDetectionStrategy,
   ElementRef,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { map, take, tap } from 'rxjs/operators';
@@ -15,7 +16,7 @@ import {
 } from '@angular/material/autocomplete';
 import { Observable, BehaviorSubject, combineLatest } from 'rxjs';
 import { ENTER } from '@angular/cdk/keycodes';
-import { FormGroup } from '@angular/forms';
+import { FormControl, FormGroup } from '@angular/forms';
 import {
   ConnectionPositionPair,
   CdkConnectedOverlay,
@@ -62,6 +63,14 @@ const defaultConfig: Partial<AutocompleteChiplistFieldConfig> = {
 /** Sentinel used to detect "Create New" selection — never matches a real SelectOption */
 const CREATE_NEW_SENTINEL: unique symbol = Symbol('CREATE_NEW');
 
+/** Whether `values` are the values of `options`, in order */
+function holdsValuesOf(options: SelectOption[], values: unknown[]): boolean {
+  return (
+    options.length === values.length &&
+    options.every((option, i) => option.value === values[i])
+  );
+}
+
 @Component({
   selector: 'crispr-autocomplete-chiplist-field',
   templateUrl: './autocomplete-chiplist-field.component.html',
@@ -96,10 +105,14 @@ export class AutocompleteChiplistFieldComponent
   readonly appearance = injectFormFieldAppearance(
     () => this.config().appearance
   );
+  /** Whether `chips$` is being updated to match the control, rather than the control to match the chips. */
+  private followingControl = false;
   chips$ = new BehaviorSubject<SelectOption[]>([]);
   readonly selectedChip = signal<SelectOption | null>(null);
   controlValue$ = this.chips$.pipe(
     tap((chips) => {
+      // when the chips follow the control, it already holds their values
+      if (this.followingControl) return;
       this.control()?.setValue(chips.map((chip) => chip.value));
     })
   );
@@ -146,12 +159,59 @@ export class AutocompleteChiplistFieldComponent
 
   override ngOnInit() {
     super.ngOnInit();
+    this.followControl();
   }
 
-  override setControlValue(value: SelectOption[]) {
+  /** Null clears the chips. Undefined means no value was given, and leaves them alone. */
+  override setControlValue(value: SelectOption[] | null | undefined) {
     if (value) {
       this.chips$.next(value);
+    } else if (value === null && this.chips$.value.length) {
+      this.chips$.next([]);
     }
+  }
+
+  /**
+   * Keeps the chips in step when the control is written from outside the field. Uses `registerOnChange` because
+   * the form patches its `[value]` with `emitEvent: false`, which `valueChanges` and `events` don't report.
+   */
+  private followControl() {
+    const control = this.control();
+    if (!(control instanceof FormControl)) return;
+    // Angular has no public way to unregister, so drop the reference to the field instead
+    let listener: ((value: unknown) => void) | null = (value) =>
+      untracked(() => this.handleControlWrite(control, value));
+    this.destroyRef.onDestroy(() => (listener = null));
+    control.registerOnChange((value: unknown) => listener?.(value));
+  }
+
+  private handleControlWrite(control: FormControl, value: unknown) {
+    if (value === null || value === undefined) {
+      // This runs inside the write, which goes on to report the control's value and update its parents
+      control.setValue([], {
+        emitEvent: false,
+        onlySelf: true,
+        emitModelToViewChange: false,
+      });
+      this.setChipsFromControl([]);
+    } else if (Array.isArray(value)) {
+      const loaded: SelectOption[] | null | undefined = this.value();
+      if (holdsValuesOf(this.chips$.value, value)) return;
+      if (!value.length) {
+        this.setChipsFromControl([]);
+      } else if (loaded && holdsValuesOf(loaded, value)) {
+        // the same options were loaded again, so the `value` input did not change
+        this.setChipsFromControl(loaded);
+      }
+      // other values have no options to show as chips, so the chips stay as they are
+    }
+  }
+
+  private setChipsFromControl(chips: SelectOption[]) {
+    if (!chips.length && !this.chips$.value.length) return;
+    this.followingControl = true;
+    this.chips$.next(chips);
+    this.followingControl = false;
   }
 
   handleSelect(event: MatAutocompleteSelectedEvent) {

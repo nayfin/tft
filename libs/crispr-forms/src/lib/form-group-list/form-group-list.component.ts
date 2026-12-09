@@ -71,6 +71,8 @@ export class FormGroupListComponent
     const formArray = this.control() as FormArray;
     if (formArray) {
       if (values?.length > 0) {
+        // the new values match the new items, whatever was added or removed before
+        this.blockValue.set(false);
         // clear any existing values so that new values don't concatenate onto the old
         const currentValues: [] = formArray.value;
         if (currentValues.length) {

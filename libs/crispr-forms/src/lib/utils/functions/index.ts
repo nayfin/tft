@@ -6,4 +6,5 @@ export * from './isControlConfig';
 export * from './getInvalidFields';
 export * from './getProcessingState';
 export * from './observablifyOptions';
+export * from './toControlValue';
 export * from './image-compression.helpers';
