@@ -185,15 +185,15 @@ Control fields render a `data-testid` attribute derived from their `controlName`
 
 The component exposes a `processingState` signal (`ImageProcessingState`: `'idle' | 'processing' | 'failed'`):
 
-- `processing`: a selected image is being compressed. A "Compressing: <name>" indicator is shown, the control is cleared and **the form is invalid** with the `imageProcessing` error until processing finishes. Previously a form could be submitted mid-compression.
-- `failed`: compression threw (e.g. a corrupt file). The control stays `null`, a failure message is shown and the control is invalid with the `imageProcessingFailed` error (`{ message }`). Selecting another image, clearing or resetting the field recovers it. A failure no longer breaks the field for later selections.
+- `processing`: a selected image is being compressed. A "Compressing: <name>" indicator is shown, the control is cleared and **the form is invalid** with the `imageProcessing` error until processing finishes.
+- `failed`: compression threw (e.g. a corrupt file). The control stays `null`, a failure message is shown and the control is invalid with the `imageProcessingFailed` error (`{ message }`). Selecting another image, clearing or resetting the field recovers it.
 - `idle`: nothing is being processed.
 
 Selecting another image, clearing or resetting while an image is compressing cancels the superseded compression (it never reports `failed`). If the field is destroyed mid-processing, the in-flight compression is cancelled, the processing error is removed from the control and `processingStateChange` reports `idle`.
 
-`processingStateChange?: (state, parentGroup) => void` fires on every transition. The control's validity is updated before it is called, so `parentGroup.status` already reflects the new state. `filesChanged?: (parentGroup, file) => void` (previously declared but never called) now fires with the final processed `File`.
+`processingStateChange?: (state, parentGroup) => void` fires on every transition. The control's validity is updated before it is called, so `parentGroup.status` already reflects the new state. `filesChanged?: (parentGroup, file) => void` fires with the final processed `File`.
 
-Default messages for the new `imageProcessing` and `imageProcessingFailed` error keys live in `defaultErrors` and can be overridden through the form's `errorDictionary`. The processing error comes before the field's other validators, so a required image shows "Please wait while the image is processed" while it compresses, and the failure message after a failure, rather than "This field is required". After a clear, `required` shows again.
+Default messages for the `imageProcessing` and `imageProcessingFailed` error keys live in `defaultErrors` and can be overridden through the form's `errorDictionary`. The processing error comes before the field's other validators, so a required image shows "Please wait while the image is processed" while it compresses, and the failure message after a failure, rather than "This field is required". After a clear, `required` shows again.
 
 ### Compression timeout
 
@@ -245,7 +245,7 @@ export class DatepickerFooterComponent {}
 
 ## File Upload Field
 
-`ControlType.FILE_UPLOAD`'s `filesChanged?: (parentGroup, files) => void` (previously declared but never called) now fires with the selected or dropped `FileList` after it is set as the control value. The `uploadComponent` passed to `uploadFiles` keeps its `isUploaded` boolean; it is now signal-backed, so assigning it asynchronously (e.g. when an upload completes) re-renders the field without zone.js.
+`ControlType.FILE_UPLOAD`'s `filesChanged?: (parentGroup, files) => void` fires with the selected or dropped `FileList` after it is set as the control value. The `uploadComponent` passed to `uploadFiles` has an `isUploaded` boolean; assigning it asynchronously (e.g. when an upload completes) re-renders the field, also without zone.js.
 
 ## Button Group Field
 
@@ -336,9 +336,9 @@ The same logic is available as a plain function, `getInvalidFields(config, group
 
 ## Recent changes
 
-Consumer-facing changes from the last few releases. See [CHANGELOG.md](./CHANGELOG.md) for the per-version history.
+The big new features of the last few releases. See [CHANGELOG.md](./CHANGELOG.md) for every change, including fixes and changes that may need code updates.
 
-### New config options
+### New features
 
 - **`valueAsNumber` on `INPUT`.** With `inputType: 'number'`, set `valueAsNumber: true` to get a `number` control value (an empty input gives `null`) instead of a string. It is off by default and has no effect on other input types. In this mode `maxLength` and `pattern` are not applied, since browsers ignore them on number inputs.
 - **`clearable` and `clearButtonLabel` on `DATEPICKER`.** Adds a small text clear button to the datepicker; `clearButtonLabel` sets its visible text. See [Datepicker Field](#datepicker-field).
@@ -348,60 +348,15 @@ Consumer-facing changes from the last few releases. See [CHANGELOG.md](./CHANGEL
 - **`BUTTON_GROUP` field (21.8.0).** One option or several, picked from a row or grid of buttons, with optional icons, badges and disabled options. See [Button Group Field](#button-group-field).
 - **`showInvalidErrors` on `FormConfig`, the `invalidFields` signal and the `invalidSubmit` output on `<crispr-form>`.** List what is wrong when a form is submitted, with an opt-in snack bar. `submitted` is unchanged. Requires `@tft/form-validation-handler` `^21.2.0`. See [Showing what is wrong when a form is submitted](#showing-what-is-wrong-when-a-form-is-submitted).
 
-### Behaviour changes
-
-- **`UNIT_CONVERSION` can store and load `null`.** `storedValueConversion` and `initialDisplayValueConversion` may now return `null`, and `initialDisplayValueConversion` receives the stored value unchanged. A stored `0` used to arrive as `null`; it now arrives as `0`, and only a missing value arrives as `null`. A conversion that treats a falsy `value` as "no measurement" (for example `value ? convert(value) : 0`) should check `value == null` instead. Return `null` from both conversions for an empty field to keep it `null` on load, so a `required` field starts invalid.
-- **Seeded falsy values are kept.** An initial value of `0`, `false` or `''` is no longer turned into `null`. For example, a checkbox seeded with `false` now reports `false`, and `Validators.required` treats it as filled. Use `Validators.requiredTrue` for "must be ticked".
-- **Forms are invalid while an image is processing.** A form containing an `IMAGE_UPLOAD` field is invalid during compression and after a compression failure, so buttons with `disabledOnInvalidForm` are disabled in that window.
-- **Image processing times out after 30 seconds by default.** A compression that took longer now fails with a "took too long" message. Raise `compressionTimeoutMs`, or set it to `0`, for the old behaviour.
-- **The image processing error comes before `required`.** A required image upload shows the processing message while compressing and the failure message after a failure, instead of "This field is required". Selecting a file also marks the control touched first, so the error shows at once on an untouched field.
-- **`filesChanged` now fires** on `IMAGE_UPLOAD` and `FILE_UPLOAD`. It was declared before but never called, so existing callbacks will start running.
-- **`CrisprDisplayFieldComponent` is a plain display base class (21.7.0).** It no longer extends `CrisprControlComponent`, and has only the `value` input and the `index` property. The `config`, `group` and `control` it inherited were never set for a display item; read `value` instead.
-- **Map markers without a `position` are skipped (21.7.0).** They were never shown. In dev mode the field warns once per `markers` emission, naming them.
-- **Form `density` applies to button toggles (21.8.0).** Material button toggles inside a `<crispr-form>` with `density` set now follow it, like the other fields. Material's button-toggle density stops at `-4`.
-- **Generic option types (21.8.0).** `OptionsType`, `OptionsCallback` and `AutocompleteOptionsCallback` take the option type as a parameter, defaulting to `SelectOption`; existing code is unaffected.
-- **Strict type checking (21.7.0).** The library is built with `strict`, so a few members have more precise types (for example `| undefined` on values set after initialisation). `config` and `group` are required inputs on the field components and `crisprField`; `<crispr-form>` usage is unaffected.
-
-### Fixes
-
-- **Reopening a group list item (21.8.3).** A collapsed item (with a `displayItemComponent`) keeps its edits when it is opened again, and stays empty after a reset. Its fields stay in the DOM, hidden, once it has been opened.
-- **Chiplist values (21.8.2).** An `AUTOCOMPLETE_CHIPLIST` control always holds its options' values, where it held the `SelectOption[]` it was loaded with until the field rendered. Code that read labels from the control before then, such as a group list's `displayItemComponent`, needs to look them up. Setting the value to `null`, or resetting the control or form, now removes the chips and leaves `[]`.
-- **Falsy initial values (21.8.0).** A field's initial value of `false`, `0` or `''` is now applied; only `null` and `undefined` mean no value. A button group option with `value: false` can be preselected, and a `UNIT_CONVERSION` field with a stored `0` shows `0`.
-- **Form group list:**
-  - Items now receive their initial values. Nested fields that read only the `value` input (such as `AUTOCOMPLETE_CHIPLIST`) used to start empty and fire their required validators.
-  - With a `displayItemComponent`, only the selected item opens for editing (or the last one when nothing is selected). Adding an item opens the new one, and deleting an item keeps the selection correct.
-- **Image upload:** a compression failure no longer breaks the field for later selections, and selecting a new image, clearing, resetting or destroying the field cancels the in-flight compression. The preview no longer replays a stale image.
-- **`hideDisabled` fields** no longer keep their flex or grid slot, so there is no empty gap left behind.
-- **Hints react to outside changes.** Hints on the input, select, textarea, file upload, autocomplete, chiplist, datepicker and unit conversion fields now update when the control is changed from outside the template (`markAsTouched`, `setErrors`, `patchValue`, async validators). `CrisprControlComponent` exposes `controlValid`, `controlTouched` and `hintVisible` signals for this.
-- **`errorDictionary`** (`@tft/form-validation-handler`) is now reactive. A late-bound or changed dictionary is picked up, where before it was read once. `ControlErrorsDirective` also no longer throws when used outside a form.
-- **Slider** `displayWith` falls back to the raw value when it is unset.
-- **Subscriptions end with the field (21.7.0).** `disabledCallback` and `computeValue` kept running after a field was destroyed, for example after its group list item was removed.
-- **Display item `index` stays current (21.7.0).** Deleting a group list item now updates the `index` of the display components after it.
-- **Named errors (21.7.0).** A config naming a control the group doesn't have, or a `controlType` with no component, fails with an error naming it instead of a `TypeError`. The map's location search no longer fails entirely on a suggestion without a place prediction.
-- **Long hints (21.7.1)** no longer run under the next field. The field grows when its hint wraps; fields with a one-line hint keep their height.
-- **Checkbox error (21.7.1)** no longer overlaps the checkbox label. 16px is reserved below every checkbox field, as for radio.
-- **Map field:** the unused `onSelectLocation` handler is removed (the map was already recentred on the chosen location), and the `markers` callback receives the `GoogleMap` component on initialisation. The docs app has a new `searchAutocompleteRequest` example.
-
-### Lazy loading restored (21.2.0)
-
-- **Field components are lazy again.** 21.1.0 to 21.1.3 shipped one bundle that statically imported `@angular/google-maps`, `browser-image-compression` and `@angular/material-date-fns-adapter`. From 21.2.0 each field component is a lazy chunk again, so those packages are no longer part of the entry bundle.
-- **Breaking: value exports removed.** The field components (`InputFieldComponent`, `SelectFieldComponent`, `MapFieldComponent`, `OptionComponent`, and so on) and `FormGroupListComponent` are exported from the entry point as types only (`ComponentRef<InputFieldComponent>` still type-checks, but you cannot add them to a component's `imports`). `SubGroupComponent` and `SubGroupModule` are no longer exported. Use `<crispr-form>` with a `FormConfig`, or build a custom field on `CrisprControlComponent` and `FieldContainerComponent`.
-
 ### Zoneless, standalone and signals (21.1.0)
 
 - **Zoneless support.** The library works in zoneless apps (`provideZonelessChangeDetection()`) as well as zone-based ones. Components are `OnPush`-friendly and no longer rely on `ChangeDetectorRef` or zone.js.
-- **Standalone everywhere.** All components, directives and pipes are standalone. The entry point exports `CrisprFormComponent`, `FieldContainerComponent`, the directives and pipes, and the file-upload, file-dropzone, selected-file, heading and info components. The other field components are loaded lazily and are exported as types only, so they cannot be imported as values (see [Lazy loading restored](#lazy-loading-restored-2120)). See [Standalone imports](#standalone-imports).
+- **Standalone everywhere.** All components, directives and pipes are standalone. The entry point exports `CrisprFormComponent`, `FieldContainerComponent`, the directives and pipes, and the file-upload, file-dropzone, selected-file, heading and info components. The other field components are loaded lazily and are exported as types only, so they cannot be imported as values. See [Standalone imports](#standalone-imports).
 - **Deprecated modules.** `CrisprFormsModule` and `CrisprPipesModule` (and `FormValidationHandlerModule` in `@tft/form-validation-handler`) still work but will be removed in the next major version.
 - **Signal-based inputs, outputs and queries.** Template bindings work as before. If you were using the library in unexpected ways you may have some breakages. You may want to ask yourself what posessed you to do these things in the first place:
   - Setting an input imperatively (`instance.foo = x`) must use `ComponentRef.setInput()`.
   - Outputs are `OutputEmitterRef`s: `.subscribe()` works, `.pipe()` does not. Use `outputToObservable()` if you need operators (for example `CrisprControlComponent.valueChanges`).
-  - Some public fields are now signals: `FormGroupListComponent.blockValue` / `selectedIndex`, `SelectFieldComponent.allSelected`, `ImageUploadFieldComponent.progress`, and `ControlErrorComponent.text()` / `hide()`.
-- **Peer dependencies corrected.** Angular (`common`, `core`, `forms`, `material`, `cdk`) is `^21.0.0` (it previously still said `^18.0.0`) and `@tft/form-validation-handler` is `^21.1.0`.
-
-### Related packages
-
-- **`@tft/crispr-forms-testing`:** consumers can import it again. A previous build failed with `Cannot find module .../helpers/form.helpers`. The README is rewritten for consumers and is now included in the published package.
-- **`@tft/interact`:** `tftResizable` no longer computes `NaN` sizes without a `tftAccountForScale` ancestor, and `provideInteract()` replaces `InteractModule.forRoot()`. The lasso docs now bind `lassoDisplayRect` with `.em` rather than `.px`, so the box is drawn correctly at scales other than 1.
+  - Some public fields are now signals: `FormGroupListComponent.selectedIndex`, `SelectFieldComponent.allSelected`, `ImageUploadFieldComponent.progress`, and `ControlErrorComponent.text()` / `hide()`.
 
 ## Creating a Custom Field
 
