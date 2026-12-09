@@ -51,11 +51,6 @@ export class FormGroupListComponent
   implements OnInit
 {
   override defaultConfig = defaultConfig;
-  /**
-   * Whether an item was added or removed since the list's value was loaded.
-   * @deprecated The list no longer uses this: each item keeps the value it was loaded with, see `itemValues`.
-   */
-  readonly blockValue = signal(false);
 
   readonly selectedIndex = signal<number | null>(null);
 
@@ -81,7 +76,6 @@ export class FormGroupListComponent
     const formArray = this.control() as FormArray;
     if (formArray) {
       if (values?.length > 0) {
-        this.blockValue.set(false);
         // clear any existing values so that new values don't concatenate onto the old
         const currentValues: [] = formArray.value;
         if (currentValues.length) {
@@ -96,7 +90,6 @@ export class FormGroupListComponent
   }
 
   clickDelete(index: number) {
-    this.blockValue.set(true);
     this.deleteGroup(index);
     // keep the selection on the same item, or clear it if that item was deleted
     const selected = this.selectedIndex();
@@ -111,7 +104,6 @@ export class FormGroupListComponent
 
   clickAdd() {
     this.keepOpenItem();
-    this.blockValue.set(true);
     this.addGroup();
     // with no item selected the last item, the new one, is the one open for editing
     this.selectedIndex.set(null);
