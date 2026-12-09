@@ -4,10 +4,8 @@ import {
   ChangeDetectionStrategy,
   computed,
   signal,
-  untracked,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormArray, FormGroup, FormResetEvent } from '@angular/forms';
+import { FormArray, FormGroup } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { CrisprFieldDirective } from '../field.directive';
@@ -59,9 +57,6 @@ export class FormGroupListComponent
     new Map()
   );
 
-  /** Items that were open for editing and have been collapsed */
-  protected readonly openedItems = new WeakSet<FormGroup>();
-
   /** The item groups of the list's form array, typed for the template bindings. */
   readonly itemGroups = computed(
     () => (this.control() as FormArray<FormGroup> | null)?.controls
@@ -103,7 +98,6 @@ export class FormGroupListComponent
   }
 
   clickAdd() {
-    this.keepOpenItem();
     this.addGroup();
     // with no item selected the last item, the new one, is the one open for editing
     this.selectedIndex.set(null);
@@ -116,7 +110,6 @@ export class FormGroupListComponent
       value
     ) as FormGroup;
     this.itemValues.update((values) => new Map(values).set(item, value));
-    this.forgetValueOnReset(item);
     formArray.push(item);
   }
 
@@ -132,43 +125,6 @@ export class FormGroupListComponent
   }
 
   clickEditItem(index: number) {
-    this.keepOpenItem();
     this.selectedIndex.set(index);
-  }
-
-  /** Whether the item's fields are, or have been, rendered */
-  private isRendered(item: FormGroup): boolean {
-    return (
-      !this.config().displayItemComponent ||
-      this.openedItems.has(item) ||
-      this.openItem() === item
-    );
-  }
-
-  /** The item open for editing: the selected one, or the last one when none is selected */
-  private openItem(): FormGroup | undefined {
-    return (this.control() as FormArray<FormGroup> | null)?.controls.at(
-      this.selectedIndex() ?? -1
-    );
-  }
-
-  /** Keeps the fields of the open item when it is about to collapse */
-  private keepOpenItem() {
-    const item = this.openItem();
-    if (item) this.openedItems.add(item);
-  }
-
-  /**
-   * Without this, opening an item for the first time after it was reset would load its value again. An item whose
-   * fields are rendered has loaded its value already, and its fields handle the reset themselves.
-   */
-  private forgetValueOnReset(item: FormGroup) {
-    item.events.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
-      if (!(event instanceof FormResetEvent) || event.source !== item) return;
-      untracked(() => {
-        if (this.isRendered(item)) return;
-        this.itemValues.update((values) => new Map(values).set(item, null));
-      });
-    });
   }
 }

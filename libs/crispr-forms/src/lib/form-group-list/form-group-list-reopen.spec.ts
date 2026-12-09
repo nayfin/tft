@@ -194,6 +194,25 @@ describe('FormGroupListComponent reopening a collapsed item', () => {
     expect(itemValue(0)).toEqual({ name: null, tags: [], sub: { city: null } });
   });
 
+  it.each([
+    ['with events', {}],
+    ['silently', { emitEvent: false }],
+  ])(
+    'keeps a value code set %s on an item that was never opened',
+    async (_, options) => {
+      getControl(fixture.componentInstance.form(), ['list', 0]).patchValue(
+        { name: 'z', tags: ['a2'] },
+        options
+      );
+      await add();
+      await edit(0);
+
+      expect(nameInput().value).toBe('z');
+      expect(chips()).toEqual(['A2']);
+      expect(itemValue(0)).toEqual({ ...held('a'), name: 'z', tags: ['a2'] });
+    }
+  );
+
   it('opens items with the new value when one is loaded', async () => {
     await removeFirstChip();
     await add();

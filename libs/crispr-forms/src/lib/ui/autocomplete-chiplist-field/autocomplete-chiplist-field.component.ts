@@ -195,15 +195,17 @@ export class AutocompleteChiplistFieldComponent
       });
       this.setChipsFromControl([]);
     } else if (Array.isArray(value)) {
-      const loaded: SelectOption[] | null | undefined = this.value();
       if (holdsValuesOf(this.chips$.value, value)) return;
-      if (!value.length) {
-        this.setChipsFromControl([]);
-      } else if (loaded && holdsValuesOf(loaded, value)) {
-        // the same options were loaded again, so the `value` input did not change
-        this.setChipsFromControl(loaded);
+      // the chips need options: those of the chips shown, or of the loaded ones, which the `value` input does not
+      // give again when the same options are loaded again
+      const known = [...this.chips$.value, ...(this.value() ?? [])];
+      const chips = value.map((v) =>
+        known.find((option) => option.value === v)
+      );
+      if (chips.every((chip) => chip !== undefined)) {
+        this.setChipsFromControl(chips as SelectOption[]);
       }
-      // other values have no options to show as chips, so the chips stay as they are
+      // a value without a known option can't be shown as a chip, so the chips stay as they are
     }
   }
 

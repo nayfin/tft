@@ -19,15 +19,14 @@
       }
     </div>
     }
-    <!-- An item that has been open stays rendered: its fields hold state its controls don't, such as the labels of chips -->
-    @if (open || openedItems.has(itemControl)) {
+    <!-- Every item's fields stay rendered, hidden while the item is collapsed: they hold state their controls don't,
+      such as the labels of chips, and are loaded once, with the item's own value -->
     <div [formGroup]="itemControl" [style.display]="open ? null : 'none'">
       @for (field of config().itemConfig.fields; track field) {
       <ng-container crisprField [value]="itemValues().get(itemControl) | initialControlValue : field"
         [config]="field" [group]="itemControl" [testIdPrefix]="testId() + '[' + i + ']'" />
       }
     </div>
-    }
     @if (!open) {
     <div class="display-field-container" crisprDisplayField [component]="config().displayItemComponent"
       [value]="itemControl.value" [index]="i">

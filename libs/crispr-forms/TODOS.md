@@ -15,6 +15,8 @@
 - input field duplicates its text `<input>` so `[pattern]` is bound only when a pattern is configured, because `PatternValidator`'s input type (`string | RegExp`) excludes undefined and `''` writes a native `pattern=""`; collapse the two branches if Angular widens the type
 - the `crispr-forms-e2e` app has no type-check target, and its tsconfig can't type-check: it lists `@playwright/test` in `types`, and `moduleResolution: node` from `tsconfig.base.json` can't resolve `@angular/material/*`. Add a typecheck target with `moduleResolution: bundler` so the e2e specs are checked in CI
 
+- chiplist takes its chips from the `value` input (`SelectOption[]`), because its control holds only the option values and the chips need labels. Fields therefore can't load from their control, and a group list has to keep every item's fields rendered so they are not rebuilt from a stale value. Resolve the chips from the control's values instead (look them up in the options, keeping the labels of options already seen), so a field can always load from its control. Then the group list could render only the open item again, and the form wouldn't need to convert loaded options to values (`toControlValue`)
+
 
 ## Later
 - improve `getError` e2e helper — currently scopes to `crispr-${fieldType}-field` host which requires knowing the field type; explore using `getMatFormField` pattern instead
