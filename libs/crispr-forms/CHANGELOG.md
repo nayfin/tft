@@ -1,5 +1,14 @@
 # Changelog
 
+## 21.9.0
+
+### Fixed
+- The image upload field's `showClearFilesButton` and `selectButtonText` options now work. They were in the config and defaults but ignored: the Clear button always showed, and the Select button always read "SELECT". `showClearFilesButton: false` now hides the Clear button, and the Select button shows `selectButtonText`.
+- The image upload field's buttons have accessible names that match what they show. The Reset button was announced as "Remove Selected File(s)", the Select button as the control name (for example "avatar") and the Clear button as "Remove Selected File(s)". Each is now its visible text followed by the field's label (for example "SELECT Avatar", "CLEAR Avatar", "RESET Avatar"), so a screen reader user can tell fields apart, and a speech control user can say what they see. **Check** tests that find these buttons by their old `aria-label`.
+
+### Deprecated
+- `ImageUploadFieldConfig.selectFilesButtonType`. The field never read it, so it has no effect. It will be removed in the next major version.
+
 ## 21.8.3
 
 ### Fixed

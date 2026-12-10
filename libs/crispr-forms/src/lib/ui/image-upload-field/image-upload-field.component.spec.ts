@@ -55,6 +55,114 @@ describe('ImageUploadFieldComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Avatar');
   });
 
+  describe('buttons', () => {
+    /** Renders the field with the given config overrides and, optionally, an initial value (which shows Reset) */
+    async function setUp(
+      overrides: Partial<ImageUploadFieldConfig> = {},
+      value?: string
+    ): Promise<HTMLElement> {
+      const buttonFixture = TestBed.createComponent(ImageUploadFieldComponent);
+      buttonFixture.componentRef.setInput('config', {
+        ...config,
+        ...overrides,
+      });
+      buttonFixture.componentRef.setInput(
+        'group',
+        new FormGroup({ field: new FormControl(null) })
+      );
+      if (value) {
+        buttonFixture.componentRef.setInput('value', value);
+      }
+      await buttonFixture.whenStable();
+      return buttonFixture.nativeElement as HTMLElement;
+    }
+
+    const buttons = (el: HTMLElement) =>
+      Array.from(
+        el.querySelectorAll<HTMLButtonElement>('.button-container button')
+      );
+    const findButton = (el: HTMLElement, icon: string) =>
+      buttons(el).find(
+        (button) =>
+          button.querySelector('mat-icon')?.textContent?.trim() === icon
+      );
+    const buttonWithIcon = (el: HTMLElement, icon: string) =>
+      present(findButton(el, icon), `the ${icon} button`);
+    /** The text a user sees on the button: its content without the icon ligature */
+    const visibleText = (button: HTMLElement) => {
+      const copy = button.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('mat-icon').forEach((icon) => icon.remove());
+      return copy.textContent?.trim();
+    };
+
+    it('shows the clear button by default', async () => {
+      const el = await setUp();
+
+      expect(findButton(el, 'delete')).toBeTruthy();
+    });
+
+    it('hides the clear button when showClearFilesButton is false', async () => {
+      const el = await setUp({ showClearFilesButton: false });
+
+      expect(findButton(el, 'delete')).toBeUndefined();
+      // the other buttons stay
+      expect(findButton(el, 'camera')).toBeTruthy();
+    });
+
+    it('shows selectButtonText on the select button', async () => {
+      const el = await setUp({ selectButtonText: 'Choose photo' });
+
+      expect(visibleText(buttonWithIcon(el, 'camera'))).toBe('Choose photo');
+    });
+
+    it('shows SELECT on the select button by default', async () => {
+      const el = await setUp();
+
+      expect(visibleText(buttonWithIcon(el, 'camera'))).toBe('SELECT');
+    });
+
+    describe('accessible names', () => {
+      it('start with the visible text and end with the field label', async () => {
+        const el = await setUp(
+          {
+            selectButtonText: 'Choose photo',
+            clearFilesButtonText: 'Remove photo',
+            resetFilesButtonText: 'Undo',
+          },
+          'https://example.com/avatar.png'
+        );
+
+        const expected = {
+          camera: 'Choose photo Avatar',
+          delete: 'Remove photo Avatar',
+          replay: 'Undo Avatar',
+        };
+        for (const [icon, name] of Object.entries(expected)) {
+          const button = buttonWithIcon(el, icon);
+          // WCAG 2.5.3: the accessible name contains the visible text
+          expect(button.getAttribute('aria-label')).toContain(
+            visibleText(button)
+          );
+          expect(button.getAttribute('aria-label')).toBe(name);
+        }
+      });
+
+      it('use the default texts', async () => {
+        const el = await setUp({}, 'https://example.com/avatar.png');
+
+        expect(buttonWithIcon(el, 'camera').getAttribute('aria-label')).toBe(
+          'SELECT Avatar'
+        );
+        expect(buttonWithIcon(el, 'delete').getAttribute('aria-label')).toBe(
+          'CLEAR Avatar'
+        );
+        expect(buttonWithIcon(el, 'replay').getAttribute('aria-label')).toBe(
+          'RESET Avatar'
+        );
+      });
+    });
+  });
+
   describe('processing error order', () => {
     const compressionConfig: ImageUploadFieldConfig = {
       ...config,

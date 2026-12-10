@@ -35,6 +35,9 @@ export type ImageUploadFieldConfig = CrisprControlConfig & MatFieldProperties & 
   fileName?: string;
 
   showClearFilesButton?: boolean;
+  /**
+   * @deprecated Unused; will be removed in the next major version.
+   */
   selectFilesButtonType?: ButtonType;
   selectButtonText?: string;
   clearFilesButtonText?: string;

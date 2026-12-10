@@ -97,7 +97,6 @@ export class ImageUploadFieldComponent
     // allowMultipleFiles: false,
     acceptedTypes: 'image/*',
     dropZoneText: 'DROP FILE HERE',
-    selectFilesButtonType: 'button',
     selectButtonText: 'SELECT',
     showClearFilesButton: true,
     clearFilesButtonText: 'CLEAR',

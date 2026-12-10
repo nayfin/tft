@@ -48,42 +48,42 @@
 
 
     <!-- </ng-template> -->
-    @if (true) {
-      <div class="button-container">
+    <div class="button-container">
+      @if (config().showClearFilesButton) {
         <button
           mat-button
           (click)="clearFileInput()"
           type="button"
           [disabled]="(disabled$ | async)"
-          aria-label="Remove Selected File(s)">
+          [attr.aria-label]="config().clearFilesButtonText + ' ' + config().label">
           <mat-icon>delete</mat-icon>
           {{config().clearFilesButtonText}}
         </button>
-        @if (value()) {
-          <button
-            mat-button
-            (click)="resetToInitialValue(value())"
-            type="button"
-            [disabled]="(disabled$ | async)"
-            aria-label="Remove Selected File(s)">
-            <mat-icon>replay</mat-icon>
-            {{config().resetFilesButtonText}}
-          </button>
-        }
+      }
+      @if (value()) {
         <button
           mat-button
+          (click)="resetToInitialValue(value())"
           type="button"
-          color="primary"
           [disabled]="(disabled$ | async)"
-          (click)="fileInput.click()"
-          [attr.aria-label]="config().controlName">
-          <mat-icon>
-            camera
-          </mat-icon>
-          SELECT
+          [attr.aria-label]="config().resetFilesButtonText + ' ' + config().label">
+          <mat-icon>replay</mat-icon>
+          {{config().resetFilesButtonText}}
         </button>
-      </div>
-    }
+      }
+      <button
+        mat-button
+        type="button"
+        color="primary"
+        [disabled]="(disabled$ | async)"
+        (click)="fileInput.click()"
+        [attr.aria-label]="config().selectButtonText + ' ' + config().label">
+        <mat-icon>
+          camera
+        </mat-icon>
+        {{config().selectButtonText}}
+      </button>
+    </div>
   </div>
 
   @if (config().hint && hintVisible()) {<mat-hint>{{config().hint}}</mat-hint>}
