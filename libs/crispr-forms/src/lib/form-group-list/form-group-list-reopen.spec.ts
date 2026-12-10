@@ -176,6 +176,20 @@ describe('FormGroupListComponent reopening a collapsed item', () => {
     expect(itemValue(1)).toEqual(held('c'));
   });
 
+  it('gives the fields of a later item its new index after an item before it was deleted', async () => {
+    await load('a', 'b', 'c');
+    await edit(0);
+    present(shown('.item-header mat-icon')[0], 'a delete icon').click();
+    await settle();
+
+    const nameTestIds = Array.from(
+      root().querySelectorAll('crispr-input-field mat-form-field')
+    )
+      .map((el) => el.getAttribute('data-testid'))
+      .filter((id) => id?.endsWith('.name'));
+    expect(nameTestIds).toEqual(['list[0].name', 'list[1].name']);
+  });
+
   it.each([
     ['an item that was opened before', true],
     ['an item that was never opened', false],

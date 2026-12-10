@@ -5,6 +5,7 @@
 ### Fixed
 - Reopening a collapsed group list item (one with a `displayItemComponent`) keeps its edits. Its fields were recreated from the value first loaded, which overwrote edits and brought values back after a reset; after an item was added or deleted, chips came up empty instead. Every item's fields are now rendered once, with the item's own value, and stay rendered, hidden while the item is collapsed, so resets and values set by code reach them. All items' fields now load up front, as in a list without a `displayItemComponent`.
 - An `AUTOCOMPLETE_CHIPLIST` field follows its control when code sets it to some of the options it knows (its chips and the options it was loaded with), for example `setValue(['apple'])` while Apple and Banana show. The chips used to stay as they were, and the next chip change brought the removed values back.
+- A field's `data-testid` follows its group list item's index: after an item is deleted, the fields of the items after it are renamed to their new index (`list[1].name` becomes `list[0].name`).
 
 ### Removed
 - `FormGroupListComponent.blockValue`. The list no longer uses it: each item keeps the value it was loaded with.

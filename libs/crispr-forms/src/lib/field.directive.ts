@@ -39,6 +39,11 @@ export class CrisprFieldDirective implements OnInit {
     effect(() => {
       this.updateComponentValue(this.value());
     });
+    // a field outlives its index in a group list, so a later item's fields follow the prefix when one before it is deleted
+    effect(() => {
+      const prefix = this.testIdPrefix();
+      this.componentRef?.setInput('testIdPrefix', prefix);
+    });
   }
 
   async ngOnInit() {
