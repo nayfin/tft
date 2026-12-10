@@ -433,6 +433,30 @@ describe('chiplist field used without a form component', () => {
     expect(group.value).toEqual({ tags: ['cherry'] });
   });
 
+  it('follows its control when code selects some of the known options', async () => {
+    const group = new FormGroup({ tags: new FormControl() });
+    const fixture = TestBed.createComponent(AutocompleteChiplistFieldComponent);
+    fixture.componentRef.setInput('config', tagsConfig);
+    fixture.componentRef.setInput('group', group);
+    fixture.componentRef.setInput('value', strings);
+    await fixture.whenStable();
+    fixture.componentInstance.chips$.next([...strings, other]);
+    await fixture.whenStable();
+
+    group.setValue({ tags: ['cherry', 'apple'] });
+    await fixture.whenStable();
+    expect(chipTexts(fixture)).toEqual(['Cherry', 'Apple']);
+
+    group.setValue({ tags: ['banana'] });
+    await fixture.whenStable();
+    expect(chipTexts(fixture)).toEqual(['Banana']);
+
+    // no option to show 'unknown' with, so the chips are left alone
+    group.setValue({ tags: ['banana', 'unknown'] });
+    await fixture.whenStable();
+    expect(chipTexts(fixture)).toEqual(['Banana']);
+  });
+
   it('ignores its control once it is destroyed', async () => {
     const group = new FormGroup({ tags: new FormControl() });
     const fixture = TestBed.createComponent(AutocompleteChiplistFieldComponent);

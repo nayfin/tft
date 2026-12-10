@@ -49,13 +49,13 @@ export class FormGroupListComponent
   implements OnInit
 {
   override defaultConfig = defaultConfig;
-  /**
-   * By setting this to true when adding/removing items from array,
-   * we can block original values from overwriting form values
-   * */
-  readonly blockValue = signal(false);
 
   readonly selectedIndex = signal<number | null>(null);
+
+  /** The value each item's fields are loaded with. By item, as an item's index changes when one before it is deleted. */
+  protected readonly itemValues = signal<ReadonlyMap<FormGroup, ControlValue>>(
+    new Map()
+  );
 
   /** The item groups of the list's form array, typed for the template bindings. */
   readonly itemGroups = computed(
@@ -71,12 +71,11 @@ export class FormGroupListComponent
     const formArray = this.control() as FormArray;
     if (formArray) {
       if (values?.length > 0) {
-        // the new values match the new items, whatever was added or removed before
-        this.blockValue.set(false);
         // clear any existing values so that new values don't concatenate onto the old
         const currentValues: [] = formArray.value;
         if (currentValues.length) {
           formArray.clear();
+          this.itemValues.set(new Map());
         }
         values.forEach((value) => this.addGroup(value));
       } else if (this.config().displayInitialItem) {
@@ -86,7 +85,6 @@ export class FormGroupListComponent
   }
 
   clickDelete(index: number) {
-    this.blockValue.set(true);
     this.deleteGroup(index);
     // keep the selection on the same item, or clear it if that item was deleted
     const selected = this.selectedIndex();
@@ -100,7 +98,6 @@ export class FormGroupListComponent
   }
 
   clickAdd() {
-    this.blockValue.set(true);
     this.addGroup();
     // with no item selected the last item, the new one, is the one open for editing
     this.selectedIndex.set(null);
@@ -108,12 +105,23 @@ export class FormGroupListComponent
 
   addGroup(value: ControlValue = null) {
     const formArray = this.control() as FormArray;
-    formArray.push(createControlForType(this.config().itemConfig, value));
+    const item = createControlForType(
+      this.config().itemConfig,
+      value
+    ) as FormGroup;
+    this.itemValues.update((values) => new Map(values).set(item, value));
+    formArray.push(item);
   }
 
   deleteGroup(index: number) {
     const formArray = this.control() as FormArray;
+    const item = formArray.at(index) as FormGroup;
     formArray.removeAt(index);
+    this.itemValues.update((values) => {
+      const remaining = new Map(values);
+      remaining.delete(item);
+      return remaining;
+    });
   }
 
   clickEditItem(index: number) {

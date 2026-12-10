@@ -1,5 +1,15 @@
 # Changelog
 
+## 21.8.3
+
+### Fixed
+- Reopening a collapsed group list item (one with a `displayItemComponent`) keeps its edits. Its fields were recreated from the value first loaded, which overwrote edits and brought values back after a reset; after an item was added or deleted, chips came up empty instead. Every item's fields are now rendered once, with the item's own value, and stay rendered, hidden while the item is collapsed, so resets and values set by code reach them. All items' fields now load up front, as in a list without a `displayItemComponent`.
+- An `AUTOCOMPLETE_CHIPLIST` field follows its control when code sets it to some of the options it knows (its chips and the options it was loaded with), for example `setValue(['apple'])` while Apple and Banana show. The chips used to stay as they were, and the next chip change brought the removed values back.
+- A field's `data-testid` follows its group list item's index: after an item is deleted, the fields of the items after it are renamed to their new index (`list[1].name` becomes `list[0].name`).
+
+### Removed
+- `FormGroupListComponent.blockValue`. The list no longer uses it: each item keeps the value it was loaded with.
+
 ## 21.8.2
 
 ### Fixed
@@ -111,10 +121,22 @@
 - A field hidden through `hideDisabled` no longer keeps its place in a flex or grid form. The field component's own element, and any `classes` set on it, used to stay in the layout and leave an empty slot and gap.
 - Hints on the input, select, textarea, file upload, autocomplete, chiplist, datepicker and unit conversion fields now follow the control's state when the form changes it from outside the template (`markAsTouched`, `setErrors`, `patchValue`, an async validator finishing). `CrisprControlComponent` exposes this as the `controlValid`, `controlTouched` and `hintVisible` signals.
 - The map field no longer has an unused `onSelectLocation` handler. The map was already recentred on the chosen location.
+- The `SLIDER` field's `displayWith` falls back to the raw value when it is unset.
 
 ## 21.1.0
 
 Angular modernization: standalone, signals, zoneless-ready and `strictTemplates`-clean.
+
+### Added
+- `processingState` signal and `processingStateChange` callback on the `IMAGE_UPLOAD` field (`'idle' | 'processing' | 'failed'`). While an image compresses, and after compression fails, the control is invalid with the `imageProcessing` or `imageProcessingFailed` error, so a form can no longer be submitted mid-compression. Buttons with `disabledOnInvalidForm` are disabled in that window.
+
+### Fixed
+- `filesChanged` on `IMAGE_UPLOAD` and `FILE_UPLOAD` fires: with the final processed `File`, or the selected or dropped `FileList`, once it is set as the control value. It was declared but never called, so existing callbacks start running.
+- An image compression failure no longer breaks the field for later selections. Selecting a new image, clearing, resetting or destroying the field cancels the compression in flight, and the preview no longer replays a stale image.
+- Group list items receive their initial values. Nested fields that read only the `value` input (such as `AUTOCOMPLETE_CHIPLIST`) used to start empty and fire their required validators.
+- An initial value of `0`, `false` or `''` is no longer turned into `null`. A checkbox seeded with `false` now reports `false`, and `Validators.required` treats it as filled; use `Validators.requiredTrue` for "must be ticked".
+- `@tft/crispr-forms-testing` can be imported again. A previous build failed with `Cannot find module .../helpers/form.helpers`. Its README is rewritten for consumers and included in the published package.
+- `FILE_UPLOAD`: the `uploadComponent` passed to `uploadFiles` keeps its `isUploaded` boolean, now signal-backed, so assigning it asynchronously re-renders the field without zone.js.
 
 ### Deprecated
 - `CrisprFormsModule`, `CrisprPipesModule` and `SubGroupModule` are deprecated. They still work, but they will be removed in the next major version. Import the standalone pieces (`CrisprFormComponent`, `FieldContainerComponent`, `SubGroupComponent`, `InitialControlValuePipe`, …) directly.
@@ -122,7 +144,7 @@ Angular modernization: standalone, signals, zoneless-ready and `strictTemplates`
 ### Changed (may need code updates)
 - All inputs, outputs and view queries are signal-based (`input()`, `output()`, `viewChild()`). Template bindings work as before. Code that set a component input directly (`instance.foo = x`) must use `ComponentRef.setInput()` instead.
 - Outputs are `OutputEmitterRef`s. `.subscribe()` still works, but they are no longer RxJS observables, so `.pipe()` is not available (e.g. `CrisprControlComponent.valueChanges`). Use `outputToObservable()` if you need operators.
-- Template-read state that used to be plain fields is now signals: `FormGroupListComponent.blockValue` and `selectedIndex`, and `SelectFieldComponent.allSelected`.
+- Template-read state that used to be plain fields is now signals: `FormGroupListComponent.blockValue` and `selectedIndex`, `SelectFieldComponent.allSelected` and `ImageUploadFieldComponent.progress`.
 - Works in zoneless apps (`provideZonelessChangeDetection()`) as well as zone-based ones.
 - `MapFieldComponent` passes the `GoogleMap` component to the `markers` callback on initialisation, matching its declared type and what `onMove` already receives.
 - All standalone pieces, including the `ui/*` field components, are exported from the package entry point.

@@ -4,7 +4,8 @@
 
     <!-- Don't add trackBy function, it confuses the state of the array -->
     @for (itemControl of itemGroups(); track itemControl; let i = $index; let last = $last) {
-    @if (!config().displayItemComponent || i === selectedIndex() || (last && selectedIndex() === null)) {
+    @let open = !config().displayItemComponent || i === selectedIndex() || (last && selectedIndex() === null);
+    @if (open) {
     <!-- TODO: use content projection to allow custom item label component -->
     <div class="item-header">
       @let itemLabelBuilder = config().itemLabelBuilder;
@@ -17,14 +18,16 @@
       </button>
       }
     </div>
-    <div [formGroup]="itemControl">
-      <!-- TODO: if chiplists didn't need to have labels mixed in with their values we could use [value]="control.value" below -->
+    }
+    <!-- Every item's fields stay rendered, hidden while the item is collapsed: they hold state their controls don't,
+      such as the labels of chips, and are loaded once, with the item's own value -->
+    <div [formGroup]="itemControl" [style.display]="open ? null : 'none'">
       @for (field of config().itemConfig.fields; track field) {
-      <ng-container crisprField [value]="(blockValue() ? null : value()?.[i]) | initialControlValue : field"
+      <ng-container crisprField [value]="itemValues().get(itemControl) | initialControlValue : field"
         [config]="field" [group]="itemControl" [testIdPrefix]="testId() + '[' + i + ']'" />
       }
     </div>
-    } @else {
+    @if (!open) {
     <div class="display-field-container" crisprDisplayField [component]="config().displayItemComponent"
       [value]="itemControl.value" [index]="i">
       <button mat-icon-button type="button" (click)="clickEditItem(i)">
