@@ -57,6 +57,7 @@
       @if (!isDisabled) {
         <div class="actions">
           <button mat-icon-button
+            #editButton
             type="button"
             [matTooltip]="config().editButtonText ?? ''"
             [attr.aria-label]="config().editButtonText + ' ' + config().label"
@@ -65,6 +66,7 @@
           </button>
           @if (!isPlaceholder && canRetryUpload()) {
             <button mat-icon-button
+              #retryButton
               type="button"
               [matTooltip]="config().retryUploadText ?? ''"
               [attr.aria-label]="config().retryUploadText + ' ' + config().label"

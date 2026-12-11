@@ -148,6 +148,7 @@ describe('ImageCropComponent', () => {
       expect(description.textContent).toContain('arrow keys');
       expect(description.textContent).toContain('Shift');
       expect(description.textContent).toContain('Plus and minus');
+      expect(description.textContent).toContain('Page Up and Page Down');
       expect(description.textContent).toContain('Enter applies');
       expect(description.textContent).toContain('Escape cancels');
     });
@@ -185,7 +186,7 @@ describe('ImageCropComponent', () => {
       expect(image().style.left).toBe('0%');
       expect(image().style.top).toBe('0%');
 
-      await key('+', { shiftKey: true });
+      await key('PageUp');
       // zoom 2 around the middle: the image is twice the frame, the middle of it in the frame's
       expect(image().style.width).toBe('200%');
       expect(image().style.left).toBe('-50%');
@@ -305,17 +306,61 @@ describe('ImageCropComponent', () => {
     it('also zooms with = and _, the keys of + and - without and with Shift', async () => {
       await setUp();
 
-      await key('=');
+      await key('=', { code: 'Equal' });
       expect((await applyNow())?.zoom).toBe(1.25);
-      await key('_');
+      await key('_', { code: 'Minus', shiftKey: true });
       expect((await applyNow())?.zoom).toBe(1);
     });
 
-    it('zooms in larger steps with Shift', async () => {
+    describe('with the keys a real keyboard sends', () => {
+      // + is Shift and = on a US keyboard, and Shift does not make a bigger step of it
+      const plus = { key: '+', code: 'Equal', shiftKey: true };
+      const minus = { key: '-', code: 'Minus' };
+      const numpadPlus = { key: '+', code: 'NumpadAdd' };
+      const numpadMinus = { key: '-', code: 'NumpadSubtract' };
+
+      it('zooms in a quarter with +, with its Shift', async () => {
+        await setUp();
+
+        await key(plus.key, plus);
+
+        expect((await applyNow())?.zoom).toBe(1.25);
+      });
+
+      it('zooms in and out by the same step: a + then a - is back where it started', async () => {
+        await setUp({ initialCrop: { centerX: 0.4, centerY: 0.6, zoom: 2 } });
+
+        await key(plus.key, plus);
+        await key(minus.key, minus);
+
+        expectNear(await applyNow(), { centerX: 0.4, centerY: 0.6, zoom: 2 });
+      });
+
+      it('does so with the numpad keys', async () => {
+        await setUp({ initialCrop: { centerX: 0.4, centerY: 0.6, zoom: 2 } });
+
+        await key(numpadPlus.key, numpadPlus);
+        expect((await applyNow())?.zoom).toBe(2.25);
+        await key(numpadMinus.key, numpadMinus);
+        expect((await applyNow())?.zoom).toBe(2);
+      });
+
+      it('zooms out a quarter with _, the - with its Shift', async () => {
+        await setUp({ initialCrop: { centerX: 0.5, centerY: 0.5, zoom: 2 } });
+
+        await key('_', { code: 'Minus', shiftKey: true });
+
+        expect((await applyNow())?.zoom).toBe(1.75);
+      });
+    });
+
+    it('zooms in and out in larger steps with Page Up and Page Down', async () => {
       await setUp();
 
-      await key('+', { shiftKey: true });
+      await key('PageUp');
       expect((await applyNow())?.zoom).toBe(2);
+      await key('PageDown');
+      expect((await applyNow())?.zoom).toBe(1);
     });
 
     it('does not zoom out beyond 1, or in beyond the maximum', async () => {
@@ -323,7 +368,7 @@ describe('ImageCropComponent', () => {
       await key('-');
       expect((await applyNow())?.zoom).toBe(1);
 
-      for (let i = 0; i < 10; i++) await key('+', { shiftKey: true });
+      for (let i = 0; i < 10; i++) await key('PageUp');
       // 400 x 400: a 64 px rectangle
       expect((await applyNow())?.zoom).toBe(6.25);
     });
@@ -449,7 +494,7 @@ describe('ImageCropComponent', () => {
     it('follows the zoom the keys set', async () => {
       await setUp();
 
-      await key('+', { shiftKey: true });
+      await key('PageUp');
 
       expect(Number(thumb().value)).toBe(2);
     });

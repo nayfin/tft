@@ -39,7 +39,7 @@ interface Gesture {
 /** How far an arrow key pans, as a fraction of the visible part of the image, and with Shift */
 const PAN_STEP = 0.05;
 const PAN_STEP_LARGE = 0.25;
-/** How much `+` and `-` zoom, and with Shift */
+/** How much `+` and `-` zoom, and Page Up and Page Down. Shift is no modifier here: on many keyboards `+` is Shift and `=`. */
 const ZOOM_STEP = 0.25;
 const ZOOM_STEP_LARGE = 1;
 /** How fast the wheel zooms: the zoom is multiplied by `e ** (-deltaY * WHEEL_SPEED)` */
@@ -79,7 +79,7 @@ export class ImageCropComponent {
   readonly cancelText = input('Cancel');
   /** What a screen reader reads about the frame's keys: its accessible description */
   readonly keysDescription = input(
-    'The arrow keys move the visible part of the image, with Shift in larger steps. Plus and minus zoom. Enter applies the crop and Escape cancels it.'
+    'The arrow keys move the visible part of the image, with Shift in larger steps. Plus and minus zoom, Page Up and Page Down in larger steps. Enter applies the crop and Escape cancels it.'
   );
 
   /** The user applied this crop */
@@ -172,13 +172,21 @@ export class ImageCropComponent {
       case 'ArrowDown':
         this.pan(0, step);
         break;
+      // by the character the key types: `+` (and the numpad's) and `=` zoom in, `-` (and the numpad's) and `_` out, whether
+      // or not Shift types them, so one press of each is back where it started
       case '+':
       case '=':
-        this.zoomBy(event.shiftKey ? ZOOM_STEP_LARGE : ZOOM_STEP);
+        this.zoomBy(ZOOM_STEP);
         break;
       case '-':
       case '_':
-        this.zoomBy(-(event.shiftKey ? ZOOM_STEP_LARGE : ZOOM_STEP));
+        this.zoomBy(-ZOOM_STEP);
+        break;
+      case 'PageUp':
+        this.zoomBy(ZOOM_STEP_LARGE);
+        break;
+      case 'PageDown':
+        this.zoomBy(-ZOOM_STEP_LARGE);
         break;
       case 'Enter':
         this.applyCrop();

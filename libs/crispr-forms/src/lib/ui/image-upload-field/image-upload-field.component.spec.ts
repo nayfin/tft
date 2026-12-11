@@ -2360,13 +2360,53 @@ describe('ImageUploadFieldComponent baked fit', () => {
         expect(revokeObjectURL).toHaveBeenCalledWith('blob:original-1');
       });
 
-      it('is left when the image can no longer be cropped, such as when the control is set by code', async () => {
-        const { control, fixture } = await enterCrop();
+      it('is left, and its url released, when the image can no longer be cropped, such as when the control is set by code', async () => {
+        const { component, control, el, fixture } = await enterCrop();
+        expect(createObjectURL).toHaveBeenCalledTimes(1);
 
-        control.patchValue(INITIAL_URL);
+        control.setValue(INITIAL_URL);
         await fixture.whenStable();
 
         expect(cropMode(fixture)).toBeUndefined();
+        expect(component.cropSourceUrl()).toBeNull();
+        expect(revokeObjectURL).toHaveBeenCalledTimes(1);
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:original-1');
+        // no crop action to give the focus back to
+        expect(cropAction(el)).toBeNull();
+        expect(document.activeElement).not.toBe(
+          document.body.querySelector('.crop-area')
+        );
+      });
+
+      it('does not come back by itself: not when the image can be cropped again, nor with a new selection', async () => {
+        const { component, control, fixture } = await enterCrop();
+        control.setValue(INITIAL_URL);
+        await fixture.whenStable();
+        expect(cropMode(fixture)).toBeUndefined();
+
+        // the original file is still there, so the control holding a file again makes it croppable
+        control.setValue(
+          new File(['again'], 'again.png', { type: 'image/png' })
+        );
+        await fixture.whenStable();
+        expect(component.canCrop()).toBe(true);
+        expect(cropMode(fixture)).toBeUndefined();
+
+        component.filesChanged(selected('next.png').list);
+        await flush(fixture);
+        expect(cropMode(fixture)).toBeUndefined();
+        // and it was released once
+        expect(revokeObjectURL).toHaveBeenCalledTimes(1);
+      });
+
+      it('is left, with its url released, when the form is reset', async () => {
+        const { control, fixture } = await enterCrop();
+
+        control.reset();
+        await fixture.whenStable();
+
+        expect(cropMode(fixture)).toBeUndefined();
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:original-1');
       });
 
       it('releases the object url when the field is destroyed', async () => {
@@ -3693,6 +3733,242 @@ describe('ImageUploadFieldComponent upload', () => {
       expect(component.processingState()).toBe('failed');
       expect(component.failureMessage()).toBe(failedMessage);
       expect(retryButton(el)).toBeTruthy();
+    });
+
+    describe('the keyboard focus', () => {
+      const editButton = (el: HTMLElement) =>
+        el.querySelector<HTMLButtonElement>(
+          '.actions button[aria-label^="Change image"]'
+        );
+
+      it('goes back to the Retry action when the retry fails again', async () => {
+        const upload = mockUpload(() => Promise.reject(new Error('network')));
+        const { el, component, fixture } = await setUp({ upload });
+        component.filesChanged(selected().list);
+        await flush(fixture);
+        const retry = present(retryButton(el), 'the Retry action');
+        retry.focus();
+        expect(document.activeElement).toBe(retry);
+
+        retry.click();
+        await flush(fixture);
+
+        expect(upload).toHaveBeenCalledTimes(2);
+        expect(component.processingState()).toBe('failed');
+        expect(document.activeElement).toBe(
+          present(retryButton(el), 'the Retry action')
+        );
+      });
+
+      it('goes to the edit action when the retry succeeds, which is the action that is left', async () => {
+        const upload: UploadMock = jest
+          .fn()
+          .mockRejectedValueOnce(new Error('network'))
+          .mockResolvedValue(UPLOADED_URL);
+        const { el, component, fixture } = await setUp({ upload });
+        component.filesChanged(selected().list);
+        await flush(fixture);
+        const retry = present(retryButton(el), 'the Retry action');
+        retry.focus();
+
+        retry.click();
+        await flush(fixture);
+
+        expect(component.processingState()).toBe('idle');
+        expect(retryButton(el)).toBeNull();
+        expect(document.activeElement).toBe(
+          present(editButton(el), 'the edit action')
+        );
+      });
+
+      it('waits for the retry to end: not while it uploads', async () => {
+        const { upload, settles } = pendingPromiseUpload();
+        upload.mockRejectedValueOnce(new Error('network'));
+        const { el, component, fixture } = await setUp({
+          upload,
+          variant: 'inline',
+        });
+        component.filesChanged(selected().list);
+        await flush(fixture);
+        const retry = present(retryButton(el), 'the Retry action');
+        retry.focus();
+
+        retry.click();
+        await fixture.whenStable();
+        expect(component.processingState()).toBe('uploading');
+        expect(document.activeElement).not.toBe(editButton(el));
+
+        present(settles[0], 'an upload').resolve(UPLOADED_URL);
+        await flush(fixture);
+        expect(document.activeElement).toBe(
+          present(editButton(el), 'the edit action')
+        );
+      });
+
+      it('does not take the focus when Retry was not what had it', async () => {
+        const upload: UploadMock = jest
+          .fn()
+          .mockRejectedValueOnce(new Error('network'))
+          .mockResolvedValue(UPLOADED_URL);
+        const { el, component, fixture } = await setUp({
+          upload,
+          // no form field around the box, which would focus its own input for a click inside it
+          variant: 'inline',
+        });
+        component.filesChanged(selected().list);
+        await flush(fixture);
+        // something outside the field: what is inside the box is inert while the retry runs
+        const outside = document.createElement('input');
+        document.body.appendChild(outside);
+        outside.focus();
+
+        present(retryButton(el), 'the Retry action').click();
+        await flush(fixture);
+
+        expect(document.activeElement).toBe(outside);
+        outside.remove();
+      });
+
+      it('does not take the focus after a new selection ended the retry', async () => {
+        const { upload, settles } = pendingPromiseUpload();
+        upload.mockRejectedValueOnce(new Error('network'));
+        const { el, component, fixture } = await setUp({ upload });
+        component.filesChanged(selected().list);
+        await flush(fixture);
+        const retry = present(retryButton(el), 'the Retry action');
+        retry.focus();
+        retry.click();
+        await fixture.whenStable();
+        const input = query<HTMLInputElement>(el, 'input[type="file"]');
+        input.focus();
+
+        component.filesChanged(selected('next.png').list);
+        present(settles[0], 'an upload').resolve(UPLOADED_URL);
+        await flush(fixture);
+        present(settles[1], 'an upload').resolve(UPLOADED_URL);
+        await flush(fixture);
+
+        expect(document.activeElement).toBe(input);
+      });
+    });
+
+    describe('the fit toggle and the crop action after a failed upload', () => {
+      const fitAndCrop = {
+        aspectRatio: 1,
+        allowFitChange: true,
+        allowCrop: true,
+        ...{
+          compressImage: true,
+          targetCompressedImageFileSizeMb: 0,
+          minCompressionThresholdMb: 0,
+        },
+      };
+      const toggle = (el: HTMLElement) =>
+        el.querySelector<HTMLButtonElement>('.actions button[aria-pressed]');
+      const cropAction = (el: HTMLElement) =>
+        el.querySelector<HTMLButtonElement>(
+          '.actions button[aria-label^="Crop image"]'
+        );
+
+      it('are offered, as the image is still there', async () => {
+        const upload = mockUpload(() => Promise.reject(new Error('network')));
+        const { el, component, control, fixture } = await setUp({
+          ...fitAndCrop,
+          upload,
+        });
+
+        component.filesChanged(selected().list);
+        await flush(fixture);
+
+        expect(component.processingState()).toBe('failed');
+        expect(control.value).toBeNull();
+        expect(retryButton(el)).toBeTruthy();
+        expect(toggle(el)).toBeTruthy();
+        expect(cropAction(el)).toBeTruthy();
+      });
+
+      it('run render, compress and upload again from the original file, with the fit toggle', async () => {
+        const upload: UploadMock = jest
+          .fn()
+          .mockRejectedValueOnce(new Error('network'))
+          .mockResolvedValue(UPLOADED_URL);
+        const { el, component, control, fixture } = await setUp({
+          ...fitAndCrop,
+          upload,
+        });
+        const { file, list } = selected();
+        component.filesChanged(list);
+        await flush(fixture);
+        expect(render).toHaveBeenCalledTimes(1);
+
+        present(toggle(el), 'the fit toggle').click();
+        await flush(fixture);
+
+        expect(render).toHaveBeenCalledTimes(2);
+        expect(render.mock.calls[1][0]).toBe(file);
+        expect(render.mock.calls[1][1]).toEqual(
+          expect.objectContaining({ fit: 'contain' })
+        );
+        expect(compress).toHaveBeenCalledTimes(2);
+        expect(upload).toHaveBeenCalledTimes(2);
+        expect(control.value).toBe(UPLOADED_URL);
+        expect(component.processingState()).toBe('idle');
+      });
+
+      it('run render, compress and upload again with a crop that is applied', async () => {
+        const upload: UploadMock = jest
+          .fn()
+          .mockRejectedValueOnce(new Error('network'))
+          .mockResolvedValue(UPLOADED_URL);
+        const urlProto = URL as unknown as Record<string, unknown>;
+        const originalCreate = urlProto['createObjectURL'];
+        const originalRevoke = urlProto['revokeObjectURL'];
+        urlProto['createObjectURL'] = jest.fn(() => 'blob:original');
+        urlProto['revokeObjectURL'] = jest.fn();
+        try {
+          const { el, component, control, fixture } = await setUp({
+            ...fitAndCrop,
+            upload,
+          });
+          const { file, list } = selected();
+          component.filesChanged(list);
+          await flush(fixture);
+
+          present(cropAction(el), 'the crop action').click();
+          await fixture.whenStable();
+          const crop = { centerX: 0.25, centerY: 0.25, zoom: 2 };
+          component.applyCrop(crop);
+          await flush(fixture);
+
+          expect(render).toHaveBeenCalledTimes(2);
+          expect(render.mock.calls[1][0]).toBe(file);
+          expect(render.mock.calls[1][1]).toEqual(
+            expect.objectContaining({ crop, fit: 'cover' })
+          );
+          expect(compress).toHaveBeenCalledTimes(2);
+          expect(upload).toHaveBeenCalledTimes(2);
+          expect(control.value).toBe(UPLOADED_URL);
+          fixture.destroy();
+        } finally {
+          urlProto['createObjectURL'] = originalCreate;
+          urlProto['revokeObjectURL'] = originalRevoke;
+        }
+      });
+
+      it('are not offered after a processing failure, which has no preview', async () => {
+        const { el, component, fixture } = await setUp({
+          ...fitAndCrop,
+          upload: mockUpload(async () => UPLOADED_URL),
+        });
+        render.mockRejectedValue(new Error('no canvas'));
+
+        component.filesChanged(selected().list);
+        await flush(fixture);
+
+        expect(component.processingState()).toBe('failed');
+        expect(toggle(el)).toBeNull();
+        expect(cropAction(el)).toBeNull();
+      });
     });
 
     it('is not retried after the field is cleared, and a new selection starts from the start', async () => {

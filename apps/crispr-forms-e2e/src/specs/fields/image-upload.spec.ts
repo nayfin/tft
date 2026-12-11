@@ -1553,6 +1553,49 @@ test.describe('Image Upload Field upload', () => {
     ).toHaveCount(0);
   });
 
+  test('gives the keyboard focus back after Retry: to Retry when it fails again, to the edit action when it succeeds', async ({
+    page,
+  }) => {
+    const failNext = page.getByTestId('fail-next-upload').locator('input');
+    const retry = getImageUploadAction(page, UPLOAD_FIELD, 'retry', {
+      label: LABEL,
+    });
+    const edit = getImageUploadAction(page, UPLOAD_FIELD, 'edit', {
+      label: LABEL,
+    });
+    await failNext.check();
+    await select(page, 'first.png');
+    await expect(log(page)).toHaveText(
+      ['processing:INVALID', 'uploading:INVALID', 'failed:INVALID'],
+      { timeout: 10000 }
+    );
+
+    // by keyboard, and the retry fails again
+    await failNext.check();
+    await retry.focus();
+    await expect(retry).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(log(page)).toHaveText(
+      [
+        'processing:INVALID',
+        'uploading:INVALID',
+        'failed:INVALID',
+        'uploading:INVALID',
+        'failed:INVALID',
+      ],
+      { timeout: 10000 }
+    );
+    await expect(retry).toBeFocused();
+
+    // and this time it succeeds
+    await page.keyboard.press('Enter');
+    await expect(value(page)).toHaveText(urlOf('first.png'), {
+      timeout: 10000,
+    });
+    await expect(retry).toHaveCount(0);
+    await expect(edit).toBeFocused();
+  });
+
   test('selecting another image mid-upload cancels the first: its url never lands', async ({
     page,
   }) => {

@@ -5,6 +5,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   ElementRef,
   inject,
   OnInit,
@@ -150,7 +151,7 @@ export class ImageUploadFieldComponent
     cropCancelText: 'Cancel',
     cropZoomLabel: 'Zoom',
     cropKeysDescription:
-      'The arrow keys move the visible part of the image, with Shift in larger steps. Plus and minus zoom. Enter applies the crop and Escape cancels it.',
+      'The arrow keys move the visible part of the image, with Shift in larger steps. Plus and minus zoom, Page Up and Page Down in larger steps. Enter applies the crop and Escape cancels it.',
     fillColor: '#ffffff',
     compressImage: false,
     targetCompressedImageFileSizeMb: 0.4,
@@ -243,6 +244,12 @@ export class ImageUploadFieldComponent
 
   /** Whether the keyboard focus goes back to the crop action when it is there again and the field is idle, see `endCrop` */
   private refocusCropButton = false;
+
+  /**
+   * Whether the keyboard focus goes back to the Retry action, or to the edit action when the retry succeeded, once the
+   * retry is over, see `retryUpload`
+   */
+  private refocusRetry = false;
 
   /**
    * Makes the control invalid while an image is processing or after processing failed.
@@ -647,14 +654,16 @@ export class ImageUploadFieldComponent
 
   /**
    * Whether the image is one the user selected in this session, that the control still holds (as the file, or the url
-   * it was uploaded to) or that is being processed or uploaded, and so can be rendered again from `originalFile`. An
-   * initial value, or one set later by code, is a URL that can not be.
+   * it was uploaded to), that is being processed or uploaded, or whose upload failed (the preview is still there, and
+   * the control is null), and so can be rendered again from `originalFile`. An initial value, or one set later by code,
+   * is a URL that can not be.
    */
   private readonly hasSessionImage = computed(
     () =>
       this.originalFile() !== null &&
       (this.controlValue() instanceof File ||
         this.isBusy() ||
+        this.uploadRetryFile() !== null ||
         (this.uploadedUrl() !== null &&
           this.controlValue() === this.uploadedUrl()))
   );
@@ -682,6 +691,16 @@ export class ImageUploadFieldComponent
   readonly cropping = computed(
     () => this.cropSourceUrl() !== null && this.canCrop()
   );
+
+  private readonly retryButtonRef = viewChild<
+    string,
+    ElementRef<HTMLButtonElement>
+  >('retryButton', { read: ElementRef });
+
+  private readonly editButtonRef = viewChild<
+    string,
+    ElementRef<HTMLButtonElement>
+  >('editButton', { read: ElementRef });
 
   private readonly cropButtonRef = viewChild<
     string,
@@ -762,6 +781,35 @@ export class ImageUploadFieldComponent
       this.refocusCropButton = false;
       button.nativeElement.focus();
     });
+
+    // Pressing Retry puts the box under the scrim, which is inert, so the focus drops to the page. When the retry is over
+    // it goes back to the Retry action if the upload failed again, and to the edit action if it succeeded.
+    afterRenderEffect(() => {
+      const retry = this.retryButtonRef();
+      const edit = this.editButtonRef();
+      const state = this.processingState();
+      const canRetry = this.canRetryUpload();
+      if (
+        !this.refocusRetry ||
+        state === 'processing' ||
+        state === 'uploading'
+      ) {
+        return;
+      }
+      const target = canRetry ? retry : edit;
+      if (!target) return;
+      this.refocusRetry = false;
+      target.nativeElement.focus();
+    });
+
+    // Crop mode ends when the image can no longer be cropped (the control was set by code or reset): its object url is
+    // released, and the mode does not come back by itself if the image can be cropped again. No focus goes anywhere,
+    // the crop action is not necessarily there.
+    effect(() => {
+      if (this.cropSourceUrl() !== null && !this.canCrop()) {
+        untracked(() => this.revokeCropSource());
+      }
+    });
   }
 
   override ngOnInit() {
@@ -821,6 +869,7 @@ export class ImageUploadFieldComponent
       this.fitOverride.set(null);
       this.forgetCrop();
       this.refocusFitToggle = false;
+      this.refocusRetry = false;
       this.processSelectedFile(imageFile);
     }
   }
@@ -914,6 +963,9 @@ export class ImageUploadFieldComponent
   retryUpload(): void {
     const file = this.uploadRetryFile();
     if (!file || this.processingState() !== 'failed') return;
+    // the Retry action has the focus when it is what was pressed: it goes back to it, or to the edit action, afterwards
+    const retry = this.retryButtonRef()?.nativeElement;
+    this.refocusRetry = !!retry && retry.ownerDocument.activeElement === retry;
     this.uploadRetryFile.set(null);
     this.progress.set(undefined);
     this.setProcessingState('uploading', null, () =>
@@ -956,6 +1008,7 @@ export class ImageUploadFieldComponent
     this.fitOverride.set(null);
     this.forgetCrop();
     this.refocusFitToggle = false;
+    this.refocusRetry = false;
   }
 
   /** Forgets the outcome of the last upload: the file kept for a retry and the url the control was given */

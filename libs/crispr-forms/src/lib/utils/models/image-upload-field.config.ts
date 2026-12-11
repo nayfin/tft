@@ -139,7 +139,7 @@ export type ImageUploadFieldConfig = CrisprControlConfig &
      * crop mode in place of the box: the original image, moved and zoomed inside a frame of `aspectRatio`, which is what
      * the file will be. Drag to pan, pinch (two pointers) or scroll the wheel to zoom, or use the zoom slider; with the
      * keyboard, focus the frame (it has the focus when the mode opens), the arrow keys pan (Shift for larger steps), `+` and
-     * `-` zoom, Enter applies and Escape cancels. The zoom goes from 1, where the whole cover rectangle shows, to the point
+     * `-` zoom (Page Up and Page Down in larger steps), Enter applies and Escape cancels. The zoom goes from 1, where the whole cover rectangle shows, to the point
      * where the shorter side of the cropped part would be 64 px, or 8, whichever comes first.
      * Apply renders the image again from the file as it was selected, with the crop baked in (a cover render, so the fit is
      * `'cover'` from then on), and sets the control to that file; the control does not change until then, and Cancel leaves
@@ -173,7 +173,7 @@ export type ImageUploadFieldConfig = CrisprControlConfig &
     /**
      * What a screen reader reads as the description of the crop frame (its `aria-describedby`): the keys it responds to.
      * Set it for an app that is not in English, and when it changes the keys' behaviour in a way the default does not say.
-     * @default 'The arrow keys move the visible part of the image, with Shift in larger steps. Plus and minus zoom. Enter applies the crop and Escape cancels it.'
+     * @default 'The arrow keys move the visible part of the image, with Shift in larger steps. Plus and minus zoom, Page Up and Page Down in larger steps. Enter applies the crop and Escape cancels it.'
      */
     cropKeysDescription?: string;
     /**
