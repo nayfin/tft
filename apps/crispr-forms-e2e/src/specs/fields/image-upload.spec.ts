@@ -1144,7 +1144,7 @@ test.describe('Image Upload Field baked fit', () => {
         bytes.forEach((byte) => (binary += String.fromCharCode(byte)));
         return btoa(binary);
       });
-      expect(base64).toBe(Buffer.from(buffer).toString('base64'));
+      expect(base64).toBe(buffer.toString('base64'));
     }
   });
 
