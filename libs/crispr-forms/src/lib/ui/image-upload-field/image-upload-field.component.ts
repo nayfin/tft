@@ -205,16 +205,6 @@ export class ImageUploadFieldComponent
     return state === 'processing' || state === 'uploading';
   });
 
-  /** The status text of the scrim, for screen readers */
-  readonly scrimText = computed(
-    () =>
-      (this.processingState() === 'uploading'
-        ? 'Uploading: '
-        : this.config().compressImage
-        ? 'Compressing: '
-        : 'Processing: ') + this.processingFileName()
-  );
-
   /**
    * The most recently selected file (null once cleared/reset). Used to ignore progress
    * reports from compressions that were superseded by a newer selection.

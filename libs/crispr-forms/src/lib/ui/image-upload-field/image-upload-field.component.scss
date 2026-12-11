@@ -326,13 +326,26 @@
     margin-top: 4px;
   }
 
-  // the scrim already says it: the "please wait" error would only push the content below down
-  &.inline-processing ::ng-deep .tft-control-error {
-    display: none;
-  }
-
   &:not(.inline-reserved) ::ng-deep .tft-control-error {
     margin: 4px 0 0;
+  }
+
+  // The scrim already shows it, and the "please wait" error would only push the content below down, so it is hidden
+  // visually (the styles of the CDK's `cdk-visually-hidden`) and not with display: none or visibility: hidden: this
+  // error is the one message a screen reader announces while the image processes or uploads, and a hidden live
+  // region is not announced. It comes after the rule above, which sets a margin.
+  &.inline-processing ::ng-deep .tft-control-error {
+    border: 0;
+    clip: rect(0 0 0 0);
+    height: 1px;
+    left: 0;
+    margin: -1px;
+    outline: 0;
+    overflow: hidden;
+    padding: 0;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
   }
 
   .inline-hint {

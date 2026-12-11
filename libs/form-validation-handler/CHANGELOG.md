@@ -1,5 +1,13 @@
 # Changelog
 
+## 21.5.0
+
+### Fixed
+- Control errors are announced by screen readers. `ControlErrorComponent`'s host is now a polite live region (`aria-live="polite"` and `aria-atomic="true"`, not `role="alert"`, so a routine validation error does not interrupt), and `ControlErrorsDirective` puts it in the page, empty, when the control attaches instead of when the first error appears. A live region that is inserted together with its text is often not announced; this one is already in the page when its text is set, and when it is replaced or cleared.
+
+### Changed (may need code updates)
+- `ControlErrorsDirective` creates its `ControlErrorComponent` when it attaches (in `ngOnInit`) and removes it when the directive is destroyed, so a `<tft-control-error>` host element, empty until there is an error, is in the page for the whole life of every control. The `<p class="tft-control-error">` inside it still only exists while there is a message, and an empty host takes no room, so layouts and selectors for the paragraph (`p.tft-control-error`) are unchanged. Code that counted or looked for `tft-control-error` elements to tell whether a control has an error should look for the paragraph or its text instead. `setError` no longer creates the component: it only sets the text, and does nothing before the directive's `ngOnInit`.
+
 ## 21.4.0
 
 ### Fixed

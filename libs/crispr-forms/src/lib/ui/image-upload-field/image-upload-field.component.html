@@ -15,12 +15,12 @@
 
   <!-- while an image is processing or uploading a scrim over the box shows the progress, so the box keeps its size and what is in it -->
   <ng-template #scrim>
+    <!-- not a status region: what a screen reader announces ("Please wait while the image is processed", the upload,
+    a failure) is the control's error, a live region that is already in the page (see the control error component) -->
     <div class="processing-scrim"
-      data-testid="image-processing"
-      role="status">
-      <!-- a status region announces its text, not an aria-label -->
-      <span class="cdk-visually-hidden">{{ scrimText() }}</span>
+      data-testid="image-processing">
       <mat-progress-spinner
+        [attr.aria-label]="(processingState() === 'uploading' ? 'Uploading ' : config().compressImage ? 'Compressing ' : 'Processing ') + processingFileName()"
         [mode]="progress() === undefined ? 'indeterminate' : 'determinate'"
         [value]="progress() ?? 0"
         [diameter]="48"

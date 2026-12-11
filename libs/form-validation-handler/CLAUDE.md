@@ -11,7 +11,7 @@ import { ControlErrorsDirective, ControlErrorsFormDirective, ControlErrorContain
 
 ## How it works
 - `[formControl]` / `[formControlName]` directives automatically show errors on blur or form submit.
-- Errors display via `ControlErrorComponent` injected next to the control.
+- Errors display via `ControlErrorComponent` injected next to the control. It is created when the directive attaches, empty, and the directive only sets its text later: its host is a polite live region (`aria-live="polite"`, `aria-atomic="true"`), and a live region has to be in the page before its text arrives to be announced. The `<p class="tft-control-error">` inside only exists while there is a message. To hide an error visually and keep it announced, use visually-hidden styles, not `display: none` or `visibility: hidden`.
 - Form submit is detected via `ControlErrorsFormDirective` placed on the `<form>` tag.
 - Custom error placement: use `controlErrorContainer` directive to render errors elsewhere in the DOM.
 

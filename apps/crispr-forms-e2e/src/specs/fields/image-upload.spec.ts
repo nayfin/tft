@@ -808,6 +808,7 @@ test.describe('Image Upload Field inline variant', () => {
         withScrim: [] as (string | null)[],
         all: [] as (string | null)[],
         errorShown: false,
+        errorInTree: false,
       };
       (window as any).__coverLog = log;
       new MutationObserver(() => {
@@ -817,8 +818,21 @@ test.describe('Image Upload Field inline variant', () => {
         if (root.querySelector('.processing-scrim')) {
           log.withScrim.push(src);
           const error = root.querySelector('.tft-control-error');
-          if (error && getComputedStyle(error).display !== 'none')
-            log.errorShown = true;
+          if (error) {
+            const style = getComputedStyle(error);
+            const rect = error.getBoundingClientRect();
+            // shown to a sighted user: it takes room, or is more than the 1px box of a visually hidden element
+            if (style.display !== 'none' && (rect.width > 1 || rect.height > 1))
+              log.errorShown = true;
+            // in the accessibility tree: not display: none, not visibility: hidden
+            if (
+              style.display !== 'none' &&
+              style.visibility === 'visible' &&
+              error.textContent?.trim() ===
+                'Please wait while the image is processed'
+            )
+              log.errorInTree = true;
+          }
         }
       }).observe(root, { subtree: true, childList: true, attributes: true });
     }, name);
@@ -842,9 +856,68 @@ test.describe('Image Upload Field inline variant', () => {
       expect(src).toMatch(/image-upload-sample\.svg$/);
     for (const src of log.all) expect(src).not.toMatch(/placeholder/);
     expect(log.all).not.toContain(null);
-    // the "please wait" error is not shown under the box while the scrim is
+    // the "please wait" error is not shown under the box while the scrim is, but it is not removed either: it is
+    // what a screen reader announces, so it is hidden visually only
     expect(log.errorShown).toBe(false);
+    expect(log.errorInTree).toBe(true);
     await expect(root.locator('.processing-scrim')).toHaveCount(0);
+  });
+
+  test('announces the processing message through a live region that is in the page before it, hidden visually only, and the scrim says nothing itself', async ({
+    page,
+  }) => {
+    const name = 'compressedCover';
+    const root = field(page, name);
+    // the region is there, polite and empty, before the image does anything
+    const region = root.locator('tft-control-error');
+    await expect(region).toHaveCount(1);
+    await expect(region).toHaveAttribute('aria-live', 'polite');
+    await expect(region).toHaveAttribute('aria-atomic', 'true');
+    await expect(region).toHaveText('');
+    // mark the node, to tell later that it is the same one
+    await region.evaluate((el) => el.setAttribute('data-was-here', ''));
+    // hold the render back, so that the processing lasts long enough to look at
+    await page.evaluate(() => {
+      const toBlob = HTMLCanvasElement.prototype.toBlob;
+      let held = false;
+      HTMLCanvasElement.prototype.toBlob = function (...args) {
+        if (held) return toBlob.apply(this, args);
+        held = true;
+        setTimeout(() => toBlob.apply(this, args), 2500);
+      };
+    });
+
+    await selectImage(page, name, {
+      name: 'large.png',
+      mimeType: 'image/png',
+      buffer: await createImage(page, COMPRESSIBLE_SIZE),
+    });
+
+    const scrim = root.locator('.processing-scrim');
+    await expect(scrim).toBeVisible();
+    // the message went into the region that was already there
+    await expect(region).toHaveText('Please wait while the image is processed');
+    await expect(region).toHaveAttribute('data-was-here', '');
+    // it is visually hidden (a 1px box, not display: none or visibility: hidden), so it is in the accessibility tree
+    const hidden = await region.locator('p.tft-control-error').boundingBox();
+    expect(hidden?.width).toBeLessThanOrEqual(1);
+    expect(hidden?.height).toBeLessThanOrEqual(1);
+    await expect(root).toMatchAriaSnapshot(
+      `- paragraph: Please wait while the image is processed`
+    );
+    // the scrim is not a status region and has no text: the progress indicator is all it has
+    await expect(scrim).not.toHaveAttribute('role', 'status');
+    await expect(scrim).toHaveText('');
+    await expect(scrim.getByRole('progressbar')).toHaveCount(1);
+
+    // once it is done the region is emptied, and it is still the same one
+    await expect(root.locator('.image-box img')).toHaveAttribute(
+      'src',
+      /^data:image\//,
+      { timeout: 30000 }
+    );
+    await expect(scrim).toHaveCount(0);
+    await expect(region).toHaveText('');
   });
 
   test('the error state turns the dropzone border to the error colour, and the line under the box is reserved only with a hint or validators', async ({
@@ -1372,6 +1445,11 @@ test.describe('Image Upload Field upload', () => {
     page.locator(
       `crispr-image-upload-field:has([data-testid="${UPLOAD_FIELD}"]) p.tft-control-error`
     );
+  // the live region of the control error: in the page before the image does anything, and the same one throughout
+  const region = (page: Page) =>
+    page.locator(
+      `crispr-image-upload-field:has([data-testid="${UPLOAD_FIELD}"]) tft-control-error`
+    );
   const urlOf = (name: string) => `assets/image-upload-sample.svg#${name}`;
 
   test.beforeEach(async ({ page }) => {
@@ -1394,8 +1472,12 @@ test.describe('Image Upload Field upload', () => {
 
     await select(page, 'first.png');
 
-    // the local preview is under the scrim, which says what is happening
-    await expect(scrim(page)).toHaveText('Uploading: first.png');
+    // the local preview is under the scrim, which shows the progress; what is said is the control's error
+    await expect(scrim(page)).not.toHaveAttribute('role', 'status');
+    await expect(scrim(page)).toHaveText('');
+    await expect(region(page)).toHaveText(
+      'Please wait while the image uploads'
+    );
     await expect(scrim(page).locator('mat-progress-spinner')).toBeVisible();
     await expect(field(page).locator('.image-box img')).toHaveAttribute(
       'src',
@@ -1475,7 +1557,10 @@ test.describe('Image Upload Field upload', () => {
     page,
   }) => {
     await select(page, 'first.png');
-    await expect(scrim(page)).toHaveText('Uploading: first.png');
+    await expect(scrim(page)).toBeVisible();
+    await expect(region(page)).toHaveText(
+      'Please wait while the image uploads'
+    );
 
     await select(page, 'second.png');
 

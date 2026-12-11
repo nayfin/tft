@@ -44,4 +44,26 @@ describe('ControlErrorComponent', () => {
 
     expect(component.hide()).toBe(true);
   });
+
+  describe('live region', () => {
+    it('should be a polite live region, so a screen reader announces a message without being interrupted', () => {
+      const host: HTMLElement = fixture.nativeElement;
+
+      expect(host.getAttribute('aria-live')).toBe('polite');
+      expect(host.getAttribute('role')).toBeNull();
+    });
+
+    it('should announce the whole message when it changes, not only the part that changed', () => {
+      const host: HTMLElement = fixture.nativeElement;
+
+      expect(host.getAttribute('aria-atomic')).toBe('true');
+    });
+
+    it('should show nothing in its host while there is no message', () => {
+      const host: HTMLElement = fixture.nativeElement;
+
+      expect(host.textContent?.trim()).toBe('');
+      expect(host.querySelector('p')).toBeNull();
+    });
+  });
 });

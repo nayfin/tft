@@ -796,16 +796,20 @@ describe('ImageUploadFieldComponent', () => {
 
           const box = query(el, '.image-box');
           expect(query(box, '.processing-scrim')).toBeTruthy();
+          // a progressbar needs a name; the announcement itself comes from the control error
           expect(
-            query(box, '.processing-scrim mat-progress-spinner')
-          ).toBeTruthy();
+            query(box, '.processing-scrim mat-progress-spinner').getAttribute(
+              'aria-label'
+            )
+          ).toBe('Compressing photo.png');
           expect(query(box, '[data-testid="image-processing"]')).toBe(
             query(box, '.processing-scrim')
           );
-          // a status region announces its text, so the file name is text in it, not an aria-label
-          expect(query(box, '.processing-scrim').textContent?.trim()).toBe(
-            'Compressing: photo.png'
-          );
+          // what a screen reader hears is the control's error, not a status region in the scrim
+          expect(
+            query(box, '.processing-scrim').getAttribute('role')
+          ).toBeNull();
+          expect(query(box, '.processing-scrim').textContent?.trim()).toBe('');
           // the placeholder is still there, under the scrim
           expect(query(box, 'img').getAttribute('src')).toBe(PLACEHOLDER_URL);
           expect(maybe(el, 'crispr-selected-file')).toBeNull();
@@ -2729,9 +2733,8 @@ describe('ImageUploadFieldComponent baked fit', () => {
       );
       expect(query(box, 'img').getAttribute('src')).toBe(INITIAL_URL);
       expect(query(box, '.box-content').hasAttribute('inert')).toBe(true);
-      expect(query(box, '.processing-scrim').textContent?.trim()).toBe(
-        'Processing: photo.png'
-      );
+      expect(query(box, '.processing-scrim').getAttribute('role')).toBeNull();
+      expect(query(box, '.processing-scrim').textContent?.trim()).toBe('');
       expect(maybe(el, 'crispr-selected-file')).toBeNull();
       expect(maybe(el, 'mat-form-field')).toBeTruthy();
     });
@@ -3223,7 +3226,7 @@ describe('ImageUploadFieldComponent upload', () => {
       ]);
     });
 
-    it('shows the local preview under the scrim, which says Uploading: <name>', async () => {
+    it('shows the local preview under the scrim, which has no status role of its own', async () => {
       const driven = controlledUpload();
       const { el, component, fixture } = await setUp({
         upload: driven.upload,
@@ -3234,8 +3237,8 @@ describe('ImageUploadFieldComponent upload', () => {
       await flush(fixture);
 
       const scrim = query(el, '.image-box .processing-scrim');
-      expect(scrim.getAttribute('role')).toBe('status');
-      expect(scrim.textContent?.trim()).toBe('Uploading: photo.png');
+      expect(scrim.getAttribute('role')).toBeNull();
+      expect(scrim.textContent?.trim()).toBe('');
       expect(previewSrc(el)).toBe(LOCAL_PREVIEW);
       expect(query(el, '.box-content').hasAttribute('inert')).toBe(true);
     });
@@ -3247,6 +3250,9 @@ describe('ImageUploadFieldComponent upload', () => {
       component.filesChanged(selected().list);
       await flush(fixture);
       expect(spinner(el).getAttribute('mode')).toBe('indeterminate');
+      expect(spinner(el).getAttribute('aria-label')).toBe(
+        `Uploading ${selected().file.name}`
+      );
 
       driven.last().next({ progress: 35 });
       await fixture.whenStable();
@@ -3303,9 +3309,7 @@ describe('ImageUploadFieldComponent upload', () => {
       expect(query(el, '.inline-field').classList).toContain(
         'inline-processing'
       );
-      expect(query(el, '.processing-scrim').textContent?.trim()).toBe(
-        'Uploading: photo.png'
-      );
+      expect(query(el, '.processing-scrim')).toBeTruthy();
       expect(previewSrc(el)).toBe(LOCAL_PREVIEW);
       // the control is invalid on purpose, so the box does not show the error state
       expect(query(el, '.image-box').classList).not.toContain('invalid');
@@ -3400,6 +3404,106 @@ describe('ImageUploadFieldComponent upload', () => {
       expect(render.mock.calls[1][1].fit).toBe('contain');
       expect(driven.subscribers.length).toBe(2);
     });
+  });
+
+  describe('what a screen reader hears', () => {
+    // the control error is the one announcement: a live region that is in the page before it has any text
+    const regions = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll<HTMLElement>('tft-control-error'));
+    const region = (el: HTMLElement) => present(regions(el)[0], 'the region');
+    const said = (el: HTMLElement) => (region(el).textContent ?? '').trim();
+
+    it.each(['field', 'inline'] as const)(
+      'has a polite live region, empty, before the image does anything (%s variant)',
+      async (variant) => {
+        const { el } = await setUp({
+          variant,
+          upload: controlledUpload().upload,
+        });
+
+        expect(regions(el)).toHaveLength(1);
+        expect(region(el).getAttribute('aria-live')).toBe('polite');
+        expect(region(el).getAttribute('aria-atomic')).toBe('true');
+        expect(said(el)).toBe('');
+      }
+    );
+
+    it.each(['field', 'inline'] as const)(
+      'says each state change once, in that same region: processing, uploading, a failure, a retry, then nothing on success (%s variant)',
+      async (variant) => {
+        const driven = controlledUpload();
+        const { el, component, fixture } = await setUp({
+          variant,
+          upload: driven.upload,
+        });
+        const first = region(el);
+        const gate: { release: () => void } = { release: () => undefined };
+        render.mockImplementationOnce(
+          (file: File) =>
+            new Promise<File>((resolve) => {
+              gate.release = () =>
+                resolve(new File(['baked'], file.name, { type: file.type }));
+            })
+        );
+
+        component.filesChanged(selected().list);
+        await fixture.whenStable();
+        expect(component.processingState()).toBe('processing');
+        expect(said(el)).toBe('Please wait while the image is processed');
+
+        gate.release();
+        await flush(fixture);
+        expect(component.processingState()).toBe('uploading');
+        expect(said(el)).toBe('Please wait while the image uploads');
+
+        driven.last().error(new Error('network'));
+        await flush(fixture);
+        expect(component.processingState()).toBe('failed');
+        expect(said(el)).toBe(failedMessage);
+
+        present(retryButton(el), 'the Retry action').click();
+        await flush(fixture);
+        expect(component.processingState()).toBe('uploading');
+        expect(said(el)).toBe('Please wait while the image uploads');
+
+        driven.last().next(UPLOADED_URL);
+        driven.last().complete();
+        await flush(fixture);
+        expect(component.processingState()).toBe('idle');
+        expect(said(el)).toBe('');
+
+        // one region the whole time, never a new one
+        expect(regions(el)).toEqual([first]);
+      }
+    );
+
+    it.each(['field', 'inline'] as const)(
+      'has no status region of its own on the scrim, which would say it a second time (%s variant)',
+      async (variant) => {
+        const driven = controlledUpload();
+        const { el, component, fixture } = await setUp({
+          variant,
+          upload: driven.upload,
+        });
+
+        component.filesChanged(selected().list);
+        await flush(fixture);
+
+        const scrim = query(el, '.image-box .processing-scrim');
+        expect(scrim.getAttribute('role')).toBeNull();
+        expect(scrim.querySelector('[role="status"], [aria-live]')).toBeNull();
+        expect(scrim.textContent?.trim()).toBe('');
+        // the spinner is still there, with its own progressbar role and value
+        expect(query(scrim, 'mat-progress-spinner').getAttribute('role')).toBe(
+          'progressbar'
+        );
+        driven.last().next({ progress: 40 });
+        await flush(fixture);
+        expect(
+          query(scrim, 'mat-progress-spinner').getAttribute('aria-valuenow')
+        ).toBe('40');
+      }
+    );
   });
 
   describe('when it fails', () => {
@@ -3554,9 +3658,7 @@ describe('ImageUploadFieldComponent upload', () => {
       await fixture.whenStable();
       expect(component.processingState()).toBe('uploading');
       expect(keys(control.errors)).toEqual(['imageUploading']);
-      expect(maybe(el, '.processing-scrim')?.textContent?.trim()).toBe(
-        'Uploading: photo.png'
-      );
+      expect(maybe(el, '.processing-scrim')).toBeTruthy();
       finishRetry(UPLOADED_URL);
       await flush(fixture);
 
