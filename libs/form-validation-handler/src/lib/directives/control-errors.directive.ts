@@ -78,6 +78,10 @@ export class ControlErrorsDirective implements OnInit {
     // build array of subscriptions
     if (!this.ngControl) console.log('onInit', this.ngControl);
     if (this.ngControl) {
+      // The error component is a live region, which a screen reader only announces text that is put into one that is
+      // already in the page. So it is created now, empty, and `setError` only sets its text.
+      this.ref = this.container.createComponent(ControlErrorComponent);
+      this.destroyRef.onDestroy(() => this.ref?.destroy());
       this.getInteractionHandler()
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe();
@@ -118,10 +122,7 @@ export class ControlErrorsDirective implements OnInit {
   }
 
   setError(text: string | null) {
-    if (!this.ref) {
-      this.ref = this.container.createComponent(ControlErrorComponent);
-    }
-    this.ref.setInput('text', text);
+    this.ref?.setInput('text', text);
   }
 
   getErrorMessage() {

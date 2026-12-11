@@ -3,6 +3,7 @@ import { getProcessingState } from './getProcessingState';
 import { getControl } from '../../../test-helpers';
 
 const processing = { imageProcessing: true };
+const uploading = { imageUploading: true };
 const failed = { imageProcessingFailed: { message: 'x' } };
 
 /** A control that holds the given errors, whatever its validators say */
@@ -38,6 +39,15 @@ describe('getProcessingState', () => {
     expect(getProcessingState(group)).toBe('failed');
   });
 
+  it('is uploading when a field is uploading', () => {
+    const group = new FormGroup({
+      a: controlWith(null),
+      b: controlWith(uploading),
+    });
+
+    expect(getProcessingState(group)).toBe('uploading');
+  });
+
   it('is processing when one field is processing and another failed', () => {
     const group = new FormGroup({
       a: controlWith(failed),
@@ -45,6 +55,100 @@ describe('getProcessingState', () => {
     });
 
     expect(getProcessingState(group)).toBe('processing');
+  });
+
+  describe('precedence: processing, then uploading, then failed, then idle', () => {
+    it('is processing when one field is processing, whatever the others do', () => {
+      const group = new FormGroup({
+        a: controlWith(failed),
+        b: controlWith(uploading),
+        c: controlWith(processing),
+        d: controlWith(null),
+      });
+
+      expect(getProcessingState(group)).toBe('processing');
+    });
+
+    it('is processing when the processing field is in a nested group and another failed', () => {
+      const group = new FormGroup({
+        a: controlWith(failed),
+        nested: new FormGroup({ b: controlWith(processing) }),
+      });
+
+      expect(getProcessingState(group)).toBe('processing');
+    });
+
+    it('is uploading when one field is uploading and another failed', () => {
+      const group = new FormGroup({
+        a: controlWith(failed),
+        b: controlWith(uploading),
+      });
+
+      expect(getProcessingState(group)).toBe('uploading');
+      expect(
+        getProcessingState(
+          new FormGroup({
+            a: controlWith(uploading),
+            b: controlWith(failed),
+          })
+        )
+      ).toBe('uploading');
+    });
+
+    it('is processing when one field is processing and another is uploading', () => {
+      const group = new FormGroup({
+        a: controlWith(uploading),
+        b: controlWith(processing),
+      });
+
+      expect(getProcessingState(group)).toBe('processing');
+    });
+
+    it('is failed when a field failed and the rest are idle', () => {
+      const group = new FormGroup({
+        a: controlWith(null),
+        b: controlWith(failed),
+        c: controlWith({ required: true }),
+      });
+
+      expect(getProcessingState(group)).toBe('failed');
+    });
+
+    it('is uploading when fields upload and the rest are idle', () => {
+      const group = new FormGroup({
+        a: controlWith(uploading),
+        b: controlWith(uploading),
+        c: controlWith({ required: true }),
+      });
+
+      expect(getProcessingState(group)).toBe('uploading');
+    });
+  });
+
+  it('finds the uploading error when it is not the first key', () => {
+    const group = new FormGroup({
+      a: controlWith({ required: true, imageUploading: true }),
+    });
+
+    expect(getProcessingState(group)).toBe('uploading');
+  });
+
+  it('finds an uploading field in a nested sub-group and in a group list item', () => {
+    const group = new FormGroup({
+      address: new FormGroup({ photo: controlWith(uploading) }),
+      photos: new FormArray([new FormGroup({ image: controlWith(uploading) })]),
+    });
+
+    expect(getProcessingState(group)).toBe('uploading');
+    expect(getProcessingState(getControl(group, 'photos'))).toBe('uploading');
+  });
+
+  it('skips a disabled control that is uploading', () => {
+    const disabled = controlWith(null);
+    disabled.disable();
+    disabled.setErrors(uploading);
+
+    expect(getProcessingState(new FormGroup({ a: disabled }))).toBe('idle');
   });
 
   it('finds the processing error when it is not the first key', () => {

@@ -60,6 +60,7 @@ export const defaultErrors: ErrorDictionary<string | string[]> = {
       allowedFileExtensions
     )}. Actual file extension is ${actualExtension}`,
   imageProcessing: () => `Please wait while the image is processed`,
+  imageUploading: () => `Please wait while the image uploads`,
   imageProcessingFailed: ({ message }) =>
     `${
       message ||

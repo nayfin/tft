@@ -48,6 +48,43 @@
 
 <mat-card>
   <h2 class="mat-h2">
+    Upload
+  </h2>
+  <p class="mat-p">
+    With `upload` the field uploads a selected image as soon as it is processed and sets the control to the url it returns.
+    While it uploads the state is 'uploading' and the form is invalid; the preview stays the local image under a progress scrim.
+    This fake upload reports its progress for 1.5 s. A failed upload keeps the image and offers a Retry action over it
+    (hover the image) that only uploads again. Selecting another image, clearing or resetting cancels the upload.
+  </p>
+  <mat-checkbox data-testid="fail-next-upload"
+    [checked]="failNextUpload()"
+    (change)="failNextUpload.set($event.checked)">Fail the next upload</mat-checkbox>
+  <crispr-form [config]="uploadConfig" (valueChanges)="logUploadValue($event)" />
+  <p class="mat-p" data-testid="upload-value">{{ uploadValue() }}</p>
+  <ul data-testid="upload-urls">
+    @for (entry of uploadUrls(); track $index) {
+      <li>{{ entry }}</li>
+    }
+  </ul>
+  <ul data-testid="upload-log">
+    @for (entry of uploadLog(); track $index) {
+      <li>{{ entry }}</li>
+    }
+  </ul>
+  <ul data-testid="upload-calls">
+    @for (entry of uploadCalls(); track $index) {
+      <li>{{ entry }}</li>
+    }
+  </ul>
+  <ul data-testid="upload-aborted">
+    @for (entry of uploadAborted(); track $index) {
+      <li>{{ entry }}</li>
+    }
+  </ul>
+</mat-card>
+
+<mat-card>
+  <h2 class="mat-h2">
     Compression timeout
   </h2>
   <p class="mat-p">
@@ -70,4 +107,80 @@
     The preview shows the initial value until a new image is selected, and never again once the control is cleared.
   </p>
   <crispr-form [config]="initialImageConfig" [value]="initialImageValue" />
+</mat-card>
+
+<mat-card>
+  <h2 class="mat-h2">
+    Layout
+  </h2>
+  <p class="mat-p">
+    Without an image the field shows a dropzone and a Select button, or a placeholder (`placeholderImageUrl`) that opens the file picker.
+    With an image, the image is the button, and edit, clear and reset (`showResetButton`) appear over it on hover or keyboard focus.
+    Drop a file on the field, with or without an image, to set it.
+  </p>
+  <crispr-form [config]="layoutConfig" [value]="layoutValue" />
+</mat-card>
+
+<mat-card>
+  <h2 class="mat-h2">
+    Fit
+  </h2>
+  <p class="mat-p">
+    With `aspectRatio`, the image in the box is the file the control gets: a selected image is rendered into the ratio
+    (`fit`: 'cover' crops, 'contain' pads, never upscaling) before it is compressed. `allowFitChange` adds a toggle
+    over the image to switch between the two. A JPEG's padding is `fillColor` (white), a PNG's or WebP's is transparent.
+    Select a 400 x 300 image here: cover makes a 300 x 300 file, contain a 400 x 400 one.
+    `allowCrop` adds a crop action: pan (drag) and zoom (pinch, wheel, slider, or the keys: arrows, + and -) the original image
+    inside the square frame, then Apply to bake the crop into the file, or Cancel. The log below shows the size of every file the control got.
+  </p>
+  <crispr-form [config]="fitConfig" />
+  <ul data-testid="fit-log">
+    @for (entry of fitLog(); track $index) {
+      <li>{{ entry }}</li>
+    }
+  </ul>
+  @if (fitResultUrl(); as resultUrl) {
+    <img class="fit-result" data-testid="fit-result" [src]="resultUrl" alt="The file the field gave the control">
+  }
+</mat-card>
+
+<mat-card>
+  <h2 class="mat-h2">
+    Inline variant
+  </h2>
+  <p class="mat-p">
+    With `variant: 'inline'` the field has no form field frame: the image fills the width of its container and changes in place,
+    still bound to the form control. Its height comes from `aspectRatio`, or else `imagePreviewHeight`.
+    A card can set `--crispr-image-upload-radius` for its own corners, and `showLabel` shows the label above the image.
+  </p>
+</mat-card>
+
+<mat-card class="inline-card" data-testid="inline-card">
+  <crispr-form [config]="coverConfig" [value]="coverValue" />
+  <div class="inline-card-body">
+    <h3 class="mat-h3">A card with a cover image</h3>
+    <p class="mat-p">The cover image is a 16:9 inline field, flush with the top of the card. It can switch between cover and contain, or crop.</p>
+    <ul data-testid="cover-fit-log">
+      @for (entry of coverFitLog(); track $index) {
+        <li>{{ entry }}</li>
+      }
+    </ul>
+  </div>
+</mat-card>
+
+<mat-card class="inline-card" data-testid="inline-compress-card">
+  <crispr-form [config]="compressedCoverConfig" [value]="compressedCoverValue" />
+  <div class="inline-card-body">
+    <p class="mat-p">While a selected image compresses, the cover stays under a progress scrim.</p>
+  </div>
+</mat-card>
+
+<mat-card>
+  <h3 class="mat-h3">A profile banner</h3>
+  <crispr-form [config]="bannerConfig" />
+</mat-card>
+
+<mat-card>
+  <h3 class="mat-h3">Inline, required, with its label shown</h3>
+  <crispr-form [config]="inlineRequiredConfig" />
 </mat-card>

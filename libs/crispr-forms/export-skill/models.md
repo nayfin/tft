@@ -253,7 +253,12 @@ interface HeadingConfig extends CrisprFieldConfig {
 
 ### Image Upload Field (`ControlType.IMAGE_UPLOAD`)
 ```typescript
-type ImageProcessingState = 'idle' | 'processing' | 'failed';
+type ImageProcessingState = 'idle' | 'processing' | 'uploading' | 'failed';
+
+/** What an upload Observable emits besides the url */
+interface ImageUploadProgress {
+  progress: number; // 0-100
+}
 
 interface ImageUploadFieldConfig extends CrisprControlConfig, MatFieldProperties {
   controlType: ControlType.IMAGE_UPLOAD;
@@ -262,25 +267,62 @@ interface ImageUploadFieldConfig extends CrisprControlConfig, MatFieldProperties
   filesChanged?: (parentGroup: FormGroup, file: File) => void;
   /**
    * Called on every processing state change. Control validity is already updated, so parentGroup.status is current.
-   * While 'processing' the control is invalid (`imageProcessing` error); after 'failed' it is invalid
-   * (`imageProcessingFailed` error with a `message`) until another image is selected or the field is cleared.
+   * While 'processing' the control is invalid (`imageProcessing` error), while 'uploading' too (`imageUploading` error);
+   * after 'failed' it is invalid (`imageProcessingFailed` error with a `message`) until another image is selected,
+   * the field is cleared, or (after a failed upload) the upload is retried.
    */
   processingStateChange?: (state: ImageProcessingState, parentGroup: FormGroup) => void;
+  /**
+   * Uploads a selected image as soon as it is processed and sets the control to the returned URL instead of the File.
+   * Receives the processed File (what filesChanged got, called first), the group, and an AbortSignal that is aborted when
+   * the upload is superseded (new selection, clear, reset, fit toggle, destroy). A Promise resolves to the URL; an Observable
+   * may emit ImageUploadProgress objects and then the URL as a string (the last string before it completes is the URL).
+   * While it runs the state is 'uploading', the control is null and invalid (`imageUploading`: "Please wait while the image
+   * uploads", before the other validators). A rejection, an error, or completing without a URL gives state 'failed'
+   * (`imageProcessingFailed`: `Uploading "<name>" failed. Please try again.`), the control stays null, the processed file is kept
+   * and a Retry action (retryUploadText) runs the upload again without processing the image again. The preview stays the local
+   * image. compressionTimeoutMs does not cover the upload; there is no upload timeout.
+   */
+  upload?: (file: File, parentGroup: FormGroup, signal: AbortSignal) => Promise<string> | Observable<string | ImageUploadProgress>;
+  retryUploadText?: string; // Text and tooltip of the Retry action shown over the image after an upload failure; its accessible name is `<text> <label>`. Default 'Retry upload'
   acceptedTypes: string;
   fileName?: string;
-  showClearFilesButton?: boolean;
+  mapInputValueToUrl?: (inputValue: unknown) => string; // Maps a control value that is not an image URL (e.g. a stored object) to the URL to show
+  /** @deprecated Unused; will be removed in the next major version. */
+  selectFilesButtonType?: 'raised' | 'flat' | 'stroked' | 'icon';
+  variant?: 'field' | 'inline'; // 'inline': no form field frame; the box fills its container's width, the image covers it, the label is hidden (still names the buttons) unless showLabel, hint and errors are in a line under the box (it takes space only with a hint or validators), processing shows a scrim over the box and the image that was there. CSS: --crispr-image-upload-radius (default --mat-sys-corner-medium), --crispr-image-upload-actions-inset (default 8px). Default 'field'
+  aspectRatio?: number; // width / height of the box, e.g. 16 / 9. The image in the box is the file the control gets: a selected image is rendered into this ratio (see fit) before it is compressed, in its own type when that is PNG, JPEG or WebP, else as a PNG (extension .png); never upscaled; an image already at the ratio passes through as the same file; the canvas is capped at 16777216 px and drawn at maxWidthOrHeight when set. Inline: the box has the ratio at its container's width. Field: the box is imagePreviewHeight high and imagePreviewHeight x aspectRatio wide (keeps the ratio when it shrinks), instead of hugging the image. Without it the file passes through unchanged and the inline box height is imagePreviewHeight
+  fit?: 'cover' | 'contain'; // How a selected image is rendered into aspectRatio. 'cover' crops from the center to the largest rectangle of that ratio inside the image; 'contain' keeps the whole image, centered, padded to the smallest rectangle of that ratio around it (transparent, or fillColor for a JPEG). An initial value (URL) is not rendered, only shown with this fit. Default 'cover'
+  allowFitChange?: boolean; // Shows a toggle over the image to switch cover/contain for an image selected in this session (it renders again from the file as selected; not shown for an initial value; clear and reset forget it; a new selection starts from fit). Needs aspectRatio. Default false
+  fitToggleText?: string; // Text of the fit toggle and its accessible name (with the label); the toggle has aria-pressed, true while the whole image is shown (contain), shown by its icon (fit_screen, crop_free when pressed). Default 'Show whole image'
+  allowCrop?: boolean; // Lets the user crop an image selected in this session: a crop action over the image opens a crop mode in place of the box (the original image in a frame of aspectRatio; drag to pan, pinch or wheel or the Zoom slider to zoom; keyboard: arrows pan, Shift for larger steps, + and - zoom (Page Up and Page Down in larger steps), Enter applies, Escape cancels). Apply renders the file again from the selected file with the crop baked in (a cover render, so the fit becomes cover); Cancel changes nothing. Zoom 1 is the cover rectangle, up to where the shorter side would be 64 px, or 8. Toggling the fit afterwards, a new selection, clear or reset drop the crop; reopening starts from the last applied crop. Needs aspectRatio; not offered for an initial value or a placeholder. Default false
+  cropButtonText?: string; // Text and tooltip of the crop action; its accessible name is `<text> <label>`. Default 'Crop image'
+  cropConfirmText?: string; // Text of the Apply button of the crop mode. Default 'Apply'
+  cropCancelText?: string; // Text of the Cancel button of the crop mode. Default 'Cancel'
+  cropZoomLabel?: string; // Label of the zoom slider of the crop mode. Default 'Zoom'
+  cropKeysDescription?: string; // The accessible description of the crop frame: what a screen reader reads about its keys. Default 'The arrow keys move the visible part of the image, with Shift in larger steps. Plus and minus zoom, Page Up and Page Down in larger steps. Enter applies the crop and Escape cancels it.'
+  fillColor?: string; // Any CSS colour: the padding of 'contain' for a JPEG, which has no transparency (PNG and WebP padding is transparent). Default '#ffffff'
+  showLabel?: boolean; // inline only: show the label above the box. Default false
+  showClearFilesButton?: boolean; // Show the Clear action over a set image. Default true
+  showResetButton?: boolean; // Show the Reset action while there is an initial value and the control's value differs from it. Default false
+  actionsVisibility?: 'hover' | 'always'; // When the edit/clear/reset actions show over the image: on hover or keyboard focus (always visible without hover), or permanently. Default 'hover'
+  placeholderImageUrl?: string; // Image shown while the field has none, instead of the dropzone. A button that opens the file picker; never the control's value
+  editButtonText?: string; // Text of the edit action and its accessible name (with the label). Default 'Change image'
+  selectButtonText?: string; // Text of the Select button of an empty field without a placeholder. Default 'Select image'
+  clearFilesButtonText?: string; // Default 'Remove image'
+  resetFilesButtonText?: string; // Default 'Undo changes'
   dropZoneText?: string;
   compressImage?: boolean;
   targetCompressedImageFileSizeMb?: number;
   minCompressionThresholdMb?: number;
   maxWidthOrHeight?: number;
   useWebWorker?: boolean;
-  compressionTimeoutMs?: number; // How long a selected image may take to process before the field fails (imageProcessingFailed, 'took too long' message). 0 disables. Default 30000
+  compressionTimeoutMs?: number; // How long a selected image may take to process before the field fails (imageProcessingFailed, 'took too long' message). 0 disables. Does not cover `upload`. Default 30000
   imagePreviewHeight?: string;
 }
 ```
 
-`<crispr-form>` also exposes the aggregate of all its image fields (sub-groups and group list items included) as `processingState: Signal<ImageProcessingState>` and a `processingStateChange` output (changes only, not the initial 'idle'). `getProcessingState(control: AbstractControl): ImageProcessingState` is the pure function behind them.
+`<crispr-form>` also exposes the aggregate of all its image fields (sub-groups and group list items included) as `processingState: Signal<ImageProcessingState>` ('processing' if any field is processing, else 'uploading' if any is uploading, else 'failed' if any failed, else 'idle') and a `processingStateChange` output (changes only, not the initial 'idle'). `getProcessingState(control: AbstractControl): ImageProcessingState` is the pure function behind them.
 
 ### Radio Field (`ControlType.RADIO`)
 ```typescript

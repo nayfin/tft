@@ -353,6 +353,7 @@ describe('CrisprFormComponent', () => {
 
   describe('processingState and processingStateChange', () => {
     const processing = { imageProcessing: true };
+    const uploading = { imageUploading: true };
     const failed = { imageProcessingFailed: { message: 'x' } };
 
     const imageConfig: FormConfig = {
@@ -427,6 +428,27 @@ describe('CrisprFormComponent', () => {
       expect(form.processingState()).toBe('failed');
 
       name.setErrors(null);
+      expect(form.processingState()).toBe('idle');
+    });
+
+    it('is uploading while a field uploads: processing beats uploading, uploading beats failed', async () => {
+      const { componentInstance: form } = await createForm();
+      const name = getControl(form.form(), 'name');
+      const street = getControl(form.form(), 'address.street');
+
+      name.setErrors(uploading);
+      expect(form.processingState()).toBe('uploading');
+
+      street.setErrors(processing);
+      expect(form.processingState()).toBe('processing');
+
+      street.setErrors(failed);
+      expect(form.processingState()).toBe('uploading');
+
+      name.setErrors(null);
+      expect(form.processingState()).toBe('failed');
+
+      street.setErrors(null);
       expect(form.processingState()).toBe('idle');
     });
 

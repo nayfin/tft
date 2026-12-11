@@ -1,4 +1,5 @@
 import { Page, Locator, expect } from '@playwright/test';
+import type { ImageUploadFieldConfig } from '@tft/crispr-forms';
 
 /**
  * Returns the locator for a field's root element (the element with `data-testid`).
@@ -159,6 +160,104 @@ export async function selectButtonGroupOption(page: Page, testId: string, option
 /** Returns the hint shown under a button group field (button groups have no `mat-hint`). */
 export function getButtonGroupHint(page: Page, testId: string): Locator {
   return page.locator(`crispr-button-group-field:has([data-testid="${testId}"]) .crispr-button-group-hint`);
+}
+
+/** The actions over an image upload field's image, see `getImageUploadAction` */
+export type ImageUploadAction = 'edit' | 'remove' | 'undo' | 'fit' | 'crop' | 'retry';
+
+/** The default text of each action, as the field has it when its config sets none */
+const IMAGE_UPLOAD_ACTION_TEXTS: Record<ImageUploadAction, string> = {
+  edit: 'Change image',
+  remove: 'Remove image',
+  undo: 'Undo changes',
+  fit: 'Show whole image',
+  crop: 'Crop image',
+  retry: 'Retry upload',
+};
+
+/** The config properties that set the text of an action */
+type ImageUploadActionTextKey =
+  | 'editButtonText'
+  | 'clearFilesButtonText'
+  | 'resetFilesButtonText'
+  | 'fitToggleText'
+  | 'cropButtonText'
+  | 'retryUploadText';
+
+/** The config property that sets the text of each action */
+const IMAGE_UPLOAD_ACTION_TEXT_KEYS: Record<ImageUploadAction, ImageUploadActionTextKey> = {
+  edit: 'editButtonText',
+  remove: 'clearFilesButtonText',
+  undo: 'resetFilesButtonText',
+  fit: 'fitToggleText',
+  crop: 'cropButtonText',
+  retry: 'retryUploadText',
+};
+
+/** What `getImageUploadAction` reads from a field's config: its label and the texts of its actions. A whole `ImageUploadFieldConfig` fits. */
+export type ImageUploadActionConfig = Pick<ImageUploadFieldConfig, 'label' | ImageUploadActionTextKey>;
+
+/**
+ * Returns the root of an image upload field, for both variants: the `mat-form-field` of the `'field'` variant, or the
+ * frameless container of the `'inline'` one.
+ */
+export function getImageUpload(page: Page, testId: string): Locator {
+  return page.locator(`[data-testid="${testId}"]`);
+}
+
+/**
+ * Returns the image in an image upload field's box: the selected or initial image, or its `placeholderImageUrl` while
+ * it has none. It is not there while the field shows the dropzone, and it is not the image of the crop mode.
+ */
+export function getImageUploadImage(page: Page, testId: string): Locator {
+  return getImageUpload(page, testId).locator('.image-box img');
+}
+
+/**
+ * Selects an image the way the file picker does, by setting the field's hidden file input. The field processes it
+ * from there (renders it into its `aspectRatio`, compresses it, uploads it), so wait for `waitForImageIdle` before
+ * asserting on the result.
+ *
+ * @param file - A path, or a `{ name, mimeType, buffer }` payload, as `Locator.setInputFiles` takes.
+ */
+export async function selectImage(
+  page: Page,
+  testId: string,
+  file: Parameters<Locator['setInputFiles']>[0]
+): Promise<void> {
+  await getImageUpload(page, testId).locator('input[type="file"]').setInputFiles(file);
+}
+
+/**
+ * Returns one of the actions over an image upload field's image, found by its accessible name, which is the action's
+ * text and the field's label: `<text> <label>`. Pass the field's config, or just its `label` for the default texts;
+ * a text the config sets (for example `editButtonText`) is used in place of the default.
+ *
+ * Which actions exist depends on the field's state: `edit` is there while it shows an image or a placeholder,
+ * `remove` while it shows an image (unless `showClearFilesButton` is `false`), `undo` with `showResetButton` once the
+ * value differs from the initial one, `fit` with `allowFitChange` and `crop` with `allowCrop` for an image selected in
+ * this session, and `retry` after a failed upload. The actions are revealed on hover or focus (unless the config has
+ * `actionsVisibility: 'always'`) and do not take pointer events before, so hover the image before clicking one:
+ * `await getImageUploadImage(page, testId).hover()`.
+ */
+export function getImageUploadAction(
+  page: Page,
+  testId: string,
+  action: ImageUploadAction,
+  config: ImageUploadActionConfig
+): Locator {
+  const text = config[IMAGE_UPLOAD_ACTION_TEXT_KEYS[action]] ?? IMAGE_UPLOAD_ACTION_TEXTS[action];
+  return getImageUpload(page, testId).getByRole('button', { name: `${text} ${config.label}`, exact: true });
+}
+
+/**
+ * Waits until an image upload field has finished processing: no progress scrim is over its image. The scrim shows
+ * while a selected image is rendered, compressed and uploaded, so call it after `selectImage`, which starts that.
+ *
+ * @param timeout - How long to wait, in milliseconds. Compressing a large image can take a while.
+ */
+export async function waitForImageIdle(page: Page, testId: string, timeout?: number): Promise<void> {
+  await expect(getImageUpload(page, testId).locator('[data-testid="image-processing"]')).toHaveCount(0, { timeout });
 }
 
 /**

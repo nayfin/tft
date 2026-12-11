@@ -1,93 +1,252 @@
+<!--
+  The image box: the file input, the preview (image, placeholder, dropzone or processing state) and the actions
+  over it. It does not depend on mat-form-field, so it can be rendered somewhere else.
+-->
+<ng-template #imageBox>
+  @let isDisabled = (disabled$ | async) === true;
+  @let inline = isInline();
+  @let ratioBox = isRatioBox();
+  @let scrimShown = isBusy();
+  <input
+    #fileInput
+    type="file"
+    [accept]="config().acceptedTypes"
+    (change)="filesChanged(fileInput.files)"/>
+
+  <!-- while an image is processing or uploading a scrim over the box shows the progress, so the box keeps its size and what is in it -->
+  <ng-template #scrim>
+    <!-- not a status region: what a screen reader announces ("Please wait while the image is processed", the upload,
+    a failure) is the control's error, a live region that is already in the page (see the control error component) -->
+    <div class="processing-scrim"
+      data-testid="image-processing">
+      <mat-progress-spinner
+        [attr.aria-label]="(processingState() === 'uploading' ? 'Uploading ' : config().compressImage ? 'Compressing ' : 'Processing ') + processingFileName()"
+        [mode]="progress() === undefined ? 'indeterminate' : 'determinate'"
+        [value]="progress() ?? 0"
+        [diameter]="48"
+        [color]="config().color" />
+    </div>
+  </ng-template>
+
+  <!-- the image button and the actions are siblings: a button can not contain buttons -->
+  <ng-template #imageWithActions let-src let-isPlaceholder="isPlaceholder">
+    <div class="image-box"
+      [class.fitted]="!inline && !ratioBox"
+      [class.ratio-box]="ratioBox"
+      [class.inline-box]="inline"
+      [class.invalid]="inline && showErrorState()"
+      [class.actions-always]="config().actionsVisibility === 'always'"
+      [style.height]="inline ? inlineBoxHeight() : null"
+      [style.width]="ratioBoxWidth()"
+      [style.aspect-ratio]="aspectRatioStyle()"
+      [crisprFileDropzone]="!isDisabled"
+      (fileDrop)="filesChanged($event)">
+      <div class="box-content" [attr.inert]="scrimShown ? '' : null">
+      <!-- the click target for a mouse or a finger. The edit action does the same for the keyboard and screen readers -->
+      <button class="image-button"
+        type="button"
+        tabindex="-1"
+        aria-hidden="true"
+        [disabled]="isDisabled"
+        (click)="openFilePicker()">
+        <!-- with an aspectRatio the image is shown the way it was (or will be) baked into the file -->
+        <img [src]="src" alt=""
+          [style.height]="inline || ratioBox ? null : config().imagePreviewHeight"
+          [style.object-fit]="aspectRatioStyle() ? currentFit() : null">
+      </button>
+      @if (!isDisabled) {
+        <div class="actions">
+          <button mat-icon-button
+            #editButton
+            type="button"
+            [matTooltip]="config().editButtonText ?? ''"
+            [attr.aria-label]="config().editButtonText + ' ' + config().label"
+            (click)="openFilePicker()">
+            <mat-icon>edit</mat-icon>
+          </button>
+          @if (!isPlaceholder && canRetryUpload()) {
+            <button mat-icon-button
+              #retryButton
+              type="button"
+              [matTooltip]="config().retryUploadText ?? ''"
+              [attr.aria-label]="config().retryUploadText + ' ' + config().label"
+              (click)="retryUpload()">
+              <mat-icon>refresh</mat-icon>
+            </button>
+          }
+          @if (!isPlaceholder && canCrop()) {
+            <button mat-icon-button
+              #cropButton
+              type="button"
+              [matTooltip]="config().cropButtonText ?? ''"
+              [attr.aria-label]="config().cropButtonText + ' ' + config().label"
+              (click)="startCrop()">
+              <mat-icon>crop</mat-icon>
+            </button>
+          }
+          @if (!isPlaceholder && canToggleFit()) {
+            <button mat-icon-button
+              #fitToggle
+              type="button"
+              [matTooltip]="config().fitToggleText ?? ''"
+              [attr.aria-label]="config().fitToggleText + ' ' + config().label"
+              [attr.aria-pressed]="currentFit() === 'contain'"
+              (click)="toggleFit()">
+              <mat-icon>{{ currentFit() === 'contain' ? 'crop_free' : 'fit_screen' }}</mat-icon>
+            </button>
+          }
+          @if (!isPlaceholder && config().showClearFilesButton) {
+            <button mat-icon-button
+              type="button"
+              [matTooltip]="config().clearFilesButtonText ?? ''"
+              [attr.aria-label]="config().clearFilesButtonText + ' ' + config().label"
+              (click)="clearFileInput()">
+              <mat-icon>delete</mat-icon>
+            </button>
+          }
+          @if (canReset()) {
+            <button mat-icon-button
+              type="button"
+              [matTooltip]="config().resetFilesButtonText ?? ''"
+              [attr.aria-label]="config().resetFilesButtonText + ' ' + config().label"
+              (click)="resetToInitialValue(value())">
+              <mat-icon>undo</mat-icon>
+            </button>
+          }
+        </div>
+      }
+      </div>
+      @if (scrimShown) {
+        <ng-container [ngTemplateOutlet]="scrim" />
+      }
+    </div>
+  </ng-template>
+
+  <ng-template #dropzone>
+    <div class="image-box dropzone-box"
+      [class.inline-box]="inline"
+      [class.invalid]="inline && showErrorState()"
+      [style.height]="inline ? inlineBoxHeight() : config().imagePreviewHeight"
+      [style.aspect-ratio]="inline ? aspectRatioStyle() : null"
+      [crisprFileDropzone]="!isDisabled"
+      (fileDrop)="filesChanged($event)">
+      <div class="drop-container" [attr.inert]="scrimShown ? '' : null">
+        <mat-icon class="drop-icon" aria-hidden="true">add_photo_alternate</mat-icon>
+        <p class="drop-text">{{config().dropZoneText}}</p>
+        <div class="button-container">
+          @if (canReset()) {
+            <button
+              mat-button
+              type="button"
+              [disabled]="isDisabled"
+              (click)="resetToInitialValue(value())"
+              [attr.aria-label]="config().resetFilesButtonText + ' ' + config().label">
+              <mat-icon>undo</mat-icon>
+              {{config().resetFilesButtonText}}
+            </button>
+          }
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="isDisabled"
+            (click)="openFilePicker()"
+            [attr.aria-label]="config().selectButtonText + ' ' + config().label">
+            <mat-icon>upload</mat-icon>
+            {{config().selectButtonText}}
+          </button>
+        </div>
+      </div>
+      @if (scrimShown) {
+        <ng-container [ngTemplateOutlet]="scrim" />
+      }
+    </div>
+  </ng-template>
+
+  <!-- the crop mode takes the place of the box: the original image in a frame of the output's ratio, with its controls under it. A dropped file still replaces the image. -->
+  <ng-template #cropMode>
+    <div class="crop-box"
+      [class.crop-inline]="inline"
+      [style.width]="ratioBoxWidth()"
+      [crisprFileDropzone]="true"
+      (fileDrop)="filesChanged($event)">
+      @if (cropSourceUrl(); as cropUrl) {
+        @if (fitRatio(); as cropRatio) {
+          <crispr-image-crop
+            [src]="cropUrl"
+            [ratio]="cropRatio"
+            [initialCrop]="appliedCrop()"
+            [label]="config().label"
+            [zoomLabel]="config().cropZoomLabel ?? ''"
+            [applyText]="config().cropConfirmText ?? ''"
+            [cancelText]="config().cropCancelText ?? ''"
+            [keysDescription]="config().cropKeysDescription ?? ''"
+            (applied)="applyCrop($event)"
+            (cancelled)="cancelCrop()" />
+        }
+      }
+    </div>
+  </ng-template>
+
+  <div class="image-preview">
+    <!-- the last image stays under the scrim while a new one processes, see displayedSrc -->
+    @if (cropping() && !isDisabled) {
+      <ng-container [ngTemplateOutlet]="cropMode" />
+    } @else if (displayedSrc(); as srcUrl) {
+      <ng-container
+        [ngTemplateOutlet]="imageWithActions"
+        [ngTemplateOutletContext]="{ $implicit: srcUrl, isPlaceholder: false }" />
+    } @else if (config().placeholderImageUrl; as placeholderUrl) {
+      <ng-container
+        [ngTemplateOutlet]="imageWithActions"
+        [ngTemplateOutletContext]="{ $implicit: placeholderUrl, isPlaceholder: true }" />
+    } @else {
+      <ng-container [ngTemplateOutlet]="dropzone" />
+    }
+    <!-- a failure shows as the control error (the imageProcessingFailed validator), not here -->
+  </div>
+</ng-template>
+
 <crispr-field-container
   [config]="config()"
   [group]="group()">
 
-  <mat-form-field floatLabel="always"
-    [attr.data-testid]="testId()"
-    [color]="config().color"
-    [appearance]="appearance()"
-    [formGroup]="group()">
-    <mat-label>{{config().label}}</mat-label>
-    <input [formControlName]="config().controlName" matInput type="text"/>
-    <input
-      #fileInput
-      type="file"
-      [accept]="config().acceptedTypes"
-      (change)="filesChanged(fileInput.files)"/>
-    <div class="ui-container">
-
-      <div class="image-preview" [style.height]="config().imagePreviewHeight">
-        @if (processingState() === 'processing') {
-          <crispr-selected-file data-testid="image-processing"
-            [color]="config().color === 'primary' ? 'accent' : 'primary'"
-            [fileName]="(config().compressImage ? 'Compressing: ' : 'Processing: ') + processingFileName()"
-            [showProgress]="true"
-            [progress]="progress()" />
-        } @else {
-          <!-- <img *ngIf="(initialUrlString$ | async) as initialUrlString;" [src]="initialUrlString" alt=""> -->
-          @if (imageSrcUrl$ | async; as srcUrl) {
-            <img [src]="srcUrl" alt="">
-          } @else {
-            <div class="drop-container"
-              [crisprFileDropzone]="(disabled$ | async) !== true"
-              (fileDrop)="filesChanged($event)">
-              <mat-icon class="drop-icon" inline="true">cloud_upload</mat-icon>
-              <h2 class="mat-h2">{{config().dropZoneText}}</h2>
-            </div>
-          }
-          @if (processingState() === 'failed') {
-            <p class="processing-failed mat-body-2" role="alert" data-testid="image-processing-failed">
-              <mat-icon inline="true">error</mat-icon>
-              {{failureMessage()}}
-            </p>
-          }
-        }
-
+  @if (isInline()) {
+    <!-- No form field: the label, the image box, the hint and the error are laid out here. The hidden input is
+    the control's anchor, and its controlErrorContainer puts the control's error right after it, under the hint.
+    The error (and the failure message of a processing image) shows there, like it does for the other fields. -->
+    <div class="inline-field"
+      [class.inline-reserved]="reserveMessages()"
+      [class.inline-processing]="isBusy()"
+      [attr.data-testid]="testId()"
+      [formGroup]="group()">
+      @if (config().showLabel && config().label) {
+        <span class="inline-label"
+          [class.inline-label-fill]="appearance() === 'fill'"
+          [class.inline-label-outline]="appearance() === 'outline'">{{config().label}}</span>
+      }
+      <div class="ui-container">
+        <ng-container [ngTemplateOutlet]="imageBox" />
+      </div>
+      <div class="inline-messages">
+        @if (config().hint && hintVisible()) {<p class="inline-hint">{{config().hint}}</p>}
+      </div>
+      <input [formControlName]="config().controlName" controlErrorContainer type="text" tabindex="-1" aria-hidden="true"/>
+    </div>
+  } @else {
+    <mat-form-field floatLabel="always"
+      [attr.data-testid]="testId()"
+      [color]="config().color"
+      [appearance]="appearance()"
+      [formGroup]="group()">
+      <mat-label>{{config().label}}</mat-label>
+      <input [formControlName]="config().controlName" matInput type="text"/>
+      <div class="ui-container">
+        <ng-container [ngTemplateOutlet]="imageBox" />
       </div>
 
+      @if (config().hint && hintVisible()) {<mat-hint>{{config().hint}}</mat-hint>}
 
-
-    <!-- </ng-template> -->
-    @if (true) {
-      <div class="button-container">
-        <button
-          mat-button
-          (click)="clearFileInput()"
-          type="button"
-          [disabled]="(disabled$ | async)"
-          aria-label="Remove Selected File(s)">
-          <mat-icon>delete</mat-icon>
-          {{config().clearFilesButtonText}}
-        </button>
-        @if (value()) {
-          <button
-            mat-button
-            (click)="resetToInitialValue(value())"
-            type="button"
-            [disabled]="(disabled$ | async)"
-            aria-label="Remove Selected File(s)">
-            <mat-icon>replay</mat-icon>
-            {{config().resetFilesButtonText}}
-          </button>
-        }
-        <button
-          mat-button
-          type="button"
-          color="primary"
-          [disabled]="(disabled$ | async)"
-          (click)="fileInput.click()"
-          [attr.aria-label]="config().controlName">
-          <mat-icon>
-            camera
-          </mat-icon>
-          SELECT
-        </button>
-      </div>
-    }
-  </div>
-
-  @if (config().hint && hintVisible()) {<mat-hint>{{config().hint}}</mat-hint>}
-
-</mat-form-field>
+    </mat-form-field>
+  }
 
 </crispr-field-container>

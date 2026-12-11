@@ -1,0 +1,44 @@
+<!-- the frame is the output: what is inside it is what the file will be -->
+<div #area
+  class="crop-area"
+  role="group"
+  tabindex="0"
+  [attr.aria-label]="'Crop ' + label()"
+  [attr.aria-describedby]="id + '-keys'"
+  [style.aspect-ratio]="ratio()"
+  (keydown)="onKeydown($event)"
+  (pointerdown)="onPointerDown($event)"
+  (pointermove)="onPointerMove($event)"
+  (pointerup)="onPointerUp($event)"
+  (pointercancel)="onPointerUp($event)"
+  (wheel)="onWheel($event)">
+  <img #image
+    class="crop-image"
+    alt=""
+    draggable="false"
+    [src]="src()"
+    [style.visibility]="ready() ? null : 'hidden'"
+    [style.width]="imageStyle()?.width"
+    [style.left]="imageStyle()?.left"
+    [style.top]="imageStyle()?.top"
+    (load)="onLoad(image)">
+</div>
+<span class="cdk-visually-hidden" [id]="id + '-keys'">
+  {{ keysDescription() }}
+</span>
+
+<div class="crop-controls">
+  <div class="crop-zoom">
+    <span class="crop-zoom-label" [id]="id + '-zoom'">{{ zoomLabel() }}</span>
+    <mat-slider class="crop-slider" [min]="1" [max]="maxZoom()" [step]="0.05" [disabled]="!ready()">
+      <input matSliderThumb
+        [attr.aria-labelledby]="id + '-zoom'"
+        [value]="crop().zoom"
+        (valueChange)="setZoom($event)">
+    </mat-slider>
+  </div>
+  <div class="crop-buttons">
+    <button mat-button type="button" (click)="cancelled.emit()">{{ cancelText() }}</button>
+    <button mat-flat-button type="button" [disabled]="!ready()" (click)="applyCrop()">{{ applyText() }}</button>
+  </div>
+</div>

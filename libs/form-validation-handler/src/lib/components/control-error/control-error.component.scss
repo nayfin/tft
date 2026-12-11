@@ -1,6 +1,25 @@
+// The host is in the page, empty, from when the control attaches (it is a live region, which has to be there before
+// its text), so while empty it must not be a layout item: in a flex or grid parent an inline element would add an item
+// and a gap. It is taken out of the flow instead (absolutely positioned children are not flex or grid items) and
+// made visually hidden, like the CDK's `cdk-visually-hidden`. Not `display: none`, `visibility: hidden` or
+// `display: contents`: a live region needs to stay in the accessibility tree. `left: 0` keeps it from being pushed
+// down and affecting scrolling, as the CDK does.
+:host(.tft-control-error-empty) {
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 p {
-  font-family: Roboto,"Helvetica Neue",sans-serif;
-  font-size: .8em;
+  font-family: Roboto, 'Helvetica Neue', sans-serif;
+  font-size: 0.8em;
   color: #f44336;
   // This pulls the error up into the field so that it doesn't cause the field to bounce
   // jump when errors are shown and hidden

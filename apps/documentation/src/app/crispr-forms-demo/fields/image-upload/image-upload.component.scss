@@ -1,0 +1,19 @@
+// a card whose top is the cover image: the card clips the corners, so the image's own are square
+.inline-card {
+  max-width: 640px;
+  overflow: hidden;
+  --crispr-image-upload-radius: 0;
+  --crispr-image-upload-actions-inset: 12px;
+}
+
+.inline-card-body {
+  padding: 16px;
+}
+
+// the file a fit field gave the control, on a checkered ground so that transparent padding shows
+.fit-result {
+  display: block;
+  max-width: 160px;
+  max-height: 160px;
+  background: repeating-conic-gradient(#ddd 0% 25%, #fff 0% 50%) 50% / 16px 16px;
+}
