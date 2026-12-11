@@ -130,10 +130,52 @@ export type ImageUploadFieldConfig = CrisprControlConfig &
     /**
      * Lets the user switch the fit of the image they selected, with a toggle over the image (see `fitToggleText`).
      * Only with `aspectRatio`, and only for an image selected in this session: an initial value can not be
-     * re-rendered. Selecting another image, clearing or resetting starts again from `fit`.
+     * re-rendered. Selecting another image, clearing or resetting starts again from `fit`. It drops a crop (`allowCrop`).
      * @default false
      */
     allowFitChange?: boolean;
+    /**
+     * Lets the user crop the image they selected, with a crop action over the image (see `cropButtonText`) that opens a
+     * crop mode in place of the box: the original image, moved and zoomed inside a frame of `aspectRatio`, which is what
+     * the file will be. Drag to pan, pinch (two pointers) or scroll the wheel to zoom, or use the zoom slider; with the
+     * keyboard, focus the frame (it has the focus when the mode opens), the arrow keys pan (Shift for larger steps), `+` and
+     * `-` zoom, Enter applies and Escape cancels. The zoom goes from 1, where the whole cover rectangle shows, to the point
+     * where the shorter side of the cropped part would be 64 px, or 8, whichever comes first.
+     * Apply renders the image again from the file as it was selected, with the crop baked in (a cover render, so the fit is
+     * `'cover'` from then on), and sets the control to that file; the control does not change until then, and Cancel leaves
+     * everything as it was. Toggling the fit afterwards (`allowFitChange`) drops the crop, as does selecting another image,
+     * clearing or resetting. Opening the crop mode again starts from the last applied crop.
+     * It needs `aspectRatio` (the crop frame's shape), and like the fit toggle it is offered only for an image selected in
+     * this session: not for an initial value or a placeholder, which can not be rendered again.
+     * @default false
+     */
+    allowCrop?: boolean;
+    /**
+     * The text of the crop action over the image and, together with the field's label, its accessible name.
+     * @default 'Crop image'
+     */
+    cropButtonText?: string;
+    /**
+     * The text of the button that applies the crop.
+     * @default 'Apply'
+     */
+    cropConfirmText?: string;
+    /**
+     * The text of the button that leaves the crop mode without cropping.
+     * @default 'Cancel'
+     */
+    cropCancelText?: string;
+    /**
+     * The label of the zoom slider in the crop mode.
+     * @default 'Zoom'
+     */
+    cropZoomLabel?: string;
+    /**
+     * What a screen reader reads as the description of the crop frame (its `aria-describedby`): the keys it responds to.
+     * Set it for an app that is not in English, and when it changes the keys' behaviour in a way the default does not say.
+     * @default 'The arrow keys move the visible part of the image, with Shift in larger steps. Plus and minus zoom. Enter applies the crop and Escape cancels it.'
+     */
+    cropKeysDescription?: string;
     /**
      * The text of the Retry action that shows over the image after an upload failed (see `upload`) and, together with
      * the field's label, its accessible name.
@@ -142,7 +184,7 @@ export type ImageUploadFieldConfig = CrisprControlConfig &
     retryUploadText?: string;
     /**
      * The text of the fit toggle over the image and, together with the field's label, its accessible name. The
-     * toggle is pressed while the whole image is shown (`fit` is `'contain'`).
+     * toggle is pressed while the whole image is shown (`fit` is `'contain'`), which its icon shows too.
      * @default 'Show whole image'
      */
     fitToggleText?: string;

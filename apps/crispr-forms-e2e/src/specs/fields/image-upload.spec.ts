@@ -1150,6 +1150,228 @@ test.describe('Image Upload Field baked fit', () => {
   });
 });
 
+/** A 400 x 400 PNG of four solid quadrants: top left red, top right green, bottom left blue, bottom right yellow */
+async function createQuadrantImage(page: Page): Promise<Buffer> {
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 400;
+    canvas.height = 400;
+    const ctx = canvas.getContext('2d');
+    const colours = ['#ff0000', '#00ff00', '#0000ff', '#ffff00'];
+    colours.forEach((colour, index) => {
+      ctx.fillStyle = colour;
+      ctx.fillRect((index % 2) * 200, Math.floor(index / 2) * 200, 200, 200);
+    });
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  return Buffer.from(base64, 'base64');
+}
+
+test.describe('Image Upload Field crop', () => {
+  const CROP_FIELD = 'fitSquare';
+  const LABEL = 'Square image';
+  const RED = [255, 0, 0, 255];
+  const field = (page: Page) => getMatFormField(page, CROP_FIELD);
+  const fitLog = (page: Page) => page.locator('[data-testid="fit-log"] li');
+  const cropAction = (page: Page) =>
+    field(page).locator(`.actions button[aria-label="Crop image ${LABEL}"]`);
+  const frame = (page: Page) =>
+    page.getByRole('group', { name: `Crop ${LABEL}` });
+  const applyButton = (page: Page) =>
+    field(page).getByRole('button', { name: 'Apply', exact: true });
+  const zoomThumb = (page: Page) =>
+    field(page).locator('input[matSliderThumb]');
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/crispr-forms-demo/fields/image-upload');
+    await expect(field(page)).toBeVisible();
+    await field(page)
+      .locator('input[type="file"]')
+      .setInputFiles({
+        name: 'quadrants.png',
+        mimeType: 'image/png',
+        buffer: await createQuadrantImage(page),
+      });
+    // a 400 x 400 image already is square: the file passes through as it is
+    await expect(fitLog(page)).toHaveText(['quadrants.png:400x400:image/png']);
+  });
+
+  /** Opens the crop mode like a pointer user: the actions show once the image is hovered */
+  async function openCrop(page: Page) {
+    await field(page).locator('.image-box').hover();
+    await cropAction(page).click();
+    await expect(frame(page)).toBeVisible();
+    // the image has loaded: the crop can be applied
+    await expect(applyButton(page)).toBeEnabled();
+  }
+
+  /** The pixel at (`x`, `y`) of the image the demo shows for the file the field gave the control */
+  async function resultPixel(page: Page, x: number, y: number) {
+    return page.evaluate(
+      async ({ x, y }) => {
+        const img = document.querySelector<HTMLImageElement>(
+          '[data-testid="fit-result"]'
+        );
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        return Array.from(ctx.getImageData(x, y, 1, 1).data);
+      },
+      { x, y }
+    );
+  }
+
+  async function expectTopLeftQuadrant(page: Page) {
+    await expect(fitLog(page)).toHaveText([
+      'quadrants.png:400x400:image/png',
+      'quadrants.png:200x200:image/png',
+    ]);
+    // the demo's preview of the file follows the log
+    await expect(page.locator('[data-testid="fit-result"]')).toBeVisible();
+    for (const [x, y] of [
+      [100, 100],
+      [2, 2],
+      [197, 197],
+      [2, 197],
+      [197, 2],
+    ]) {
+      expect(await resultPixel(page, x, y)).toEqual(RED);
+    }
+  }
+
+  test('the frame is a named group, described by its keys, and has the focus; the other actions are gone', async ({
+    page,
+  }) => {
+    await openCrop(page);
+
+    await expect(frame(page)).toBeFocused();
+    await expect(frame(page)).toHaveAttribute('tabindex', '0');
+    await expect(frame(page)).toHaveAccessibleDescription(/arrow keys/);
+    await expect(frame(page)).toHaveAccessibleDescription(/Escape cancels/);
+    await expect(field(page).locator('.actions')).toHaveCount(0);
+    await expect(zoomThumb(page)).toHaveAccessibleName('Zoom');
+    await expect(
+      field(page).getByRole('button', { name: 'Cancel', exact: true })
+    ).toHaveAttribute('type', 'button');
+    await expect(applyButton(page)).toHaveAttribute('type', 'button');
+  });
+
+  test('zoom 2 on the top left quadrant by keyboard gives a 200 x 200 file of that quadrant', async ({
+    page,
+  }) => {
+    await openCrop(page);
+
+    // zoom 1 to 2 in four steps of a quarter
+    for (let i = 0; i < 4; i++) await page.keyboard.press('+');
+    // the visible part is 200 px wide: two steps of a quarter of it each way go from the middle to the corner
+    for (let i = 0; i < 2; i++) {
+      await page.keyboard.press('Shift+ArrowLeft');
+      await page.keyboard.press('Shift+ArrowUp');
+    }
+    await page.keyboard.press('Enter');
+
+    await expectTopLeftQuadrant(page);
+    // the mode is left, and the focus is back on the crop action
+    await expect(frame(page)).toHaveCount(0);
+    await expect(cropAction(page)).toBeFocused();
+  });
+
+  test('zoom 2 on the top left quadrant by dragging and the zoom slider gives a 200 x 200 file of that quadrant', async ({
+    page,
+  }) => {
+    await openCrop(page);
+
+    // the slider: from 1 to 2 in steps of 0.05
+    await zoomThumb(page).focus();
+    for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowRight');
+    await expect(zoomThumb(page)).toHaveValue('2');
+
+    // dragging the image half the frame right and down brings the top left quadrant into the frame
+    const box = await frame(page).boundingBox();
+    const centerX = box.x + box.width / 2;
+    const centerY = box.y + box.height / 2;
+    await page.mouse.move(centerX, centerY);
+    await page.mouse.down();
+    await page.mouse.move(centerX + box.width / 2, centerY + box.height / 2, {
+      steps: 10,
+    });
+    await page.mouse.up();
+    await applyButton(page).click();
+
+    await expectTopLeftQuadrant(page);
+  });
+
+  test('the wheel zooms, and the buttons apply and cancel', async ({
+    page,
+  }) => {
+    await openCrop(page);
+    const box = await frame(page).boundingBox();
+    await page.mouse.move(box.x + 1, box.y + 1);
+    // scrolling up zooms in around the top left corner of the frame, which stays the corner of the image
+    for (let i = 0; i < 5; i++) await page.mouse.wheel(0, -100);
+    await expect
+      .poll(async () => Number(await zoomThumb(page).inputValue()))
+      .toBeGreaterThan(1.5);
+
+    await applyButton(page).click();
+
+    await expect(fitLog(page)).toHaveCount(2);
+    const size = (await fitLog(page).last().textContent()).split(':')[1];
+    const [width, height] = size.split('x').map(Number);
+    expect(width).toBeLessThan(400);
+    expect(width).toBe(height);
+    // the corner stays: the top left of the result is the red quadrant
+    expect(await resultPixel(page, 1, 1)).toEqual(RED);
+  });
+
+  test('Escape leaves the crop mode and the value as it was', async ({
+    page,
+  }) => {
+    const before = await page
+      .locator('[data-testid="fit-result"]')
+      .getAttribute('src');
+    await openCrop(page);
+    await page.keyboard.press('+');
+    await page.keyboard.press('Shift+ArrowLeft');
+
+    await page.keyboard.press('Escape');
+
+    await expect(frame(page)).toHaveCount(0);
+    await expect(cropAction(page)).toBeFocused();
+    await expect(fitLog(page)).toHaveText(['quadrants.png:400x400:image/png']);
+    await expect(page.locator('[data-testid="fit-result"]')).toHaveAttribute(
+      'src',
+      before
+    );
+  });
+
+  test('Cancel changes nothing either, and the fit toggle drops an applied crop', async ({
+    page,
+  }) => {
+    await openCrop(page);
+    await field(page)
+      .getByRole('button', { name: 'Cancel', exact: true })
+      .click();
+    await expect(frame(page)).toHaveCount(0);
+    await expect(fitLog(page)).toHaveCount(1);
+
+    await openCrop(page);
+    for (let i = 0; i < 4; i++) await page.keyboard.press('+');
+    await page.keyboard.press('Enter');
+    await expect(fitLog(page)).toHaveCount(2);
+
+    // the toggle renders the whole image again, without the crop
+    await field(page).locator('.image-box').hover();
+    await field(page).locator('.actions button[aria-pressed]').click();
+    await expect(fitLog(page).last()).toHaveText(
+      'quadrants.png:400x400:image/png'
+    );
+  });
+});
+
 test.describe('Image Upload Field upload', () => {
   const UPLOAD_FIELD = 'uploadImage';
   const LABEL = 'Image that uploads';

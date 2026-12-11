@@ -62,7 +62,9 @@ import {
 } from '../../utils';
 import { CrisprControlComponent } from '../../utils/abstracts/crispr-control.abstract';
 import { injectFormFieldAppearance } from '../form-field-appearance';
+import { ImageCrop } from './compute-crop-geometry';
 import { ImageFit } from './compute-fit-geometry';
+import { ImageCropComponent } from './image-crop.component';
 import { renderImageFit } from './render-image-fit';
 
 /** The outcome of processing one selected file */
@@ -104,6 +106,7 @@ interface PipelineJob {
     MatProgressSpinnerModule,
     MatTooltipModule,
     FileDropzoneDirective,
+    ImageCropComponent,
     ControlErrorContainerDirective,
     ControlErrorsDirective,
   ],
@@ -141,6 +144,13 @@ export class ImageUploadFieldComponent
     fit: 'cover',
     allowFitChange: false,
     fitToggleText: 'Show whole image',
+    allowCrop: false,
+    cropButtonText: 'Crop image',
+    cropConfirmText: 'Apply',
+    cropCancelText: 'Cancel',
+    cropZoomLabel: 'Zoom',
+    cropKeysDescription:
+      'The arrow keys move the visible part of the image, with Shift in larger steps. Plus and minus zoom. Enter applies the crop and Escape cancels it.',
     fillColor: '#ffffff',
     compressImage: false,
     targetCompressedImageFileSizeMb: 0.4,
@@ -231,6 +241,18 @@ export class ImageUploadFieldComponent
 
   /** Whether the toggle gives the keyboard focus back to the fit toggle once its render is done, see `toggleFit` */
   private refocusFitToggle = false;
+
+  /** The crop baked into the file, null for none: then the file is rendered the way `currentFit` says */
+  readonly appliedCrop = signal<ImageCrop | null>(null);
+
+  /**
+   * The object url of the original image while the crop mode is on (the crop mode shows the file as it was selected,
+   * not the baked one), null when it is off. Revoked when the mode ends.
+   */
+  readonly cropSourceUrl = signal<string | null>(null);
+
+  /** Whether the keyboard focus goes back to the crop action when it is there again and the field is idle, see `endCrop` */
+  private refocusCropButton = false;
 
   /**
    * Makes the control invalid while an image is processing or after processing failed.
@@ -419,6 +441,7 @@ export class ImageUploadFieldComponent
       case 'uploadFailed': {
         this.progress.set(undefined);
         this.refocusFitToggle = false;
+        this.refocusCropButton = false;
         // the processed file stays, the Retry action uploads it again
         this.uploadRetryFile.set(event.file);
         this.setProcessingState(
@@ -434,6 +457,7 @@ export class ImageUploadFieldComponent
         if (failed) {
           this.progress.set(undefined);
           this.refocusFitToggle = false;
+          this.refocusCropButton = false;
           this.setProcessingState(
             'failed',
             timedOut
@@ -484,9 +508,10 @@ export class ImageUploadFieldComponent
     signal: AbortSignal
   ): Promise<ProcessedImage> {
     if (!file || !(file instanceof File)) return { file: null };
-    // read before the first await: the fit the user chose for this selection
+    // read before the first await: the fit, and the crop, the user chose for this selection
     const ratio = this.fitRatio();
     const fit = this.currentFit();
+    const crop = this.appliedCrop() ?? undefined;
     try {
       const {
         compressImage,
@@ -504,6 +529,7 @@ export class ImageUploadFieldComponent
           : await renderImageFit(file, {
               ratio,
               fit,
+              crop,
               fillColor: fillColor ?? '#ffffff',
               // draw at the size compression would resize to, so it has no big canvas to resize
               maxSide: maxWidthOrHeight,
@@ -630,20 +656,47 @@ export class ImageUploadFieldComponent
   );
 
   /**
-   * Whether the fit toggle is offered (but for a placeholder, which is not an image): it is enabled, there is an
-   * `aspectRatio`, and the image is one the user selected in this session, that the control still holds (as the file,
-   * or the url it was uploaded to) or that is being processed or uploaded. An initial value, or one set later by code, is a URL that can not be rendered again.
+   * Whether the image is one the user selected in this session, that the control still holds (as the file, or the url
+   * it was uploaded to) or that is being processed or uploaded, and so can be rendered again from `originalFile`. An
+   * initial value, or one set later by code, is a URL that can not be.
    */
-  readonly canToggleFit = computed(
+  private readonly hasSessionImage = computed(
     () =>
-      !!this.config().allowFitChange &&
-      this.fitRatio() !== null &&
       this.originalFile() !== null &&
       (this.controlValue() instanceof File ||
         this.isBusy() ||
         (this.uploadedUrl() !== null &&
           this.controlValue() === this.uploadedUrl()))
   );
+
+  /**
+   * Whether the fit toggle is offered (but for a placeholder, which is not an image): it is enabled, there is an
+   * `aspectRatio`, and the image is one the user selected in this session, see `hasSessionImage`.
+   */
+  readonly canToggleFit = computed(
+    () =>
+      !!this.config().allowFitChange &&
+      this.fitRatio() !== null &&
+      this.hasSessionImage()
+  );
+
+  /** Whether the crop action is offered (but for a placeholder): the same as for the fit toggle, with `allowCrop` */
+  readonly canCrop = computed(
+    () =>
+      !!this.config().allowCrop &&
+      this.fitRatio() !== null &&
+      this.hasSessionImage()
+  );
+
+  /** Whether the crop mode is on: it was started and the image can still be cropped */
+  readonly cropping = computed(
+    () => this.cropSourceUrl() !== null && this.canCrop()
+  );
+
+  private readonly cropButtonRef = viewChild<
+    string,
+    ElementRef<HTMLButtonElement>
+  >('cropButton', { read: ElementRef });
 
   private readonly fitToggleRef = viewChild<
     string,
@@ -708,6 +761,17 @@ export class ImageUploadFieldComponent
       this.refocusFitToggle = false;
       toggle.nativeElement.focus();
     });
+
+    // Leaving the crop mode removes the crop box and brings the actions back: the focus goes to the crop action, once it
+    // is there and no render is under way (the box is inert under the scrim then).
+    afterRenderEffect(() => {
+      const button = this.cropButtonRef();
+      const idle = this.processingState() === 'idle';
+      const cropping = this.cropping();
+      if (!this.refocusCropButton || !button || !idle || cropping) return;
+      this.refocusCropButton = false;
+      button.nativeElement.focus();
+    });
   }
 
   override ngOnInit() {
@@ -740,6 +804,7 @@ export class ImageUploadFieldComponent
       });
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
+      this.revokeCropSource();
       this.inputImageFileSubject.complete();
       this.retryUploadSubject.complete();
       control.removeValidators(this.imageProcessingValidator);
@@ -761,9 +826,10 @@ export class ImageUploadFieldComponent
   filesChanged(files: FileList | null): void {
     if (files && files.length > 0) {
       const imageFile = files[0];
-      // a new image starts from the configured fit
+      // a new image starts from the configured fit, and from no crop, which also leaves the crop mode
       this.originalFile.set(imageFile);
       this.fitOverride.set(null);
+      this.forgetCrop();
       this.refocusFitToggle = false;
       this.processSelectedFile(imageFile);
     }
@@ -782,7 +848,56 @@ export class ImageUploadFieldComponent
       this.refocusFitToggle = true;
     }
     this.fitOverride.set(this.currentFit() === 'cover' ? 'contain' : 'cover');
+    // a crop is a cover render of its own: it does not go with the other fit
+    this.appliedCrop.set(null);
     this.processSelectedFile(original);
+  }
+
+  /** Enters the crop mode, which shows the image as it was selected (`canCrop`). A no-op without such a file. */
+  startCrop(): void {
+    const original = this.originalFile();
+    if (!original || !this.canCrop()) return;
+    this.revokeCropSource();
+    this.refocusCropButton = false;
+    this.cropSourceUrl.set(URL.createObjectURL(original));
+  }
+
+  /**
+   * Bakes `crop` into the image: the pipeline runs again from the file as it was selected, with the crop. A crop is a
+   * cover render, so the fit is cover from here on (until the fit is toggled, which drops the crop). A no-op without such a file.
+   */
+  applyCrop(crop: ImageCrop): void {
+    const original = this.originalFile();
+    if (!original || !this.canCrop()) return;
+    this.refocusFitToggle = false;
+    this.appliedCrop.set(crop);
+    this.fitOverride.set('cover');
+    this.endCrop();
+    this.processSelectedFile(original);
+  }
+
+  /** Leaves the crop mode as it is. The control does not change. */
+  cancelCrop(): void {
+    this.endCrop();
+  }
+
+  /** Ends the crop mode, and asks for the focus back on the crop action */
+  private endCrop(): void {
+    this.revokeCropSource();
+    this.refocusCropButton = true;
+  }
+
+  /** Ends the crop mode, without the focus: the image it was cropping is gone */
+  private forgetCrop(): void {
+    this.revokeCropSource();
+    this.appliedCrop.set(null);
+    this.refocusCropButton = false;
+  }
+
+  private revokeCropSource(): void {
+    const url = this.cropSourceUrl();
+    if (url !== null) URL.revokeObjectURL(url);
+    this.cropSourceUrl.set(null);
   }
 
   /** Starts processing (rendering the fit, compressing) `imageFile`, which supersedes the one being processed */
@@ -849,6 +964,7 @@ export class ImageUploadFieldComponent
     this.forgetUpload();
     this.originalFile.set(null);
     this.fitOverride.set(null);
+    this.forgetCrop();
     this.refocusFitToggle = false;
   }
 

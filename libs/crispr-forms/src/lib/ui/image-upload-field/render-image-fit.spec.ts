@@ -202,6 +202,131 @@ describe('renderImageFit', () => {
     });
   });
 
+  describe('with a crop', () => {
+    const crop = { centerX: 0.25, centerY: 0.5, zoom: 1.5 };
+
+    it('draws the rectangle of the crop over the whole canvas, as a file of the same type, name and date', async () => {
+      bitmap.width = 400;
+      bitmap.height = 400;
+
+      const result = await renderImageFit(file('photo.png', 'image/png'), {
+        ...options,
+        // contain is ignored, a crop is a cover render
+        fit: 'contain',
+        crop: { centerX: 0.25, centerY: 0.25, zoom: 2 },
+      });
+
+      expect(canvasSize).toEqual({ width: 200, height: 200 });
+      expect(drawImage).toHaveBeenCalledWith(
+        bitmap,
+        0,
+        0,
+        200,
+        200,
+        0,
+        0,
+        200,
+        200
+      );
+      expect(result.name).toBe('photo.png');
+      expect(result.type).toBe('image/png');
+      expect(result.lastModified).toBe(1234);
+    });
+
+    it('is clamped inside the image', async () => {
+      bitmap.width = 400;
+      bitmap.height = 400;
+
+      await renderImageFit(file('photo.png', 'image/png'), {
+        ...options,
+        crop: { centerX: 1, centerY: 1, zoom: 2 },
+      });
+
+      expect(drawImage).toHaveBeenCalledWith(
+        bitmap,
+        200,
+        200,
+        200,
+        200,
+        0,
+        0,
+        200,
+        200
+      );
+    });
+
+    it('draws at maxSide when it is set, scaling the rectangle on the way', async () => {
+      bitmap.width = 400;
+      bitmap.height = 400;
+
+      await renderImageFit(file('photo.png', 'image/png'), {
+        ...options,
+        crop,
+        maxSide: 100,
+      });
+
+      expect(canvasSize).toEqual({ width: 100, height: 100 });
+      // 400 / 1.5 is 267 px: against the left edge (the center is clamped), 67 down from the middle
+      expect(drawImage).toHaveBeenCalledWith(
+        bitmap,
+        0,
+        67,
+        267,
+        267,
+        0,
+        0,
+        100,
+        100
+      );
+    });
+
+    it('returns the file itself when the crop shows all of an image that has the ratio', async () => {
+      bitmap.width = 400;
+      bitmap.height = 400;
+      const original = file('anim.gif', 'image/gif');
+
+      const result = await renderImageFit(original, {
+        ...options,
+        crop: { centerX: 0.5, centerY: 0.5, zoom: 1 },
+      });
+
+      expect(result).toBe(original);
+      expect(drawImage).not.toHaveBeenCalled();
+    });
+
+    it('renders a crop that shows all of one axis of an image that has another ratio', async () => {
+      // a cover crop of 400 x 300 into a square is 300 x 300, not the image
+      const original = file('photo.png', 'image/png');
+
+      const result = await renderImageFit(original, {
+        ...options,
+        crop: { centerX: 0.5, centerY: 0.5, zoom: 1 },
+      });
+
+      expect(result).not.toBe(original);
+      expect(canvasSize).toEqual({ width: 300, height: 300 });
+    });
+
+    it('rejects when it was aborted while decoding', async () => {
+      const controller = new AbortController();
+      (
+        globalThis as unknown as { createImageBitmap: jest.Mock }
+      ).createImageBitmap.mockImplementation(async () => {
+        controller.abort();
+        return bitmap;
+      });
+
+      await expect(
+        renderImageFit(file('photo.png', 'image/png'), {
+          ...options,
+          crop,
+          signal: controller.signal,
+        })
+      ).rejects.toMatchObject({ name: 'AbortError' });
+      expect(drawImage).not.toHaveBeenCalled();
+    });
+  });
+
   it('draws the whole image centered when it fits whole', async () => {
     await renderImageFit(file('photo.png', 'image/png'), {
       ...options,

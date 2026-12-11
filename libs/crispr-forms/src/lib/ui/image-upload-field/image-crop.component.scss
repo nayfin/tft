@@ -1,0 +1,75 @@
+:host {
+  display: block;
+  width: 100%;
+}
+
+// The frame has the output's ratio (set by the template) and clips the image, which is placed and sized in
+// percentages of the frame. The pointer gestures are the component's own, so the browser must not scroll or zoom the
+// page under them.
+.crop-area {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--mat-sys-surface-container-highest, #e6e0e9);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  // the focus ring is drawn over the image, inside the frame, which clips anything outside it
+  &:focus-visible {
+    outline: none;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border: 2px solid var(--mat-sys-primary, #6750a4);
+      border-radius: inherit;
+      box-shadow: inset 0 0 0 1px var(--mat-sys-on-primary, #ffffff);
+      pointer-events: none;
+    }
+  }
+}
+
+.crop-image {
+  position: absolute;
+  display: block;
+  max-width: none;
+  height: auto;
+  pointer-events: none;
+}
+
+.crop-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+}
+
+.crop-zoom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--mat-sys-on-surface-variant, #49454f);
+  font-family: var(--mat-sys-body-medium-font, inherit);
+  font-size: var(--mat-sys-body-medium-size, 14px);
+}
+
+.crop-slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.crop-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

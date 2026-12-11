@@ -130,6 +130,8 @@
     (`fit`: 'cover' crops, 'contain' pads, never upscaling) before it is compressed. `allowFitChange` adds a toggle
     over the image to switch between the two. A JPEG's padding is `fillColor` (white), a PNG's or WebP's is transparent.
     Select a 400 x 300 image here: cover makes a 300 x 300 file, contain a 400 x 400 one.
+    `allowCrop` adds a crop action: pan (drag) and zoom (pinch, wheel, slider, or the keys: arrows, + and -) the original image
+    inside the square frame, then Apply to bake the crop into the file, or Cancel. The log below shows the size of every file the control got.
   </p>
   <crispr-form [config]="fitConfig" />
   <ul data-testid="fit-log">
@@ -157,7 +159,7 @@
   <crispr-form [config]="coverConfig" [value]="coverValue" />
   <div class="inline-card-body">
     <h3 class="mat-h3">A card with a cover image</h3>
-    <p class="mat-p">The cover image is a 16:9 inline field, flush with the top of the card. It can switch between cover and contain.</p>
+    <p class="mat-p">The cover image is a 16:9 inline field, flush with the top of the card. It can switch between cover and contain, or crop.</p>
     <ul data-testid="cover-fit-log">
       @for (entry of coverFitLog(); track $index) {
         <li>{{ entry }}</li>

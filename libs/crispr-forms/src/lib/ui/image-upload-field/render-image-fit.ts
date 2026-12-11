@@ -1,3 +1,4 @@
+import { computeCropGeometry, ImageCrop } from './compute-crop-geometry';
 import {
   computeFitGeometry,
   ImageFit,
@@ -7,7 +8,10 @@ import {
 export interface RenderImageFitOptions {
   /** The width to height ratio of the result */
   ratio: number;
+  /** How the image goes into the ratio. Ignored with a `crop`, which is a cover render. */
   fit: ImageFit;
+  /** The part of the image to render, see `computeCropGeometry`. Without it the whole image is, the way `fit` says. */
+  crop?: ImageCrop;
   /** The padding colour for `contain`, when the result is a type without transparency (JPEG) */
   fillColor: string;
   /**
@@ -97,32 +101,35 @@ function withExtension(name: string, extension: string): string {
 }
 
 /**
- * Renders `file` into the aspect ratio `options.ratio` the way `options.fit` says (see `computeFitGeometry`), on a canvas,
- * and returns the result as a new file. The file keeps its type when it is a PNG, JPEG or WebP, and is a PNG otherwise
+ * Renders `file` into the aspect ratio `options.ratio` the way `options.fit` says (see `computeFitGeometry`), or, with
+ * `options.crop`, the part of it that the crop shows (see `computeCropGeometry`), on a canvas, and returns the result as
+ * a new file. The file keeps its type when it is a PNG, JPEG or WebP, and is a PNG otherwise
  * (a GIF, an SVG), with the extension changed to `.png`; the rest of the name and its date are kept.
  * Padding is transparent, except for a JPEG, which has no transparency: it gets `options.fillColor`.
- * An image that already has the ratio (and fits the size limits) is not rendered: the same `file` is returned, so a
- * JPEG is not recompressed for nothing and a GIF stays a GIF.
+ * An image that is already what would be rendered (it has the ratio and fits the size limits, and a crop shows all of it)
+ * is not rendered: the same `file` is returned, so a JPEG is not recompressed for nothing and a GIF stays a GIF.
  * Rejects when the image can not be decoded or encoded, or when `options.signal` aborts.
  */
 export async function renderImageFit(
   file: File,
   options: RenderImageFitOptions
 ): Promise<File> {
-  const { ratio, fit, fillColor, maxSide, signal } = options;
+  const { ratio, fit, crop, fillColor, maxSide, signal } = options;
   throwIfAborted(signal);
   const image = await decode(file);
   try {
     throwIfAborted(signal);
     // never more pixels than a browser's canvas holds: a canvas over the limit is blank or encodes to nothing
-    const geometry = computeFitGeometry(image.width, image.height, ratio, fit, {
-      maxPixels: MAX_CANVAS_PIXELS,
-      maxSide,
-    });
-    // the image already has the ratio (to the pixel): the file is what the user sees, there is nothing to render
+    const limits = { maxPixels: MAX_CANVAS_PIXELS, maxSide };
+    const geometry = crop
+      ? computeCropGeometry(image.width, image.height, ratio, crop, limits)
+      : computeFitGeometry(image.width, image.height, ratio, fit, limits);
+    // the geometry is the image as it is (to the pixel): the file is what the user sees, there is nothing to render
     if (
       geometry.canvasWidth === image.width &&
-      geometry.canvasHeight === image.height
+      geometry.canvasHeight === image.height &&
+      geometry.sourceWidth === image.width &&
+      geometry.sourceHeight === image.height
     ) {
       return file;
     }

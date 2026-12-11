@@ -227,6 +227,22 @@
   }
 }
 
+// The crop mode, in place of the image box: the frame has the output's ratio, and sizes like the box: the inline variant's fills
+// its container, the field variant's is imagePreviewHeight x aspectRatio wide (the template sets the width) and shrinks to the field.
+.crop-box {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  border-radius: var(--mat-sys-corner-medium, 12px);
+
+  &.crop-inline {
+    border-radius: var(
+      --crispr-image-upload-radius,
+      var(--mat-sys-corner-medium, 12px)
+    );
+  }
+}
+
 // while processing, the scrim covers the image (or placeholder, or dropzone) and the box keeps its size
 .processing-scrim {
   position: absolute;

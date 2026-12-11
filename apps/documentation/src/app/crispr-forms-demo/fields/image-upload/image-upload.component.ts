@@ -231,7 +231,7 @@ export class ImageUploadComponent {
     log.update((entries) => [...entries, entry]);
   }
 
-  /** A square image field: a selected image is baked into a 1:1 file, and the user can switch cover and contain */
+  /** A square image field: a selected image is baked into a 1:1 file, and the user can switch cover and contain, or crop it */
   fitConfig: FormConfig = {
     fields: [
       {
@@ -240,6 +240,7 @@ export class ImageUploadComponent {
         label: 'Square image',
         aspectRatio: 1,
         allowFitChange: true,
+        allowCrop: true,
         imagePreviewHeight: '200px',
         acceptedTypes: 'image/*',
         filesChanged: (_group, file) => {
@@ -263,6 +264,7 @@ export class ImageUploadComponent {
         variant: 'inline',
         aspectRatio: 16 / 9,
         allowFitChange: true,
+        allowCrop: true,
         acceptedTypes: 'image/*',
         placeholderImageUrl: this.placeholderImageUrl,
         filesChanged: (_group, file) => {

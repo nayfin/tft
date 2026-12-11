@@ -252,6 +252,25 @@ With `aspectRatio` set (either variant), the image a user sees in the box is the
   }
   ```
 
+### Cropping
+`allowCrop: true` (with `aspectRatio`) lets the user pan and zoom the image they selected inside the frame of the output, and bakes that crop into the file. A crop action (`cropButtonText`, default `'Crop image'`, named `<text> <label>`) over the image opens a crop mode in place of the box, in both variants: the original image inside a frame of `aspectRatio` (what is in the frame is what the file will be), a zoom slider (`cropZoomLabel`, default `'Zoom'`), and Apply and Cancel buttons (`cropConfirmText`, default `'Apply'`; `cropCancelText`, default `'Cancel'`; `cropKeysDescription` is the English text that describes the frame's keys to a screen reader, set it in other languages).
+- Drag (mouse, pen or touch) pans, two fingers pinch to zoom, the wheel zooms around the pointer. With the keyboard, the frame is a focusable group named `Crop <label>` that has the focus when the mode opens: the arrow keys pan (Shift for larger steps), `+` and `-` zoom, Enter applies, Escape cancels. The focus goes back to the crop action afterwards.
+- Zoom 1 shows the cover rectangle (the largest rectangle of the ratio in the image); the most it zooms is where the shorter side of the cropped part would be 64 px, or 8, whichever comes first. The crop is stored relative to the image (`{ centerX, centerY, zoom }`), and the canvas is the size of the cropped part, so a crop never upscales.
+- The control does not change until Apply. Apply runs the pipeline again from the file as it was selected (so a new Apply supersedes the one before, and `compressImage` and `upload` apply to the cropped file), and makes the fit `'cover'`. Cancel changes nothing.
+- Like the fit toggle, it is offered only for an image selected in this session, not for an initial URL or a placeholder. Toggling the fit (`allowFitChange`) afterwards, selecting another image, clearing or resetting drops the crop; opening the crop mode again starts from the last applied crop. The fit toggle's icons are `fit_screen` and `crop_free` (pressed), so they differ from the crop action's `crop`.
+  ```typescript
+  {
+    controlType: ControlType.IMAGE_UPLOAD,
+    controlName: 'avatar',
+    label: 'Avatar',
+    aspectRatio: 1,       // the crop frame, and the saved file, are square
+    allowCrop: true,      // the user can pan and zoom, then Apply
+    allowFitChange: true, // optional: the fit toggle drops a crop
+    imagePreviewHeight: '200px',
+    acceptedTypes: 'image/*',
+  }
+  ```
+
 ## 11. Uploading an Image
 Give `IMAGE_UPLOAD` an `upload` function to upload a selected image as soon as it is processed (rendered into `aspectRatio`, compressed if configured). The control gets the returned URL instead of the File, so the form is only valid once the image is uploaded, and the consumer does not have to patch the URL back.
 - `upload(file, parentGroup, signal)` returns a `Promise<string>` (the URL) or an `Observable<string | ImageUploadProgress>`: it may emit `{ progress: 0..100 }` and then the URL as a string; the last string before it completes is the URL. The field shows a determinate spinner when progress is reported, indeterminate otherwise.

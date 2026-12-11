@@ -38,7 +38,7 @@ export interface FitGeometry {
 }
 
 /** A whole number of pixels, at least 1 and at most `max` */
-function pixels(value: number, max = Infinity): number {
+export function pixels(value: number, max = Infinity): number {
   return Math.min(max, Math.max(1, Math.round(value)));
 }
 
@@ -64,7 +64,20 @@ export function computeFitGeometry(
   fit: ImageFit,
   limits: FitLimits = {}
 ): FitGeometry {
-  const geometry = unlimitedGeometry(sourceWidth, sourceHeight, ratio, fit);
+  return limitGeometry(
+    unlimitedGeometry(sourceWidth, sourceHeight, ratio, fit),
+    limits
+  );
+}
+
+/**
+ * `geometry` with its canvas scaled down, as a whole and by one factor, to what `limits` allows. A canvas within the
+ * limits is returned as it is.
+ */
+export function limitGeometry(
+  geometry: FitGeometry,
+  limits: FitLimits = {}
+): FitGeometry {
   const factor = Math.min(
     1,
     limit(limits.maxSide) /

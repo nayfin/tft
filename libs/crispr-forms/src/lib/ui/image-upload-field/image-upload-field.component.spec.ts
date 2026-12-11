@@ -8,7 +8,7 @@ import {
 } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { MatTooltip } from '@angular/material/tooltip';
-import { Observable, of, Subscriber } from 'rxjs';
+import { BehaviorSubject, Observable, of, Subscriber } from 'rxjs';
 import { getErrorMessage } from '@tft/form-validation-handler';
 import imageCompression from 'browser-image-compression';
 import {
@@ -19,6 +19,8 @@ import {
 import { ImageUploadFieldComponent } from './image-upload-field.component';
 import { present, query } from '../../../test-helpers';
 import { renderImageFit } from './render-image-fit';
+import { ImageCropComponent } from './image-crop.component';
+import { ImageCrop } from './compute-crop-geometry';
 
 // the real library needs canvas and workers, tests control when (and how) a compression finishes instead
 jest.mock('browser-image-compression', () => {
@@ -1858,7 +1860,7 @@ describe('ImageUploadFieldComponent baked fit', () => {
       expect(toggle(el)).toBeTruthy();
     });
 
-    it('re-runs the pipeline from the original file with the other fit, and shows pressed with a crop icon', async () => {
+    it('re-runs the pipeline from the original file with the other fit, and shows pressed with a crop_free icon', async () => {
       const { component, el, control, fixture, file, filesChanged } =
         await selectedAndRendered();
       expect(render).toHaveBeenCalledTimes(1);
@@ -1878,7 +1880,7 @@ describe('ImageUploadFieldComponent baked fit', () => {
       expect(filesChanged).toHaveBeenCalledTimes(2);
       const button = present(toggle(el), 'toggle');
       expect(button.getAttribute('aria-pressed')).toBe('true');
-      expect(query(button, 'mat-icon').textContent?.trim()).toBe('crop');
+      expect(query(button, 'mat-icon').textContent?.trim()).toBe('crop_free');
       expect(button.getAttribute('aria-label')).toBe('Show whole image Avatar');
       expect(component.processingState()).toBe('idle');
     });
@@ -2046,6 +2048,642 @@ describe('ImageUploadFieldComponent baked fit', () => {
       await flush(fixture);
 
       expect(document.activeElement).not.toBe(toggle(el));
+    });
+  });
+
+  describe('cropping', () => {
+    const allowed = { allowCrop: true };
+    const crop: ImageCrop = { centerX: 0.25, centerY: 0.75, zoom: 2 };
+    let createObjectURL: jest.Mock;
+    let revokeObjectURL: jest.Mock;
+    let urlCount: number;
+    const urlProto = URL as unknown as Record<string, unknown>;
+    let originalCreate: unknown;
+    let originalRevoke: unknown;
+
+    beforeEach(() => {
+      urlCount = 0;
+      originalCreate = urlProto['createObjectURL'];
+      originalRevoke = urlProto['revokeObjectURL'];
+      createObjectURL = jest.fn(() => `blob:original-${++urlCount}`);
+      revokeObjectURL = jest.fn();
+      urlProto['createObjectURL'] = createObjectURL;
+      urlProto['revokeObjectURL'] = revokeObjectURL;
+    });
+
+    afterEach(() => {
+      // the fields are destroyed (which releases an object url) before the functions are put back
+      TestBed.resetTestingModule();
+      urlProto['createObjectURL'] = originalCreate;
+      urlProto['revokeObjectURL'] = originalRevoke;
+    });
+
+    const cropAction = (el: HTMLElement) =>
+      el.querySelector<HTMLButtonElement>(
+        '.actions button[aria-label^="Crop image"]'
+      );
+    const cropMode = (fixture: ComponentFixture<unknown>) =>
+      fixture.debugElement.query(By.directive(ImageCropComponent))
+        ?.componentInstance as ImageCropComponent | undefined;
+    const presentCropMode = (fixture: ComponentFixture<unknown>) =>
+      present(cropMode(fixture), 'the crop mode');
+
+    async function selectedAndRendered(
+      overrides: Partial<ImageUploadFieldConfig> = {}
+    ) {
+      const result = await setUp({ ...allowed, ...overrides });
+      const { file, list } = selected();
+      result.component.filesChanged(list);
+      await flush(result.fixture);
+      return { ...result, file };
+    }
+
+    async function enterCrop(overrides: Partial<ImageUploadFieldConfig> = {}) {
+      const result = await selectedAndRendered(overrides);
+      present(cropAction(result.el), 'the crop action').click();
+      await result.fixture.whenStable();
+      return result;
+    }
+
+    describe('the crop action', () => {
+      it('is an icon button over an image that was selected, named after cropButtonText and the label', async () => {
+        const { el, fixture } = await selectedAndRendered();
+
+        const button = present(cropAction(el), 'the crop action');
+        expect(button.type).toBe('button');
+        expect(button.closest('.actions')).toBeTruthy();
+        expect(query(button, 'mat-icon').textContent?.trim()).toBe('crop');
+        expect(button.getAttribute('aria-label')).toBe('Crop image Avatar');
+        expect(button.hasAttribute('aria-pressed')).toBe(false);
+        const tooltip = fixture.debugElement
+          .queryAll(By.directive(MatTooltip))
+          .map((debug) => debug.injector.get(MatTooltip))
+          .find((each) => each.message === 'Crop image');
+        expect(tooltip).toBeTruthy();
+      });
+
+      it('takes its text from cropButtonText', async () => {
+        const { el } = await selectedAndRendered({ cropButtonText: 'Frame' });
+
+        expect(
+          present(
+            cropAction(el) ?? el.querySelector('[aria-label^="Frame"]'),
+            'it'
+          ).getAttribute('aria-label')
+        ).toBe('Frame Avatar');
+      });
+
+      it('is not there without allowCrop', async () => {
+        const { el } = await selectedAndRendered({ allowCrop: false });
+
+        expect(cropAction(el)).toBeNull();
+        expect(el.querySelector('.actions')).toBeTruthy();
+      });
+
+      it('is not there without an aspectRatio, which is the frame of the crop', async () => {
+        const { el } = await selectedAndRendered({ aspectRatio: undefined });
+
+        expect(cropAction(el)).toBeNull();
+      });
+
+      it('is not there for an initial value, which can not be rendered again', async () => {
+        const { el } = await setUp(allowed, INITIAL_URL);
+
+        expect(imageEl(el).getAttribute('src')).toBe(INITIAL_URL);
+        expect(cropAction(el)).toBeNull();
+      });
+
+      it('is not there for a placeholder', async () => {
+        const { el } = await setUp({
+          ...allowed,
+          placeholderImageUrl: 'https://example.com/placeholder.png',
+        });
+
+        expect(cropAction(el)).toBeNull();
+      });
+
+      it('is not there while the control holds something other than the selected file', async () => {
+        const { el, control, fixture } = await selectedAndRendered();
+        expect(cropAction(el)).toBeTruthy();
+
+        control.patchValue(INITIAL_URL);
+        await fixture.whenStable();
+
+        expect(cropAction(el)).toBeNull();
+      });
+
+      it('is not there when the field is disabled, like all the actions', async () => {
+        const { el } = await selectedAndRendered({
+          disabledCallback: () => of(true),
+        });
+
+        expect(el.querySelector('.actions')).toBeNull();
+      });
+
+      it('is there after the image was uploaded, which the control then holds as a url', async () => {
+        const { el, control } = await selectedAndRendered({
+          upload: async () => 'https://example.com/uploaded.png',
+        });
+
+        expect(control.value).toBe('https://example.com/uploaded.png');
+        expect(cropAction(el)).toBeTruthy();
+      });
+
+      it('is there for an image that is being processed, with the box inert under the scrim', async () => {
+        const { component, el, fixture } = await selectedAndRendered({
+          variant: 'inline',
+        });
+        render.mockImplementation(() => new Promise<File>(() => undefined));
+
+        component.filesChanged(selected('next.png').list);
+        await fixture.whenStable();
+
+        expect(cropAction(el)).toBeTruthy();
+        expect(query(el, '.box-content').hasAttribute('inert')).toBe(true);
+      });
+
+      it('is there together with the fit toggle, and the two icons differ', async () => {
+        const { el, fixture } = await selectedAndRendered({
+          allowFitChange: true,
+        });
+        const icon = (button: HTMLElement | null) =>
+          query(present(button, 'a button'), 'mat-icon').textContent?.trim();
+
+        expect(icon(cropAction(el))).toBe('crop');
+        expect(icon(toggle(el))).toBe('fit_screen');
+        present(toggle(el), 'toggle').click();
+        await flush(fixture);
+        expect(icon(toggle(el))).toBe('crop_free');
+        expect(icon(cropAction(el))).toBe('crop');
+      });
+    });
+
+    describe('the crop mode', () => {
+      it('shows the original image in a frame of the ratio, in place of the box and its actions', async () => {
+        const { el, fixture, file, control } = await selectedAndRendered();
+        const baked = control.value;
+
+        present(cropAction(el), 'the crop action').click();
+        await fixture.whenStable();
+
+        const mode = presentCropMode(fixture);
+        // the file as it was selected, not the baked one
+        expect(createObjectURL).toHaveBeenCalledTimes(1);
+        expect(createObjectURL).toHaveBeenCalledWith(file);
+        expect(mode.src()).toBe('blob:original-1');
+        expect(mode.ratio()).toBe(1);
+        expect(mode.label()).toBe('Avatar');
+        expect(mode.initialCrop()).toBeNull();
+        // the other actions and the box are not there
+        expect(el.querySelector('.actions')).toBeNull();
+        expect(el.querySelector('.image-box')).toBeNull();
+        expect(el.querySelector('.image-button')).toBeNull();
+        expect(el.querySelector('crispr-image-crop')).toBeTruthy();
+        // and nothing was processed or changed
+        expect(control.value).toBe(baked);
+        expect(render).toHaveBeenCalledTimes(1);
+      });
+
+      it('passes the texts of the config', async () => {
+        const { fixture } = await enterCrop({
+          cropConfirmText: 'Use this',
+          cropCancelText: 'Back',
+          cropZoomLabel: 'Scale',
+        });
+
+        const mode = presentCropMode(fixture);
+        expect(mode.applyText()).toBe('Use this');
+        expect(mode.cancelText()).toBe('Back');
+        expect(mode.zoomLabel()).toBe('Scale');
+      });
+
+      it('describes the keys with cropKeysDescription, in English by default', async () => {
+        const custom = await enterCrop({ cropKeysDescription: 'Pfeiltasten' });
+        const describedBy = (el: HTMLElement) => {
+          const id = query(el, '.crop-area').getAttribute('aria-describedby');
+          return present(el.querySelector(`#${id}`), 'the description');
+        };
+        expect(describedBy(custom.el).textContent?.trim()).toBe('Pfeiltasten');
+
+        const standard = await enterCrop();
+        expect(describedBy(standard.el).textContent).toContain('arrow keys');
+        expect(describedBy(standard.el).textContent).toContain(
+          'Escape cancels'
+        );
+      });
+
+      it('has the default texts', async () => {
+        const { fixture } = await enterCrop();
+
+        const mode = presentCropMode(fixture);
+        expect(mode.applyText()).toBe('Apply');
+        expect(mode.cancelText()).toBe('Cancel');
+        expect(mode.zoomLabel()).toBe('Zoom');
+      });
+
+      it('is as wide as the box in the field variant, and fills the width in the inline one', async () => {
+        const field = await enterCrop({ imagePreviewHeight: '200px' });
+        expect(query(field.el, '.crop-box').style.width).toMatch(
+          /^calc\(200px/
+        );
+        expect(query(field.el, '.crop-box').classList).not.toContain(
+          'crop-inline'
+        );
+
+        const inline = await enterCrop({ variant: 'inline' });
+        expect(query(inline.el, '.crop-box').style.width).toBe('');
+        expect(query(inline.el, '.crop-box').classList).toContain(
+          'crop-inline'
+        );
+      });
+
+      it('takes the focus to its frame', async () => {
+        const { el } = await enterCrop();
+
+        expect(document.activeElement).toBe(query(el, '.crop-area'));
+      });
+
+      it('is left when a file is dropped, which replaces the image', async () => {
+        const { component, el, fixture } = await enterCrop();
+        const drop = new Event('drop', { bubbles: true, cancelable: true });
+        const next = selected('dropped.png');
+        Object.defineProperty(drop, 'dataTransfer', {
+          value: { files: next.list },
+        });
+
+        query(el, '.crop-box').dispatchEvent(drop);
+        await flush(fixture);
+
+        expect(cropMode(fixture)).toBeUndefined();
+        expect(render.mock.calls.at(-1)?.[0]).toBe(next.file);
+        expect(component.originalFile()).toBe(next.file);
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:original-1');
+      });
+
+      it('is left when a file is selected', async () => {
+        const { component, fixture } = await enterCrop();
+
+        component.filesChanged(selected('next.png').list);
+        await flush(fixture);
+
+        expect(cropMode(fixture)).toBeUndefined();
+      });
+
+      it('is not shown while the field is disabled, and the control stays', async () => {
+        const disabled = new BehaviorSubject(false);
+        const { el, fixture, control } = await enterCrop({
+          disabledCallback: () => disabled,
+        });
+        const baked = control.value;
+        expect(cropMode(fixture)).toBeTruthy();
+
+        disabled.next(true);
+        await fixture.whenStable();
+
+        expect(cropMode(fixture)).toBeUndefined();
+        expect(el.querySelector('.image-button')).toBeTruthy();
+        expect(control.value).toBe(baked);
+      });
+
+      it('is left when clearing the field', async () => {
+        const { component, fixture, control } = await enterCrop();
+
+        component.clearFileInput();
+        await fixture.whenStable();
+
+        expect(cropMode(fixture)).toBeUndefined();
+        expect(control.value).toBeNull();
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:original-1');
+      });
+
+      it('is left when the image can no longer be cropped, such as when the control is set by code', async () => {
+        const { control, fixture } = await enterCrop();
+
+        control.patchValue(INITIAL_URL);
+        await fixture.whenStable();
+
+        expect(cropMode(fixture)).toBeUndefined();
+      });
+
+      it('releases the object url when the field is destroyed', async () => {
+        const { fixture } = await enterCrop();
+
+        fixture.destroy();
+
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:original-1');
+      });
+    });
+
+    describe('Apply', () => {
+      it('runs the pipeline again from the original file with the crop, as a cover render, and sets the control to the result', async () => {
+        const { component, control, fixture, file, filesChanged, el } =
+          await enterCrop({ fit: 'contain' });
+        const first = control.value;
+        expect(render.mock.calls[0][1].fit).toBe('contain');
+        renderedAs('cropped.png');
+
+        presentCropMode(fixture).applied.emit(crop);
+        await flush(fixture);
+
+        expect(render).toHaveBeenCalledTimes(2);
+        expect(render.mock.calls[1][0]).toBe(file);
+        expect(render.mock.calls[1][1]).toEqual(
+          expect.objectContaining({ ratio: 1, fit: 'cover', crop })
+        );
+        expect(control.value).toBeInstanceOf(File);
+        expect(control.value).not.toBe(first);
+        expect(control.value.name).toBe('cropped.png');
+        expect(filesChanged).toHaveBeenCalledTimes(2);
+        expect(component.processingState()).toBe('idle');
+        expect(component.appliedCrop()).toEqual(crop);
+        // the mode is left and its url released
+        expect(cropMode(fixture)).toBeUndefined();
+        expect(el.querySelector('.image-button')).toBeTruthy();
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:original-1');
+      });
+
+      it('is what the Apply button does, once the image has loaded', async () => {
+        const { el, fixture, control } = await enterCrop();
+        const img = query<HTMLImageElement>(el, '.crop-image');
+        Object.defineProperty(img, 'naturalWidth', { value: 400 });
+        Object.defineProperty(img, 'naturalHeight', { value: 400 });
+        img.dispatchEvent(new Event('load'));
+        await fixture.whenStable();
+        const first = control.value;
+
+        const apply = Array.from(el.querySelectorAll('button')).find(
+          (button) => button.textContent?.trim() === 'Apply'
+        );
+        present(apply, 'Apply').click();
+        await flush(fixture);
+
+        expect(render).toHaveBeenCalledTimes(2);
+        expect(render.mock.calls[1][1].crop).toEqual({
+          centerX: 0.5,
+          centerY: 0.5,
+          zoom: 1,
+        });
+        expect(control.value).not.toBe(first);
+      });
+
+      it('makes the fit cover: the toggle is not pressed', async () => {
+        const { el, fixture } = await selectedAndRendered({
+          fit: 'contain',
+          allowFitChange: true,
+        });
+        expect(present(toggle(el), 'toggle').getAttribute('aria-pressed')).toBe(
+          'true'
+        );
+        present(cropAction(el), 'the crop action').click();
+        await fixture.whenStable();
+
+        presentCropMode(fixture).applied.emit(crop);
+        await flush(fixture);
+
+        const after = present(toggle(el), 'toggle');
+        expect(after.getAttribute('aria-pressed')).toBe('false');
+        expect(query(after, 'mat-icon').textContent?.trim()).toBe('fit_screen');
+      });
+
+      it('shows the processing state, and can be superseded: the render it started is aborted', async () => {
+        const { component, fixture, el } = await enterCrop({
+          variant: 'inline',
+        });
+        const signals: AbortSignal[] = [];
+        render.mockImplementation(
+          (_file: File, options: { signal: AbortSignal }) => {
+            signals.push(options.signal);
+            return new Promise<File>(() => undefined);
+          }
+        );
+
+        presentCropMode(fixture).applied.emit(crop);
+        await fixture.whenStable();
+        expect(component.processingState()).toBe('processing');
+        expect(query(el, '.processing-scrim')).toBeTruthy();
+        expect(signals.length).toBe(1);
+        expect(signals[0].aborted).toBe(false);
+
+        component.filesChanged(selected('next.png').list);
+        await fixture.whenStable();
+
+        expect(signals[0].aborted).toBe(true);
+      });
+
+      it('is superseded by the fit toggle, which drops the crop', async () => {
+        const { component, el, fixture } = await enterCrop({
+          allowFitChange: true,
+        });
+        presentCropMode(fixture).applied.emit(crop);
+        await flush(fixture);
+        expect(component.appliedCrop()).toEqual(crop);
+
+        present(toggle(el), 'toggle').click();
+        await flush(fixture);
+
+        expect(component.appliedCrop()).toBeNull();
+        expect(render.mock.calls.at(-1)?.[1]).toEqual(
+          expect.objectContaining({ fit: 'contain', crop: undefined })
+        );
+      });
+
+      it('reports a failed render like any other', async () => {
+        const { component, fixture, control } = await enterCrop();
+        render.mockRejectedValue(new Error('no canvas'));
+
+        presentCropMode(fixture).applied.emit(crop);
+        await flush(fixture);
+
+        expect(component.processingState()).toBe('failed');
+        expect(control.value).toBeNull();
+      });
+
+      it('compresses the cropped file, when configured', async () => {
+        compress.mockImplementation(async (file: File) => file);
+        const { fixture } = await enterCrop(compressing);
+        compress.mockClear();
+
+        presentCropMode(fixture).applied.emit(crop);
+        await flush(fixture);
+
+        expect(compress).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe('Cancel', () => {
+      it('leaves the crop mode without running the pipeline or changing the control', async () => {
+        const { control, fixture, el, filesChanged } = await enterCrop();
+        const baked = control.value;
+
+        presentCropMode(fixture).cancelled.emit();
+        await flush(fixture);
+
+        expect(cropMode(fixture)).toBeUndefined();
+        expect(render).toHaveBeenCalledTimes(1);
+        expect(control.value).toBe(baked);
+        expect(filesChanged).toHaveBeenCalledTimes(1);
+        expect(el.querySelector('.image-button')).toBeTruthy();
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:original-1');
+      });
+
+      it('keeps the crop that was applied before', async () => {
+        const { component, el, fixture } = await enterCrop();
+        presentCropMode(fixture).applied.emit(crop);
+        await flush(fixture);
+        present(cropAction(el), 'the crop action').click();
+        await fixture.whenStable();
+
+        presentCropMode(fixture).cancelled.emit();
+        await flush(fixture);
+
+        expect(component.appliedCrop()).toEqual(crop);
+        expect(render).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    describe('opening it again', () => {
+      it('starts from the last applied crop, with a new url', async () => {
+        const { el, fixture } = await enterCrop();
+        presentCropMode(fixture).applied.emit(crop);
+        await flush(fixture);
+
+        present(cropAction(el), 'the crop action').click();
+        await fixture.whenStable();
+
+        expect(presentCropMode(fixture).initialCrop()).toEqual(crop);
+        expect(presentCropMode(fixture).src()).toBe('blob:original-2');
+      });
+
+      it('releases the previous url first', async () => {
+        const { component, fixture } = await enterCrop();
+
+        component.startCrop();
+        await fixture.whenStable();
+
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:original-1');
+        expect(presentCropMode(fixture).src()).toBe('blob:original-2');
+      });
+    });
+
+    describe('dropping the crop', () => {
+      async function withCrop() {
+        const result = await enterCrop({ allowFitChange: true });
+        presentCropMode(result.fixture).applied.emit(crop);
+        await flush(result.fixture);
+        expect(result.component.appliedCrop()).toEqual(crop);
+        return result;
+      }
+
+      it('a new selection renders without it and opens the crop mode from the cover crop', async () => {
+        const { component, el, fixture } = await withCrop();
+        const next = selected('next.png');
+
+        component.filesChanged(next.list);
+        await flush(fixture);
+
+        expect(render.mock.calls.at(-1)?.[0]).toBe(next.file);
+        expect(render.mock.calls.at(-1)?.[1].crop).toBeUndefined();
+        expect(render.mock.calls.at(-1)?.[1].fit).toBe('cover');
+        present(cropAction(el), 'the crop action').click();
+        await fixture.whenStable();
+        expect(presentCropMode(fixture).initialCrop()).toBeNull();
+      });
+
+      it('a new selection starts from the configured fit again', async () => {
+        const { component, fixture } = await withCrop();
+
+        component.filesChanged(selected('next.png').list);
+        await flush(fixture);
+
+        expect(render.mock.calls.at(-1)?.[1].fit).toBe('cover');
+        expect(component.currentFit()).toBe('cover');
+      });
+
+      it('toggling the fit, so that opening the crop mode starts from the cover crop', async () => {
+        const { el, fixture } = await withCrop();
+
+        present(toggle(el), 'toggle').click();
+        await flush(fixture);
+        present(cropAction(el), 'the crop action').click();
+        await fixture.whenStable();
+
+        expect(presentCropMode(fixture).initialCrop()).toBeNull();
+      });
+
+      it('a clear', async () => {
+        const { component, fixture } = await withCrop();
+
+        component.clearFileInput();
+        await fixture.whenStable();
+
+        expect(component.appliedCrop()).toBeNull();
+      });
+
+      it('a reset', async () => {
+        const { component, fixture } = await withCrop();
+
+        component.resetToInitialValue(INITIAL_URL);
+        await fixture.whenStable();
+
+        expect(component.appliedCrop()).toBeNull();
+      });
+    });
+
+    describe('the keyboard focus', () => {
+      it('goes back to the crop action when it is cancelled', async () => {
+        const { el, fixture } = await enterCrop();
+        expect(document.activeElement).toBe(query(el, '.crop-area'));
+
+        presentCropMode(fixture).cancelled.emit();
+        await flush(fixture);
+
+        expect(document.activeElement).toBe(
+          present(cropAction(el), 'the crop action')
+        );
+      });
+
+      it('goes back to the crop action once the crop is applied and rendered', async () => {
+        const { el, fixture } = await enterCrop({ variant: 'inline' });
+        let finish: (file: File) => void = () => undefined;
+        render.mockImplementation(
+          () => new Promise<File>((resolve) => (finish = resolve))
+        );
+
+        presentCropMode(fixture).applied.emit(crop);
+        await fixture.whenStable();
+        // the box is inert under the scrim
+        expect(document.activeElement).not.toBe(cropAction(el));
+        finish(new File(['baked'], 'photo.png', { type: 'image/png' }));
+        await flush(fixture);
+
+        expect(document.activeElement).toBe(
+          present(cropAction(el), 'the crop action')
+        );
+      });
+
+      it('does not take the focus when a selection leaves the crop mode', async () => {
+        const { component, el, fixture } = await enterCrop();
+        const other = present(
+          el.querySelector<HTMLInputElement>('input[type="file"]'),
+          'file input'
+        );
+        other.focus();
+
+        component.filesChanged(selected('next.png').list);
+        await flush(fixture);
+
+        expect(document.activeElement).not.toBe(cropAction(el));
+      });
+
+      it('does not take the focus after a failed render', async () => {
+        const { el, fixture } = await enterCrop();
+        render.mockRejectedValue(new Error('no canvas'));
+
+        presentCropMode(fixture).applied.emit(crop);
+        await flush(fixture);
+
+        expect(document.activeElement).not.toBe(cropAction(el));
+      });
     });
   });
 
