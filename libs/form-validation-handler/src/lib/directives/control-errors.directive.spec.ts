@@ -121,6 +121,18 @@ describe('ControlErrorsDirective', () => {
       expect(hosts[0].querySelector('p')).toBeNull();
     });
 
+    it('should mark the region as out of the layout while it is empty, and not while it has a message', async () => {
+      const [region] = errorHosts();
+      expect(region.classList).toContain('tft-control-error-empty');
+
+      await showError();
+      expect(region.classList).not.toContain('tft-control-error-empty');
+
+      host.control.setValue('filled');
+      await fixture.whenStable();
+      expect(region.classList).toContain('tft-control-error-empty');
+    });
+
     it('should fill the region it already had when an error arrives, instead of adding a new one', async () => {
       const [before] = errorHosts();
 

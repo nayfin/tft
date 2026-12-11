@@ -15,6 +15,8 @@ import {
   host: {
     'aria-live': 'polite',
     'aria-atomic': 'true',
+    // while empty the host is out of the layout, see the styles
+    '[class.tft-control-error-empty]': 'hide()',
   },
 })
 export class ControlErrorComponent {

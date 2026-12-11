@@ -59,6 +59,19 @@ describe('ControlErrorComponent', () => {
       expect(host.getAttribute('aria-atomic')).toBe('true');
     });
 
+    it('should take its empty host out of the layout while there is no message, and put it back when there is one', async () => {
+      const host: HTMLElement = fixture.nativeElement;
+      expect(host.classList).toContain('tft-control-error-empty');
+
+      fixture.componentRef.setInput('text', 'Required');
+      await fixture.whenStable();
+      expect(host.classList).not.toContain('tft-control-error-empty');
+
+      fixture.componentRef.setInput('text', null);
+      await fixture.whenStable();
+      expect(host.classList).toContain('tft-control-error-empty');
+    });
+
     it('should show nothing in its host while there is no message', () => {
       const host: HTMLElement = fixture.nativeElement;
 
