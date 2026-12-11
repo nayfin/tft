@@ -78,12 +78,13 @@ for (const field of profileFormConfig.fields) {
 | `UNIT_CONVERSION` | `testUnitConversionField` | label, number input, unit select |
 | `BUTTON_GROUP` | `testButtonGroupField` | group renders, label and accessible name, heading, hint, options, disabled options, selecting (single) or adding and removing (multiple), required (via `submitForm`) |
 | `RADIO` | `testRadioField` | group renders, label and accessible name, heading, options, selecting an option, required (via `submitForm`) |
+| `IMAGE_UPLOAD` | `testImageUploadField` | label (both variants), action names, selecting an image shows it, remove clears it, required error after a remove, `aspectRatio` of the image box |
 
 `testForm` and `testField` do **not** cover:
 
 - Fields without a `controlName` (headings, dividers, buttons). These are skipped.
 - `SUB_GROUP` and `GROUP_LIST` children. Nested fields aren't walked; test them with the helpers below.
-- `IMAGE_UPLOAD` and `MAP`. These have no factory yet.
+- `MAP`. It has no factory yet.
 
 The individual factories are exported too, if you want one suite for one field.
 
@@ -117,6 +118,9 @@ Fields without a `controlName`, such as buttons, have no test id by default. Set
 | `getButtonGroup(page, testId)` | The `mat-button-toggle-group` of a button group field |
 | `getButtonGroupOption(page, testId, optionLabel)` | The `mat-button-toggle` of one option, found by its exact label. It has the `mat-button-toggle-checked` class while selected. |
 | `getButtonGroupHint(page, testId)` | The hint under a button group field |
+| `getImageUpload(page, testId)` | The root of an image upload field, of either variant |
+| `getImageUploadImage(page, testId)` | The image in an image upload field's box: the selected or initial image, or the placeholder while there is none |
+| `getImageUploadAction(page, testId, action, config)` | One of the actions over the image: `'edit'`, `'remove'`, `'undo'`, `'fit'`, `'crop'` or `'retry'`, found by its accessible name `<text> <label>`. `config` is the field's config, or `{ label }` for the default texts. The actions are revealed on hover, so hover the image before clicking one. |
 | `getAutocompleteInput(page, testId)` | The visible text input of an autocomplete or chiplist |
 | `getError(page, testId, fieldType = 'input')` | The displayed error message. Pass the field's kebab-case type for non-input fields: `'select'`, `'textarea'`, `'checkbox'`, `'datepicker'`, `'radio'`, `'button-group'`, `'autocomplete'` or `'autocomplete-chiplist'`. |
 
@@ -132,6 +136,8 @@ Fields without a `controlName`, such as buttons, have no test id by default. Set
 | `openSelect(page, testId)` | Opens the select panel |
 | `selectRadioOption(page, testId, optionLabel)` | Clicks the visible radio button with that label, as a user would |
 | `selectButtonGroupOption(page, testId, optionLabel)` | Clicks the button of that option. In multiple mode a second click unselects it. |
+| `selectImage(page, testId, file)` | Selects an image by setting the field's hidden file input (`file` is a path or a `{ name, mimeType, buffer }` payload) |
+| `waitForImageIdle(page, testId, timeout?)` | Waits until the image field has finished processing, that is until no progress scrim is over its image |
 | `selectOption(page, testId, optionLabel)` | Opens the select and picks the option with that label |
 | `submitForm(page, nth = 0)` | Submits the `nth` crispr form on the page, which shows every control's errors |
 

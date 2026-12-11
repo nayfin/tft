@@ -105,11 +105,14 @@ getRadioOption(page, testId, label) // the radio input of one option, by exact l
 getButtonGroup(page, testId)      // mat-button-toggle-group of a button group field
 getButtonGroupOption(page, testId, label) // mat-button-toggle of one option, by exact label (has mat-button-toggle-checked while selected)
 getButtonGroupHint(page, testId)  // the hint under a button group
+getImageUpload(page, testId)       // root of an image upload field, either variant
+getImageUploadImage(page, testId)  // the img in its box: selected/initial image, or the placeholder while there is none
+getImageUploadAction(page, testId, action, config) // 'edit' | 'remove' | 'undo' | 'fit' | 'crop' | 'retry', by accessible name '<text> <label>'; config is the field's config or { label }; hover the image before clicking one (they are revealed on hover)
 getAutocompleteInput(page, testId) // the visible role="textbox" input in autocomplete (NOT the hidden formControlName anchor)
 getError(page, testId, fieldType?) // <p class="tft-control-error"> paragraph
                                    // fieldType defaults to 'input'; pass kebab-case type for others:
                                    // 'select', 'autocomplete', 'autocomplete-chiplist',
-                                   // 'checkbox', 'datepicker', 'textarea', 'radio', 'button-group'
+                                   // 'checkbox', 'datepicker', 'textarea', 'radio', 'button-group', 'image-upload'
 ```
 
 ### Actions
@@ -125,6 +128,8 @@ openDatepickerCalendar(page, testId)    // clicks the toggle and waits for the c
 closeDatepickerCalendar(page)           // presses Escape and waits for the calendar to close
 getCalendarDayClasses(page)             // { [day]: class names } of the open month view's day cells
 openSelect(page, testId)          // clicks mat-select to open the panel
+selectImage(page, testId, file)    // sets the image field's hidden file input (path or { name, mimeType, buffer })
+waitForImageIdle(page, testId, timeout?) // waits until no progress scrim is over the image; call after selectImage
 selectOption(page, testId, label) // opens select and clicks the named option
 selectRadioOption(page, testId, label) // clicks the visible mat-radio-button with that label
 selectButtonGroupOption(page, testId, label) // clicks the option's button (a second click unselects it in multiple mode)
@@ -152,6 +157,7 @@ Each factory is a function that registers `test()` calls conditioned on the conf
 | `testUnitConversionField` | `UnitConversionFieldConfig` | label, number input, unit select |
 | `testRadioField` | `RadioFieldConfig` | group renders, label + accessible name, heading (+ accessible name when no label), static options render + select option, required (via submitForm, error under the group: `getError(page, id, 'radio')`) |
 | `testButtonGroupField` | `ButtonGroupFieldConfig` | group renders, label + accessible name, heading (+ accessible name when no label), hint + accessible description, static options render, disabled options can't be selected, select (single) or add/remove (multiple), required (via submitForm, `getError(page, id, 'button-group')`) |
+| `testImageUploadField` | `ImageUploadFieldConfig` | label (field variant; inline with `showLabel`) + action names, selecting an image shows it, remove clears it, required error after a remove, `aspectRatio` of the image box |
 | `testField` | `AnyFieldConfig` | dispatches to the correct factory above; skips non-control fields |
 
 ### Adding a new field test factory

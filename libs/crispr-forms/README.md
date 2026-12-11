@@ -164,7 +164,7 @@ Control fields render a `data-testid` attribute derived from their `controlName`
 
 ## Image Upload Field
 
-`ControlType.IMAGE_UPLOAD` lets users pick, preview and optionally compress an image before it is set as the control value (a `File`).
+`ControlType.IMAGE_UPLOAD` is an image you change in place. An empty field shows a dropzone (or your `placeholderImageUrl`); once an image is set it fills the box, and clicking it opens the file picker. Its actions are icon buttons over the image's top-right corner, named `<text> <label>` for screen readers: change, remove, and, when configured, undo, fit, crop and retry. They show on hover or keyboard focus, and always on devices that can't hover. A file dropped on the image replaces it. The control's value is the processed `File`, or the URL `upload` returns.
 
 ```ts
 {
@@ -181,17 +181,44 @@ Control fields render a `data-testid` attribute derived from their `controlName`
 }
 ```
 
+### Inline variant, fit and crop
+
+`variant: 'inline'` drops the form field frame: the image fills its container's width and changes in place, as a card's cover image or a profile banner, and is still bound to the control. `aspectRatio` gives the box its shape and bakes it into the file: the image a user sees is the file the control gets. `fit` (`'cover'` or `'contain'`) picks how the image is rendered into the ratio, `allowFitChange` lets the user switch it, and `allowCrop` opens a pan and zoom crop mode. Both apply to an image selected in this session. `aspectRatio` works in the default variant too.
+
+```ts
+{
+  controlType: ControlType.IMAGE_UPLOAD,
+  controlName: 'cover',
+  label: 'Cover image',
+  variant: 'inline',
+  aspectRatio: 16 / 9,
+  allowFitChange: true,
+  allowCrop: true,
+  acceptedTypes: 'image/*',
+  placeholderImageUrl: 'assets/cover-placeholder.svg',
+  // uploads the processed image as soon as it is added; the control becomes the returned URL
+  upload: async (file, _group, signal) => {
+    const body = new FormData();
+    body.append('file', file);
+    const response = await fetch('/api/images', { method: 'POST', body, signal });
+    if (!response.ok) throw new Error('Upload failed');
+    return (await response.json()).url;
+  },
+}
+```
+
+`upload` may also return an Observable that emits `{ progress }` objects and the URL, for a determinate progress indicator. For every option (texts, `showResetButton`, `actionsVisibility`, `showLabel`, `fillColor` and more) see the JSDoc of `ImageUploadFieldConfig`, the 21.9.0 entry of the [CHANGELOG](./CHANGELOG.md) and [export-skill/SKILL.md](./export-skill/SKILL.md).
+
 ### Processing state
 
 The component exposes a `processingState` signal (`ImageProcessingState`: `'idle' | 'processing' | 'uploading' | 'failed'`):
 
-- `processing`: a selected image is being compressed. A "Compressing: <name>" indicator is shown, the control is cleared and **the form is invalid** with the `imageProcessing` error until processing finishes.
-- `failed`: compression threw (e.g. a corrupt file). The control stays `null`, a failure message is shown and the control is invalid with the `imageProcessingFailed` error (`{ message }`). Selecting another image, clearing or resetting the field recovers it.
+- `processing`: a selected image is being rendered into `aspectRatio` or compressed. A progress scrim covers the image box, over the image that was there (or the placeholder or the dropzone). The control is cleared and **the form is invalid** with the `imageProcessing` error until processing finishes.
+- `uploading`: with `upload`, the processed image is being uploaded. The control is null and invalid with the `imageUploading` error until it finishes, and then holds the URL.
+- `failed`: processing or the upload failed (e.g. a corrupt file, or a rejected upload). The control stays `null` and is invalid with the `imageProcessingFailed` error (`{ message }`), which the field shows once, as its error. After a failed upload a Retry action runs the upload again without processing the image again. Selecting another image, clearing or resetting the field recovers it.
 - `idle`: nothing is being processed.
 
-With `upload` the field uploads the image as soon as it is added and sets the control to the returned URL (the state is `uploading` meanwhile).
-
-Selecting another image, clearing or resetting while an image is compressing cancels the superseded compression (it never reports `failed`). If the field is destroyed mid-processing, the in-flight compression is cancelled, the processing error is removed from the control and `processingStateChange` reports `idle`.
+Selecting another image, clearing or resetting while an image is processing or uploading cancels the superseded work (it never reports `failed`). If the field is destroyed mid-processing, the in-flight work is cancelled, the processing error is removed from the control and `processingStateChange` reports `idle`.
 
 `processingStateChange?: (state, parentGroup) => void` fires on every transition. The control's validity is updated before it is called, so `parentGroup.status` already reflects the new state. `filesChanged?: (parentGroup, file) => void` fires with the final processed `File`.
 
@@ -199,7 +226,7 @@ Default messages for the `imageProcessing` and `imageProcessingFailed` error key
 
 ### Compression timeout
 
-`compressionTimeoutMs` (default `30000`, `0` disables) is how long a selected image may take to process. When it is exceeded the compression is aborted and the field goes to `failed` with `Compressing "<name>" took too long. Please try again or choose a smaller image.`, under the same `imageProcessingFailed` error key. A late result of the aborted compression is ignored, and the user can select another image.
+`compressionTimeoutMs` (default `30000`, `0` disables) is how long a selected image may take to process (render and compress). When it is exceeded the processing is aborted and the field goes to `failed` with `Compressing "<name>" took too long. Please try again or choose a smaller image.` (`Processing` instead of `Compressing` when `compressImage` is off), under the same `imageProcessingFailed` error key, which shows as the field's error. A late result of the aborted processing is ignored, and the user can select another image. The upload has no timeout.
 
 ### Following all image fields from the form
 
@@ -348,6 +375,7 @@ The big new features of the last few releases. See [CHANGELOG.md](./CHANGELOG.md
 - **`processingState` and `processingStateChange` on `IMAGE_UPLOAD`.** See [Image Upload Field](#image-upload-field).
 - **`compressionTimeoutMs` on `IMAGE_UPLOAD`, and `processingState` / `processingStateChange` on `<crispr-form>`.** A stalled compression fails after a timeout (default 30 s), and the form reports the state of all its image fields. See [Compression timeout](#compression-timeout) and [Following all image fields from the form](#following-all-image-fields-from-the-form).
 - **`BUTTON_GROUP` field (21.8.0).** One option or several, picked from a row or grid of buttons, with optional icons, badges and disabled options. See [Button Group Field](#button-group-field).
+- **`IMAGE_UPLOAD` redesign (21.9.0).** An image you change in place, with actions over it, a `placeholderImageUrl`, an `inline` variant without the form field frame, `aspectRatio` with a baked `fit` (and `allowFitChange`), `allowCrop` and an `upload` that sets the control to the returned URL. Several defaults changed (see the **Check** items in the CHANGELOG). See [Image Upload Field](#image-upload-field).
 - **`showInvalidErrors` on `FormConfig`, the `invalidFields` signal and the `invalidSubmit` output on `<crispr-form>`.** List what is wrong when a form is submitted, with an opt-in snack bar. `submitted` is unchanged. Requires `@tft/form-validation-handler` `^21.2.0`. See [Showing what is wrong when a form is submitted](#showing-what-is-wrong-when-a-form-is-submitted).
 
 ### Zoneless, standalone and signals (21.1.0)

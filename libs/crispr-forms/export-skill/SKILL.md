@@ -92,7 +92,7 @@ Include the following types depending on what UI elements you need:
 - `BUTTON_GROUP`: A row (or, with `columns`, a grid) of buttons for picking one option, or several with `multiple: true` (the value is an array of option values in the order picked). `appearance` is a `MatFormFieldAppearance`: `'fill'` (tonal surface) or `'outline'` (separate tiles); unset, it follows `MAT_FORM_FIELD_DEFAULT_OPTIONS`, then `'fill'`, like the form fields, and it does not follow `multiple`. Options can have `icon`, `badge` and `disabled`. `label` names the group (falls back to `heading.label`), `hint` shows under the buttons, and multiple mode shows a check indicator unless `hideSelectionIndicator`. For options that change with the value (badges that follow the selection), pass a function of the group returning an observable.
 - `SLIDER`: Numeric slider.
 - `DATEPICKER`: Date selection. Set `clearable: true` to show a small text clear button next to the calendar toggle (see "Clearable Datepicker" below).
-- `FILE_UPLOAD` / `IMAGE_UPLOAD`: Upload fields. `IMAGE_UPLOAD` makes the form invalid while an image is being compressed (`imageProcessing` error), while it uploads (`imageUploading`, with `upload`, see "Uploading an Image" below) or if compression or the upload fails (`imageProcessingFailed`); use `processingStateChange` to react to `'idle' | 'processing' | 'uploading' | 'failed'` transitions and `filesChanged` to receive the final processed `File`. Selecting, clearing or resetting mid-compression cancels the superseded compression, and destroying the field mid-processing reports `'idle'` and restores validity. The processing error comes before the field's other validators, so a required image shows the processing message rather than "This field is required". `compressionTimeoutMs` (default `30000`, `0` disables) fails a stalled compression with a "took too long" message under the same `imageProcessingFailed` key. An `IMAGE_UPLOAD` with an image is that image as a button that opens the file picker, with edit/clear actions (and reset, with `showResetButton`) over it on hover or keyboard focus (`actionsVisibility: 'always'` keeps them visible); an empty one shows a dropzone with a Select button, or `placeholderImageUrl` as a button instead. A file dropped on the field replaces it. For an image that changes in place on a page (a card's cover image, a profile banner), use `variant: 'inline'`, see "Inline Image Upload" below. To follow all image fields from the form, see "Image Processing State of a Form" below. `FILE_UPLOAD` calls `filesChanged` with the selected/dropped `FileList` once it is set as the control value.
+- `FILE_UPLOAD` / `IMAGE_UPLOAD`: Upload fields. `IMAGE_UPLOAD` makes the form invalid while an image is being compressed (`imageProcessing` error), while it uploads (`imageUploading`, with `upload`, see "Uploading an Image" below) or if compression or the upload fails (`imageProcessingFailed`); use `processingStateChange` to react to `'idle' | 'processing' | 'uploading' | 'failed'` transitions and `filesChanged` to receive the final processed `File`. Selecting, clearing or resetting mid-compression cancels the superseded compression, and destroying the field mid-processing reports `'idle'` and restores validity. The processing error comes before the field's other validators, so a required image shows the processing message rather than "This field is required". `compressionTimeoutMs` (default `30000`, `0` disables) fails a stalled compression with a "took too long" message under the same `imageProcessingFailed` key. For its layout and options see "Image Upload Field" below; to follow all image fields from the form, "Image Processing State of a Form". `FILE_UPLOAD` calls `filesChanged` with the selected/dropped `FileList` once it is set as the control value.
 - `AUTOCOMPLETE` / `AUTOCOMPLETE_CHIPLIST`: Type-ahead and tag inputs. A chiplist is loaded with `SelectOption[]` (through the form's `[value]`) and its control holds the `option.value[]`. Load `null`, or reset the control or form, to clear its chips.
 - `HEADING` / `DIVIDER`: Structural and visual layout fields (not form controls).
 - `SUB_GROUP` / `GROUP_LIST`: For nested `FormGroup`s and `FormArray`s.
@@ -201,7 +201,23 @@ Fields show their own errors once touched. To list everything that is wrong in o
   - A group's, list's, item's or the form's own validator error is listed only when none of its fields are (the form's entry is labelled `Form`).
   - Disabled controls and config entries without a control are skipped.
 
-## 8. Image Processing State of a Form
+## 8. Image Upload Field
+`IMAGE_UPLOAD` shows the image itself as the thing to change. Once an image is set, clicking it opens the file picker, and icon actions over it edit (open the picker), remove it (`showClearFilesButton`, default `true`) and undo back to the initial value (`showResetButton`, default `false`; shown only once the value differs from it). They appear on hover or keyboard focus, always on touch devices, or always with `actionsVisibility: 'always'`. An empty field shows `placeholderImageUrl` (it opens the picker and is never the value) or else a dropzone with a Select button. A file dropped on the field replaces its image. The actions are named `<text> <label>` (`editButtonText`, `clearFilesButtonText`, `resetFilesButtonText`, `selectButtonText`; defaults 'Change image', 'Remove image', 'Undo changes', 'Select image').
+```ts
+{
+  controlType: ControlType.IMAGE_UPLOAD,
+  controlName: 'photo',
+  label: 'Photo',
+  acceptedTypes: 'image/*',
+  placeholderImageUrl: 'assets/photo-placeholder.svg',
+  showResetButton: true,
+  compressImage: true,
+  validators: [Validators.required],
+}
+```
+The control holds the processed `File` (or, with `upload`, the uploaded URL; an initial value is a URL, or any value `mapInputValueToUrl` maps to one). For a card cover or a profile banner without the form field frame, see "Inline Image Upload"; to render the image into a ratio or let the user crop it, "Image Fit"; to upload it as soon as it is added, "Uploading an Image".
+
+## 9. Image Processing State of a Form
 `<crispr-form>` exposes the aggregate of all its `IMAGE_UPLOAD` fields (sub-groups and group list items included):
 - **`processingState`**: a signal, `'idle' | 'processing' | 'uploading' | 'failed'`. `'processing'` wins (a busy field outranks a failed one), then `'uploading'`, then `'failed'`; a form without image fields is `'idle'`.
 - **`processingStateChange`**: an output that emits the new state when it changes, not the initial `'idle'`.
@@ -212,7 +228,7 @@ Fields show their own errors once touched. To list everything that is wrong in o
   ```
 - `getProcessingState(group)` is the same aggregate as a pure function, for forms built without `<crispr-form>`.
 
-## 9. Inline Image Upload
+## 10. Inline Image Upload
 For an image that changes in place on a page (a card's cover image, a profile banner) and is still bound to a form control, use `variant: 'inline'` on `IMAGE_UPLOAD`. There is no form field frame: the box fills its container's width and the image covers it. Its height comes from `aspectRatio` (a number such as `16 / 9`, see "Image Fit" below) or else `imagePreviewHeight`.
 - The label is hidden but still names the buttons (`<text> <label>`); `showLabel: true` shows it above the box.
 - The hint and the errors, including the message of an image that failed to process, are in a line under the box, which takes space only when the field has a hint or validators. While an image processes, a scrim with a progress indicator covers the box, over the image that was there. The box turns its border to the error colour when the control is invalid and touched.
@@ -230,7 +246,7 @@ For an image that changes in place on a page (a card's cover image, a profile ba
   }
   ```
 
-## 10. Image Fit
+## 11. Image Fit
 With `aspectRatio` set (either variant), the image a user sees in the box is the file the control gets: a selected image is rendered into the ratio on a canvas, before it is compressed, and that file is the control value and what `filesChanged` receives. Without `aspectRatio` the file passes through unchanged.
 - `fit: 'cover'` (default) crops from the center to the largest rectangle of that ratio inside the image. `fit: 'contain'` keeps the whole image, centered, and pads it to the smallest rectangle of that ratio around it. The image is never upscaled, and an image that already has the ratio is passed through as the same file (a JPEG is not recompressed). The canvas is capped at 16777216 pixels and drawn at `maxWidthOrHeight` when that is set, scaling the image down.
 - The file keeps its type when it is a PNG, JPEG or WebP, and is a PNG otherwise (a GIF, an SVG), with the extension changed to `.png`. Padding is transparent, except for a JPEG, which gets `fillColor` (default `'#ffffff'`). `fileName` still wins over the name.
@@ -271,10 +287,10 @@ With `aspectRatio` set (either variant), the image a user sees in the box is the
   }
   ```
 
-## 11. Uploading an Image
+## 12. Uploading an Image
 Give `IMAGE_UPLOAD` an `upload` function to upload a selected image as soon as it is processed (rendered into `aspectRatio`, compressed if configured). The control gets the returned URL instead of the File, so the form is only valid once the image is uploaded, and the consumer does not have to patch the URL back.
 - `upload(file, parentGroup, signal)` returns a `Promise<string>` (the URL) or an `Observable<string | ImageUploadProgress>`: it may emit `{ progress: 0..100 }` and then the URL as a string; the last string before it completes is the URL. The field shows a determinate spinner when progress is reported, indeterminate otherwise.
-- `filesChanged` is still called with the processed File, before the upload starts. While it uploads the state is `'uploading'` and the control is null and invalid (`imageUploading`, "Please wait while the image uploads", before the other validators). The preview stays the local image under a scrim (`Uploading: <name>`), also after the upload succeeds.
+- `filesChanged` is still called with the processed File, before the upload starts. While it uploads the state is `'uploading'` and the control is null and invalid (`imageUploading`, "Please wait while the image uploads", before the other validators). The preview stays the local image under a progress scrim, also after the upload succeeds. A screen reader hears the field's error (a live region), not the scrim: "Please wait while the image is processed", then "...uploads", then the failure; the success is silent.
 - A rejection, an error, or an Observable that completes without a URL fails the field: state `'failed'`, `imageProcessingFailed` (`Uploading "<name>" failed. Please try again.`), the control stays null, the local preview stays. A Retry action over the image (`retryUploadText`, default `'Retry upload'`, named `<text> <label>`) runs only the upload again with the processed file.
 - A new selection, clear, reset, fit toggle or destroy cancels the upload: the Observable is unsubscribed and `signal` is aborted (pass it to `fetch`); a superseded result never reaches the control. `compressionTimeoutMs` does not cover the upload and there is no upload timeout.
   ```typescript

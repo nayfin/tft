@@ -55,8 +55,11 @@ Every crispr-forms field has `data-testid` set automatically. The value is the f
 - `getButtonGroup(page, testId)` — the `mat-button-toggle-group` of a button group field
 - `getButtonGroupOption(page, testId, optionLabel)` — the `mat-button-toggle` of one option, by exact label (has `mat-button-toggle-checked` while selected; click or focus the `button` inside it)
 - `getButtonGroupHint(page, testId)` — the hint under a button group (it has no `mat-hint`)
+- `getImageUpload(page, testId)` — the root of an image upload field, of either variant (`mat-form-field` or the inline container)
+- `getImageUploadImage(page, testId)` — the `img` in the field's box: the selected or initial image, or the `placeholderImageUrl` while there is none (none for the dropzone)
+- `getImageUploadAction(page, testId, action, config)` — an action over the image, `'edit' | 'remove' | 'undo' | 'fit' | 'crop' | 'retry'`, by its accessible name `<text> <label>`; `config` is the field's config or `{ label }` (the config's texts override the defaults). Hover the image (`getImageUploadImage(...).hover()`) before clicking one: they are revealed on hover. Which actions exist depends on the field's state
 - `getAutocompleteInput(page, testId)` — the visible `role="textbox"` input in autocomplete (NOT the hidden formControlName anchor)
-- `getError(page, testId, fieldType?)` — the `<p class="tft-control-error">` paragraph. `fieldType` defaults to `'input'`; pass the field's kebab-case type for other fields (e.g. `'select'`, `'autocomplete'`, `'autocomplete-chiplist'`, `'checkbox'`, `'datepicker'`, `'textarea'`, `'radio'`, `'button-group'`)
+- `getError(page, testId, fieldType?)` — the `<p class="tft-control-error">` paragraph. `fieldType` defaults to `'input'`; pass the field's kebab-case type for other fields (e.g. `'select'`, `'autocomplete'`, `'autocomplete-chiplist'`, `'checkbox'`, `'datepicker'`, `'textarea'`, `'radio'`, `'button-group'`, `'image-upload'`)
 
 ### Actions
 - `touchInput(page, testId)` — click + Tab to blur
@@ -67,6 +70,8 @@ Every crispr-forms field has `data-testid` set automatically. The value is the f
 - `openSelect(page, testId)` — clicks mat-select to open panel
 - `selectRadioOption(page, testId, optionLabel)` — clicks the visible `mat-radio-button` with that label
 - `selectButtonGroupOption(page, testId, optionLabel)` — clicks the option's button (in multiple mode a second click unselects it)
+- `selectImage(page, testId, file)` — sets the image field's hidden file input (a path or `{ name, mimeType, buffer }`)
+- `waitForImageIdle(page, testId, timeout?)` — waits until no progress scrim is over the image; call it after `selectImage`
 - `selectOption(page, testId, optionLabel)` — opens select and clicks the option
 - `submitForm(page, nth?)` — programmatically clicks crispr-form's hidden submit button (index `nth`, defaults to 0)
 
@@ -117,4 +122,5 @@ Each factory registers Playwright `test()` calls conditioned on the config:
 | `testUnitConversionField` | `UnitConversionFieldConfig` | label, number input, unit select |
 | `testRadioField` | `RadioFieldConfig` | group renders, label + accessible name, heading (+ accessible name when no label), static options render + select option, required (via `submitForm`, error under the group: `getError(page, id, 'radio')`) |
 | `testButtonGroupField` | `ButtonGroupFieldConfig` | group renders, label + accessible name, heading (+ accessible name when no label), hint + accessible description, static options render, disabled options can't be selected, select (single) or add/remove (multiple), required (via `submitForm`, `getError(page, id, 'button-group')`) |
+| `testImageUploadField` | `ImageUploadFieldConfig` | label (field variant; inline with `showLabel`; none without it) and action names, selecting an image shows it, remove clears it (placeholder returns), required error after a remove, `aspectRatio` of the image box. Selects a generated PNG, so the config's validators must accept one |
 | `testField` | `AnyFieldConfig` | dispatches to the correct factory above; skips non-control fields |

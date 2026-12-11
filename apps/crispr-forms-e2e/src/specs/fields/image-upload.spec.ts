@@ -1,5 +1,13 @@
-import { test, expect, getMatFormField } from '@tft/crispr-forms-testing';
+import {
+  test,
+  expect,
+  getImageUploadAction,
+  getMatFormField,
+  selectImage,
+  testForm,
+} from '@tft/crispr-forms-testing';
 import type { Page } from '@tft/crispr-forms-testing';
+import { inlineRequiredImageConfig } from '../../../../../apps/documentation/src/app/crispr-forms-demo/fields/image-upload/image-upload.config';
 
 const FIELD = 'processedImage';
 const INITIAL_FIELD = 'initialImage';
@@ -39,10 +47,6 @@ async function createImage(page: Page, size: number): Promise<Buffer> {
   return Buffer.from(base64, 'base64');
 }
 
-function getFileInput(page: Page) {
-  return getMatFormField(page, FIELD).locator('input[type="file"]');
-}
-
 test.describe('Image Upload Field processing state', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/crispr-forms-demo/fields/image-upload');
@@ -56,7 +60,7 @@ test.describe('Image Upload Field processing state', () => {
     // guard: the image must be large enough to be compressed
     expect(image.length).toBeGreaterThan(COMPRESSION_THRESHOLD_BYTES);
 
-    await getFileInput(page).setInputFiles({
+    await selectImage(page, FIELD, {
       name: 'large.png',
       mimeType: 'image/png',
       buffer: image,
@@ -89,7 +93,7 @@ test.describe('Image Upload Field processing state', () => {
     for (let i = 0; i < corrupt.length; i++)
       corrupt[i] = Math.floor(Math.random() * 256);
 
-    await getFileInput(page).setInputFiles({
+    await selectImage(page, FIELD, {
       name: 'bad.jpg',
       mimeType: 'image/jpeg',
       buffer: corrupt,
@@ -115,7 +119,7 @@ test.describe('Image Upload Field processing state', () => {
 
     // selecting a valid image recovers the field
     const image = await createImage(page, COMPRESSIBLE_SIZE);
-    await getFileInput(page).setInputFiles({
+    await selectImage(page, FIELD, {
       name: 'good.png',
       mimeType: 'image/png',
       buffer: image,
@@ -186,7 +190,7 @@ test.describe('Image Upload Field processing state', () => {
   }) => {
     const field = getMatFormField(page, FIELD);
     const first = await createImage(page, COMPRESSIBLE_SIZE);
-    await getFileInput(page).setInputFiles({
+    await selectImage(page, FIELD, {
       name: 'first.png',
       mimeType: 'image/png',
       buffer: first,
@@ -219,7 +223,7 @@ test.describe('Image Upload Field processing state', () => {
     }, FIELD);
 
     const second = await createImage(page, COMPRESSIBLE_SIZE);
-    await getFileInput(page).setInputFiles({
+    await selectImage(page, FIELD, {
       name: 'second.png',
       mimeType: 'image/png',
       buffer: second,
@@ -276,7 +280,7 @@ test.describe('Image Upload Field preview with an initial value', () => {
     for (let i = 0; i < corrupt.length; i++)
       corrupt[i] = Math.floor(Math.random() * 256);
 
-    await initialField(page).locator('input[type="file"]').setInputFiles({
+    await selectImage(page, INITIAL_FIELD, {
       name: 'bad.jpg',
       mimeType: 'image/jpeg',
       buffer: corrupt,
@@ -298,8 +302,6 @@ test.describe('Image Upload Field compression timeout', () => {
     await expect(getMatFormField(page, 'timeoutImage')).toBeVisible();
   });
   const TIMEOUT_FIELD = 'timeoutImage';
-  const timeoutInput = (page: Page) =>
-    getMatFormField(page, TIMEOUT_FIELD).locator('input[type="file"]');
   const timeoutLog = (page: Page) =>
     page.locator('[data-testid="timeout-log"] li');
 
@@ -308,7 +310,7 @@ test.describe('Image Upload Field compression timeout', () => {
   }) => {
     // a large image needs compression, which can not finish within the field's 1 ms timeout
     const large = await createImage(page, COMPRESSIBLE_SIZE);
-    await timeoutInput(page).setInputFiles({
+    await selectImage(page, TIMEOUT_FIELD, {
       name: 'large.png',
       mimeType: 'image/png',
       buffer: large,
@@ -331,7 +333,7 @@ test.describe('Image Upload Field compression timeout', () => {
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
       'base64'
     );
-    await timeoutInput(page).setInputFiles({
+    await selectImage(page, TIMEOUT_FIELD, {
       name: 'small.png',
       mimeType: 'image/png',
       buffer: small,
@@ -374,7 +376,7 @@ test.describe('Image Upload Field form processing state', () => {
   }) => {
     const image = await createImage(page, COMPRESSIBLE_SIZE);
 
-    await getFileInput(page).setInputFiles({
+    await selectImage(page, FIELD, {
       name: 'large.png',
       mimeType: 'image/png',
       buffer: image,
@@ -397,7 +399,7 @@ test.describe('Image Upload Field form processing state', () => {
     for (let i = 0; i < corrupt.length; i++)
       corrupt[i] = Math.floor(Math.random() * 256);
 
-    await getFileInput(page).setInputFiles({
+    await selectImage(page, FIELD, {
       name: 'bad.jpg',
       mimeType: 'image/jpeg',
       buffer: corrupt,
@@ -407,7 +409,7 @@ test.describe('Image Upload Field form processing state', () => {
     await expect(saveButton(page)).toBeDisabled();
 
     const image = await createImage(page, COMPRESSIBLE_SIZE);
-    await getFileInput(page).setInputFiles({
+    await selectImage(page, FIELD, {
       name: 'good.png',
       mimeType: 'image/png',
       buffer: image,
@@ -543,17 +545,13 @@ test.describe('Image Upload Field layout', () => {
     const name = 'resetNoPlaceholder';
     const label = 'Filled, with Reset, no placeholder (outline)';
     await imageButton(page, name).hover();
-    await actions(page, name)
-      .getByRole('button', { name: `Remove image ${label}` })
-      .click();
+    await getImageUploadAction(page, name, 'remove', { label }).click();
     const dropzone = field(page, name).locator('.drop-container');
     await expect(dropzone).toBeVisible();
     await expect(
       dropzone.getByRole('button', { name: `Select image ${label}` })
     ).toBeVisible();
-    await dropzone
-      .getByRole('button', { name: `Undo changes ${label}` })
-      .click();
+    await getImageUploadAction(page, name, 'undo', { label }).click();
     await expect(imageButton(page, name).locator('img')).toHaveAttribute(
       'src',
       /image-upload-sample\.svg$/
@@ -568,9 +566,7 @@ test.describe('Image Upload Field layout', () => {
     await imageButton(page, name).hover();
     const [fromEdit] = await Promise.all([
       page.waitForEvent('filechooser'),
-      actions(page, name)
-        .getByRole('button', { name: `Change image ${label}` })
-        .click(),
+      getImageUploadAction(page, name, 'edit', { label }).click(),
     ]);
     expect(fromEdit.isMultiple()).toBe(false);
 
@@ -598,25 +594,21 @@ test.describe('Image Upload Field layout', () => {
     await expect(image).toHaveAttribute('src', /image-upload-sample\.svg$/);
     // Reset is only offered once the value differs from the initial value
     await expect(
-      actions(page, name).getByRole('button', { name: `Undo changes ${label}` })
+      getImageUploadAction(page, name, 'undo', { label })
     ).toHaveCount(0);
 
     await imageButton(page, name).hover();
-    await actions(page, name)
-      .getByRole('button', { name: `Remove image ${label}` })
-      .click();
+    await getImageUploadAction(page, name, 'remove', { label }).click();
     await expect(image).toHaveAttribute(
       'src',
       /image-upload-placeholder\.svg$/
     );
 
     await imageButton(page, name).hover();
-    await actions(page, name)
-      .getByRole('button', { name: `Undo changes ${label}` })
-      .click();
+    await getImageUploadAction(page, name, 'undo', { label }).click();
     await expect(image).toHaveAttribute('src', /image-upload-sample\.svg$/);
     await expect(
-      actions(page, name).getByRole('button', { name: `Undo changes ${label}` })
+      getImageUploadAction(page, name, 'undo', { label })
     ).toHaveCount(0);
   });
 
@@ -624,13 +616,11 @@ test.describe('Image Upload Field layout', () => {
     page,
   }) => {
     const image = await createImage(page, 60);
-    await field(page, 'placeholderFill')
-      .locator('input[type="file"]')
-      .setInputFiles({
-        name: 'small.png',
-        mimeType: 'image/png',
-        buffer: image,
-      });
+    await selectImage(page, 'placeholderFill', {
+      name: 'small.png',
+      mimeType: 'image/png',
+      buffer: image,
+    });
     await expect(
       imageButton(page, 'placeholderFill').locator('img')
     ).toHaveAttribute('src', /^data:image\/png/);
@@ -794,7 +784,7 @@ test.describe('Image Upload Field inline variant', () => {
     await expect(field(page, name).locator('.inline-hint')).toHaveCount(0);
 
     const image = await createImage(page, 60);
-    await field(page, name).locator('input[type="file"]').setInputFiles({
+    await selectImage(page, name, {
       name: 'id.png',
       mimeType: 'image/png',
       buffer: image,
@@ -834,7 +824,7 @@ test.describe('Image Upload Field inline variant', () => {
     }, name);
 
     const image = await createImage(page, COMPRESSIBLE_SIZE);
-    await root.locator('input[type="file"]').setInputFiles({
+    await selectImage(page, name, {
       name: 'large.png',
       mimeType: 'image/png',
       buffer: image,
@@ -937,13 +927,11 @@ test.describe('Image Upload Field baked fit', () => {
     mimeType: 'image/png' | 'image/jpeg',
     name: string
   ) {
-    await field(page)
-      .locator('input[type="file"]')
-      .setInputFiles({
-        name,
-        mimeType,
-        buffer: await createSolidImage(page, 400, 300, mimeType),
-      });
+    await selectImage(page, FIT_FIELD, {
+      name,
+      mimeType,
+      buffer: await createSolidImage(page, 400, 300, mimeType),
+    });
   }
 
   /** The pixel at (`x`, `y`) of the image the demo shows for the file the field gave the control */
@@ -1068,9 +1056,7 @@ test.describe('Image Upload Field baked fit', () => {
       const buffer = await createSolidImage(page, 300, 300, mimeType);
       const logged = fitLog(page);
       const before = await logged.count();
-      await field(page)
-        .locator('input[type="file"]')
-        .setInputFiles({ name, mimeType, buffer });
+      await selectImage(page, FIT_FIELD, { name, mimeType, buffer });
       await expect(logged).toHaveCount(before + 1);
       await expect(logged.last()).toHaveText(`${name}:300x300:${mimeType}`);
 
@@ -1085,7 +1071,7 @@ test.describe('Image Upload Field baked fit', () => {
         bytes.forEach((byte) => (binary += String.fromCharCode(byte)));
         return btoa(binary);
       });
-      expect(Buffer.from(base64, 'base64').equals(buffer)).toBe(true);
+      expect(base64).toBe(Buffer.from(buffer).toString('base64'));
     }
   });
 
@@ -1126,7 +1112,7 @@ test.describe('Image Upload Field baked fit', () => {
     // the initial image is a URL: nothing to switch
     await expect(toggle(page, 'coverImage')).toHaveCount(0);
 
-    await cover.locator('input[type="file"]').setInputFiles({
+    await selectImage(page, 'coverImage', {
       name: 'cover.png',
       mimeType: 'image/png',
       buffer: await createSolidImage(page, 400, 300, 'image/png'),
@@ -1174,7 +1160,7 @@ test.describe('Image Upload Field crop', () => {
   const field = (page: Page) => getMatFormField(page, CROP_FIELD);
   const fitLog = (page: Page) => page.locator('[data-testid="fit-log"] li');
   const cropAction = (page: Page) =>
-    field(page).locator(`.actions button[aria-label="Crop image ${LABEL}"]`);
+    getImageUploadAction(page, CROP_FIELD, 'crop', { label: LABEL });
   const frame = (page: Page) =>
     page.getByRole('group', { name: `Crop ${LABEL}` });
   const applyButton = (page: Page) =>
@@ -1185,13 +1171,11 @@ test.describe('Image Upload Field crop', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/crispr-forms-demo/fields/image-upload');
     await expect(field(page)).toBeVisible();
-    await field(page)
-      .locator('input[type="file"]')
-      .setInputFiles({
-        name: 'quadrants.png',
-        mimeType: 'image/png',
-        buffer: await createQuadrantImage(page),
-      });
+    await selectImage(page, CROP_FIELD, {
+      name: 'quadrants.png',
+      mimeType: 'image/png',
+      buffer: await createQuadrantImage(page),
+    });
     // a 400 x 400 image already is square: the file passes through as it is
     await expect(fitLog(page)).toHaveText(['quadrants.png:400x400:image/png']);
   });
@@ -1396,13 +1380,11 @@ test.describe('Image Upload Field upload', () => {
   });
 
   async function select(page: Page, name: string) {
-    await field(page)
-      .locator('input[type="file"]')
-      .setInputFiles({
-        name,
-        mimeType: 'image/png',
-        buffer: await createSolidImage(page, 40, 40, 'image/png'),
-      });
+    await selectImage(page, UPLOAD_FIELD, {
+      name,
+      mimeType: 'image/png',
+      buffer: await createSolidImage(page, 40, 40, 'image/png'),
+    });
   }
 
   test('goes processing, uploading, idle while the spinner shows the progress, and the control becomes the url', async ({
@@ -1468,9 +1450,9 @@ test.describe('Image Upload Field upload', () => {
     await expect(field(page).locator('.drop-container')).toHaveCount(0);
 
     await field(page).locator('.image-box').hover();
-    await field(page)
-      .getByRole('button', { name: `Retry upload ${LABEL}` })
-      .click();
+    await getImageUploadAction(page, UPLOAD_FIELD, 'retry', {
+      label: LABEL,
+    }).click();
 
     await expect(value(page)).toHaveText(urlOf('first.png'), {
       timeout: 10000,
@@ -1485,7 +1467,7 @@ test.describe('Image Upload Field upload', () => {
     ]);
     await expect(calls(page)).toHaveText(['first.png', 'first.png']);
     await expect(
-      field(page).getByRole('button', { name: `Retry upload ${LABEL}` })
+      getImageUploadAction(page, UPLOAD_FIELD, 'retry', { label: LABEL })
     ).toHaveCount(0);
   });
 
@@ -1507,4 +1489,12 @@ test.describe('Image Upload Field upload', () => {
     await expect(urls(page)).toHaveText([urlOf('second.png')]);
     await expect(value(page)).toHaveText(urlOf('second.png'));
   });
+});
+
+test.describe('Image Upload Field generated tests', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/crispr-forms-demo/fields/image-upload');
+  });
+
+  testForm(inlineRequiredImageConfig);
 });

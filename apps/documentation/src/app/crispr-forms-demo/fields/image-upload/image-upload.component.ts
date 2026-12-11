@@ -10,6 +10,7 @@ import {
   CrisprFormComponent,
 } from '@tft/crispr-forms';
 import { delay, Observable, of, startWith } from 'rxjs';
+import { inlineRequiredImageConfig } from './image-upload.config';
 import { MatCard } from '@angular/material/card';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
@@ -313,25 +314,7 @@ export class ImageUploadComponent {
   };
 
   /** An inline field with no placeholder, a visible label and a required validator: submit it empty to see the error */
-  inlineRequiredConfig: FormConfig = {
-    fields: [
-      {
-        controlType: ControlType.IMAGE_UPLOAD,
-        controlName: 'inlineRequired',
-        label: 'Photo ID',
-        variant: 'inline',
-        showLabel: true,
-        aspectRatio: 2,
-        hint: 'A photo of your ID card',
-        acceptedTypes: 'image/*',
-        validators: [Validators.required],
-      },
-      {
-        controlType: ControlType.BUTTON,
-        label: 'SUBMIT',
-      },
-    ],
-  };
+  inlineRequiredConfig: FormConfig = inlineRequiredImageConfig;
 
   processingConfig: FormConfig = {
     fields: [
