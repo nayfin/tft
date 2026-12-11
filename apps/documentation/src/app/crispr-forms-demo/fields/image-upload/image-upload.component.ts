@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, signal, WritableSignal } from '@angular/core';
 import { FormGroup, Validators } from '@angular/forms';
 import {
   allowedFileExtValidator,
@@ -212,6 +212,44 @@ export class ImageUploadComponent {
     ],
   };
 
+  /**
+   * Every file a fit field gives the control, as `<name>:<width>x<height>:<type>`: the file's real size and type, as the
+   * canvas made them. A fit field's `filesChanged` logs here, so a test can read what the form would save.
+   */
+  fitLog = signal<string[]>([]);
+  coverFitLog = signal<string[]>([]);
+
+  /** An object url of the latest file of the fit field, to show the pixels of what the form would save */
+  fitResultUrl = signal<string | null>(null);
+
+  private async logFitFile(log: WritableSignal<string[]>, file: File) {
+    const bitmap = await createImageBitmap(file);
+    const entry = `${file.name}:${bitmap.width}x${bitmap.height}:${file.type}`;
+    bitmap.close();
+    log.update((entries) => [...entries, entry]);
+  }
+
+  /** A square image field: a selected image is baked into a 1:1 file, and the user can switch cover and contain */
+  fitConfig: FormConfig = {
+    fields: [
+      {
+        controlType: ControlType.IMAGE_UPLOAD,
+        controlName: 'fitSquare',
+        label: 'Square image',
+        aspectRatio: 1,
+        allowFitChange: true,
+        imagePreviewHeight: '200px',
+        acceptedTypes: 'image/*',
+        filesChanged: (_group, file) => {
+          const previous = this.fitResultUrl();
+          if (previous) URL.revokeObjectURL(previous);
+          this.fitResultUrl.set(URL.createObjectURL(file));
+          this.logFitFile(this.fitLog, file);
+        },
+      },
+    ],
+  };
+
   /** A cover image at the top of a card, with an initial image and a placeholder for when it is cleared */
   coverValue = { coverImage: this.sampleImageUrl };
   coverConfig: FormConfig = {
@@ -222,8 +260,12 @@ export class ImageUploadComponent {
         label: 'Cover image',
         variant: 'inline',
         aspectRatio: 16 / 9,
+        allowFitChange: true,
         acceptedTypes: 'image/*',
         placeholderImageUrl: this.placeholderImageUrl,
+        filesChanged: (_group, file) => {
+          this.logFitFile(this.coverFitLog, file);
+        },
       },
     ],
   };

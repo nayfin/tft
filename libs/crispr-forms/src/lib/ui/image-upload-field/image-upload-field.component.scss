@@ -173,16 +173,12 @@
   }
 }
 
-// The inline variant: no form field. The box fills the width of its container and the image covers it. Its
-// height is set by the template, from aspectRatio or imagePreviewHeight. Set --crispr-image-upload-radius for
-// other corners (0 in a card that clips its own) and --crispr-image-upload-actions-inset to move the actions.
-.image-box.inline-box {
-  width: 100%;
-  border-radius: var(
-    --crispr-image-upload-radius,
-    var(--mat-sys-corner-medium, 12px)
-  );
-
+// A box with a fixed ratio (aspectRatio): the inline variant's, which fills the width of its container, and the field
+// variant's, whose width is set by the template (imagePreviewHeight x aspectRatio) and shrinks, keeping the ratio, to
+// the field's. The image fills the box, with the object-fit the template sets from the fit, so a not yet baked image
+// (an initial URL) is shown the way a baked file looks.
+.image-box.inline-box,
+.image-box.ratio-box {
   .box-content,
   .image-button {
     width: 100%;
@@ -195,6 +191,22 @@
     max-width: none;
     object-fit: cover;
   }
+}
+
+.image-box.ratio-box {
+  max-width: 100%;
+}
+
+// The inline variant: no form field. The box fills the width of its container and the image covers it, unless the
+// template sets another fit. Its height is set by the template, from aspectRatio or imagePreviewHeight. Set
+// --crispr-image-upload-radius for other corners (0 in a card that clips its own) and
+// --crispr-image-upload-actions-inset to move the actions.
+.image-box.inline-box {
+  width: 100%;
+  border-radius: var(
+    --crispr-image-upload-radius,
+    var(--mat-sys-corner-medium, 12px)
+  );
 }
 
 // The error state, as a form field's outline turns to the error colour: the dropzone's border does, and an

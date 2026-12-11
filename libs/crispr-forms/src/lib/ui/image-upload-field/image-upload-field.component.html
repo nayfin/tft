@@ -5,14 +5,15 @@
 <ng-template #imageBox>
   @let isDisabled = (disabled$ | async) === true;
   @let inline = isInline();
-  @let scrimShown = inline && processingState() === 'processing';
+  @let ratioBox = isRatioBox();
+  @let scrimShown = processingState() === 'processing';
   <input
     #fileInput
     type="file"
     [accept]="config().acceptedTypes"
     (change)="filesChanged(fileInput.files)"/>
 
-  <!-- inline only: while an image is processing a scrim over the box shows the progress, so the layout stays put -->
+  <!-- while an image is processing a scrim over the box shows the progress, so the box keeps its size and what is in it -->
   <ng-template #scrim>
     <div class="processing-scrim"
       data-testid="image-processing"
@@ -30,12 +31,14 @@
   <!-- the image button and the actions are siblings: a button can not contain buttons -->
   <ng-template #imageWithActions let-src let-isPlaceholder="isPlaceholder">
     <div class="image-box"
-      [class.fitted]="!inline"
+      [class.fitted]="!inline && !ratioBox"
+      [class.ratio-box]="ratioBox"
       [class.inline-box]="inline"
       [class.invalid]="inline && showErrorState()"
       [class.actions-always]="config().actionsVisibility === 'always'"
       [style.height]="inline ? inlineBoxHeight() : null"
-      [style.aspect-ratio]="inline ? aspectRatioStyle() : null"
+      [style.width]="ratioBoxWidth()"
+      [style.aspect-ratio]="aspectRatioStyle()"
       [crisprFileDropzone]="!isDisabled"
       (fileDrop)="filesChanged($event)">
       <div class="box-content" [attr.inert]="scrimShown ? '' : null">
@@ -46,7 +49,10 @@
         aria-hidden="true"
         [disabled]="isDisabled"
         (click)="openFilePicker()">
-        <img [src]="src" alt="" [style.height]="inline ? null : config().imagePreviewHeight">
+        <!-- with an aspectRatio the image is shown the way it was (or will be) baked into the file -->
+        <img [src]="src" alt=""
+          [style.height]="inline || ratioBox ? null : config().imagePreviewHeight"
+          [style.object-fit]="aspectRatioStyle() ? currentFit() : null">
       </button>
       @if (!isDisabled) {
         <div class="actions">
@@ -57,6 +63,17 @@
             (click)="openFilePicker()">
             <mat-icon>edit</mat-icon>
           </button>
+          @if (!isPlaceholder && canToggleFit()) {
+            <button mat-icon-button
+              #fitToggle
+              type="button"
+              [matTooltip]="config().fitToggleText ?? ''"
+              [attr.aria-label]="config().fitToggleText + ' ' + config().label"
+              [attr.aria-pressed]="currentFit() === 'contain'"
+              (click)="toggleFit()">
+              <mat-icon>{{ currentFit() === 'contain' ? 'crop' : 'fit_screen' }}</mat-icon>
+            </button>
+          }
           @if (!isPlaceholder && config().showClearFilesButton) {
             <button mat-icon-button
               type="button"
@@ -125,42 +142,17 @@
   </ng-template>
 
   <div class="image-preview">
-    @if (inline) {
-      <!-- the inline variant shows the last image under the scrim, see displayedSrc -->
-      @if (displayedSrc(); as srcUrl) {
-        <ng-container
-          [ngTemplateOutlet]="imageWithActions"
-          [ngTemplateOutletContext]="{ $implicit: srcUrl, isPlaceholder: false }" />
-      } @else if (config().placeholderImageUrl; as placeholderUrl) {
-        <ng-container
-          [ngTemplateOutlet]="imageWithActions"
-          [ngTemplateOutletContext]="{ $implicit: placeholderUrl, isPlaceholder: true }" />
-      } @else {
-        <ng-container [ngTemplateOutlet]="dropzone" />
-      }
-    } @else if (processingState() === 'processing') {
-      <div class="image-box"
-        [style.height]="config().imagePreviewHeight"
-        [crisprFileDropzone]="!isDisabled"
-        (fileDrop)="filesChanged($event)">
-        <crispr-selected-file data-testid="image-processing"
-          [color]="config().color === 'primary' ? 'accent' : 'primary'"
-          [fileName]="(config().compressImage ? 'Compressing: ' : 'Processing: ') + processingFileName()"
-          [showProgress]="true"
-          [progress]="progress()" />
-      </div>
+    <!-- the last image stays under the scrim while a new one processes, see displayedSrc -->
+    @if (displayedSrc(); as srcUrl) {
+      <ng-container
+        [ngTemplateOutlet]="imageWithActions"
+        [ngTemplateOutletContext]="{ $implicit: srcUrl, isPlaceholder: false }" />
+    } @else if (config().placeholderImageUrl; as placeholderUrl) {
+      <ng-container
+        [ngTemplateOutlet]="imageWithActions"
+        [ngTemplateOutletContext]="{ $implicit: placeholderUrl, isPlaceholder: true }" />
     } @else {
-      @if (imageSrcUrl$ | async; as srcUrl) {
-        <ng-container
-          [ngTemplateOutlet]="imageWithActions"
-          [ngTemplateOutletContext]="{ $implicit: srcUrl, isPlaceholder: false }" />
-      } @else if (config().placeholderImageUrl; as placeholderUrl) {
-        <ng-container
-          [ngTemplateOutlet]="imageWithActions"
-          [ngTemplateOutletContext]="{ $implicit: placeholderUrl, isPlaceholder: true }" />
-      } @else {
-        <ng-container [ngTemplateOutlet]="dropzone" />
-      }
+      <ng-container [ngTemplateOutlet]="dropzone" />
     }
     <!-- a failure shows as the control error (the imageProcessingFailed validator), not here -->
   </div>

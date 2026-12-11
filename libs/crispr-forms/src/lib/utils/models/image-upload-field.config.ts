@@ -59,11 +59,47 @@ export type ImageUploadFieldConfig = CrisprControlConfig &
      */
     variant?: 'field' | 'inline';
     /**
-     * The width to height ratio of the image box, for example `16 / 9`, applied with the CSS `aspect-ratio`.
-     * Only the `'inline'` variant uses it for now, and it only sizes the box: it does not crop or change the
-     * file. When it is not set the box's height is `imagePreviewHeight`.
+     * The width to height ratio of the image box, for example `16 / 9`. The image a user sees in the box is the file
+     * the control gets: with `aspectRatio` set, a selected image is rendered into this ratio (see `fit`) before it is
+     * compressed, and that file is the control's value. Without it the file passes through unchanged.
+     * - `'inline'`: the box fills its container's width and has this ratio (the CSS `aspect-ratio`). Without it the
+     *   box's height is `imagePreviewHeight`.
+     * - `'field'`: the box is `imagePreviewHeight` high and `imagePreviewHeight` x `aspectRatio` wide (it keeps the
+     *   ratio when it has to shrink to the field's width), where without it the box hugs the image.
      */
     aspectRatio?: number;
+    /**
+     * How a selected image is rendered into `aspectRatio`; it has no effect without it. The image is never upscaled,
+     * and an image that already has the ratio is passed through unchanged (the same file). The canvas is capped at 16777216
+     * pixels (a browser over its limit gives a blank image), and drawn at `maxWidthOrHeight` when that is set, so the image
+     * is scaled down as it is rendered.
+     * - `'cover'`: the file is the largest rectangle of that ratio that fits in the image, cut from its center.
+     * - `'contain'`: the file is the smallest rectangle of that ratio that holds the whole image, which is centered
+     *   in it, and the rest is padding (transparent, or `fillColor` for a JPEG).
+     * The file keeps its type when it is a PNG, JPEG or WebP; any other image (a GIF, an SVG) becomes a PNG and its
+     * file name gets the extension `.png`. An initial value (a URL) is not rendered, it is only shown with this fit.
+     * @default 'cover'
+     */
+    fit?: 'cover' | 'contain';
+    /**
+     * Lets the user switch the fit of the image they selected, with a toggle over the image (see `fitToggleText`).
+     * Only with `aspectRatio`, and only for an image selected in this session: an initial value can not be
+     * re-rendered. Selecting another image, clearing or resetting starts again from `fit`.
+     * @default false
+     */
+    allowFitChange?: boolean;
+    /**
+     * The text of the fit toggle over the image and, together with the field's label, its accessible name. The
+     * toggle is pressed while the whole image is shown (`fit` is `'contain'`).
+     * @default 'Show whole image'
+     */
+    fitToggleText?: string;
+    /**
+     * The colour (any CSS colour) of the padding that `'contain'` adds around the image when the file is a JPEG, which
+     * has no transparency. The padding of a PNG or a WebP is transparent.
+     * @default '#ffffff'
+     */
+    fillColor?: string;
     /**
      * Shows the label above the image box, styled like the label of the button group field. Only for the
      * `'inline'` variant, which has no form field to carry its label.

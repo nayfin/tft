@@ -181,7 +181,7 @@ test.describe('Image Upload Field processing state', () => {
     ).toHaveCount(0);
   });
 
-  test('never shows the previous image while the next one is being prepared', async ({
+  test('keeps the previous image under a scrim while the next one is being prepared, and then shows only the new one', async ({
     page,
   }) => {
     const field = getMatFormField(page, FIELD);
@@ -195,16 +195,21 @@ test.describe('Image Upload Field processing state', () => {
     const firstSrc = await field.locator('img').getAttribute('src');
     expect(firstSrc).toMatch(/^data:image/);
 
-    // record every src an img inside the field has from now on
+    // record every src an img inside the field has from now on, and whether a scrim and the progress box showed
     await page.evaluate((field) => {
-      const seen: string[] = [];
+      const seen: (string | null)[] = [];
       (window as any).__seenImageSrcs = seen;
+      const scrimSrcs: (string | null)[] = [];
+      (window as any).__scrimImageSrcs = scrimSrcs;
       const root = document.querySelector(`[data-testid="${field}"]`);
-      const record = () =>
-        root.querySelectorAll('img').forEach((img) => {
-          const src = img.getAttribute('src');
-          if (src) seen.push(src);
-        });
+      const record = () => {
+        const src =
+          root.querySelector('.image-box img')?.getAttribute('src') ?? null;
+        seen.push(src);
+        if (root.querySelector('.processing-scrim')) scrimSrcs.push(src);
+        if (root.querySelector('crispr-selected-file'))
+          (window as any).__progressBox = true;
+      };
       new MutationObserver(record).observe(root, {
         subtree: true,
         childList: true,
@@ -228,11 +233,22 @@ test.describe('Image Upload Field processing state', () => {
       .poll(async () => field.locator('img').getAttribute('src'))
       .not.toBe(firstSrc);
 
-    const seen = await page.evaluate(
-      () => (window as any).__seenImageSrcs as string[]
-    );
-    expect(seen.length).toBeGreaterThan(0);
-    expect(seen).not.toContain(firstSrc);
+    const { seen, scrimSrcs, progressBox } = await page.evaluate(() => ({
+      seen: (window as any).__seenImageSrcs as (string | null)[],
+      scrimSrcs: (window as any).__scrimImageSrcs as (string | null)[],
+      progressBox: !!(window as any).__progressBox,
+    }));
+    const finalSrc = await field.locator('img').getAttribute('src');
+    // the old image stayed under the scrim, and neither the dropzone nor a progress box took its place
+    expect(scrimSrcs.length).toBeGreaterThan(0);
+    for (const src of scrimSrcs) expect(src).toBe(firstSrc);
+    expect(progressBox).toBe(false);
+    expect(seen).not.toContain(null);
+    // after the scrim only the new image shows: the old one never comes back
+    const firstNew = seen.findIndex((src) => src === finalSrc);
+    expect(firstNew).toBeGreaterThanOrEqual(0);
+    expect(seen.slice(firstNew)).not.toContain(firstSrc);
+    await expect(field.locator('.processing-scrim')).toHaveCount(0);
   });
 });
 
@@ -874,5 +890,262 @@ test.describe('Image Upload Field inline variant', () => {
     const required = await field(page, name).boundingBox();
     const requiredBox = await box(page, name).boundingBox();
     expect(required.height).toBeGreaterThanOrEqual(requiredBox.height + 16);
+  });
+});
+
+/** A solid red image of `width` x `height`, as a file of `mimeType`, so padding around it is easy to tell from it */
+async function createSolidImage(
+  page: Page,
+  width: number,
+  height: number,
+  mimeType: 'image/png' | 'image/jpeg'
+): Promise<Buffer> {
+  const base64 = await page.evaluate(
+    ({ width, height, mimeType }) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ff0000';
+      ctx.fillRect(0, 0, width, height);
+      return canvas.toDataURL(mimeType, 1).split(',')[1];
+    },
+    { width, height, mimeType }
+  );
+  return Buffer.from(base64, 'base64');
+}
+
+test.describe('Image Upload Field baked fit', () => {
+  const FIT_FIELD = 'fitSquare';
+  const field = (page: Page, name = FIT_FIELD) => getMatFormField(page, name);
+  const fitLog = (page: Page) => page.locator('[data-testid="fit-log"] li');
+  const toggle = (page: Page, name = FIT_FIELD) =>
+    field(page, name).locator('.actions button[aria-pressed]');
+  /** Presses the toggle like a pointer user: the actions show once the image is hovered */
+  async function pressToggle(page: Page, name = FIT_FIELD) {
+    await field(page, name).locator('.image-box').hover();
+    await toggle(page, name).click();
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/crispr-forms-demo/fields/image-upload');
+    await expect(field(page)).toBeVisible();
+  });
+
+  async function select(
+    page: Page,
+    mimeType: 'image/png' | 'image/jpeg',
+    name: string
+  ) {
+    await field(page)
+      .locator('input[type="file"]')
+      .setInputFiles({
+        name,
+        mimeType,
+        buffer: await createSolidImage(page, 400, 300, mimeType),
+      });
+  }
+
+  /** The pixel at (`x`, `y`) of the image the demo shows for the file the field gave the control */
+  async function resultPixel(page: Page, x: number, y: number) {
+    return page.evaluate(
+      async ({ x, y }) => {
+        const img = document.querySelector<HTMLImageElement>(
+          '[data-testid="fit-result"]'
+        );
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        return Array.from(ctx.getImageData(x, y, 1, 1).data);
+      },
+      { x, y }
+    );
+  }
+
+  test('has no toggle until an image is selected: nothing is baked into the initial state', async ({
+    page,
+  }) => {
+    await expect(field(page).locator('.drop-container')).toBeVisible();
+    await expect(toggle(page)).toHaveCount(0);
+  });
+
+  test('cover gives a 300 x 300 PNG from a 400 x 300 PNG, and contain a 400 x 400 one', async ({
+    page,
+  }) => {
+    await select(page, 'image/png', 'photo.png');
+
+    await expect(fitLog(page)).toHaveText(['photo.png:300x300:image/png']);
+    await expect(field(page).locator('.image-box img')).toHaveCSS(
+      'object-fit',
+      'cover'
+    );
+    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
+
+    await pressToggle(page);
+    await expect(fitLog(page)).toHaveText([
+      'photo.png:300x300:image/png',
+      'photo.png:400x400:image/png',
+    ]);
+    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
+    await expect(field(page).locator('.image-box img')).toHaveCSS(
+      'object-fit',
+      'contain'
+    );
+
+    // and back, from the file that was selected, not from the padded one
+    await pressToggle(page);
+    await expect(fitLog(page)).toHaveCount(3);
+    await expect(fitLog(page).last()).toHaveText('photo.png:300x300:image/png');
+    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('the box has the ratio at imagePreviewHeight high, and keeps it when the field is narrower', async ({
+    page,
+  }) => {
+    await select(page, 'image/png', 'photo.png');
+    await expect(fitLog(page)).toHaveCount(1);
+
+    const box = await field(page).locator('.image-box').boundingBox();
+    expect(Math.abs(box.width - 200)).toBeLessThanOrEqual(1);
+    expect(Math.abs(box.height - 200)).toBeLessThanOrEqual(1);
+    const img = await field(page).locator('.image-box img').boundingBox();
+    expect(Math.abs(img.width - box.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(img.height - box.height)).toBeLessThanOrEqual(1);
+
+    await field(page).evaluate((el) => (el.style.width = '140px'));
+    const narrow = await field(page).locator('.image-box').boundingBox();
+    const container = await field(page).boundingBox();
+    expect(narrow.width).toBeLessThanOrEqual(container.width);
+    expect(narrow.width).toBeLessThan(200);
+    expect(Math.abs(narrow.width - narrow.height)).toBeLessThanOrEqual(1);
+  });
+
+  test('a JPEG is padded with the fill colour, white, a PNG with transparency', async ({
+    page,
+  }) => {
+    await select(page, 'image/jpeg', 'photo.jpg');
+    await expect(fitLog(page)).toHaveText(['photo.jpg:300x300:image/jpeg']);
+    // cover: red all over
+    const [r, g, b] = await resultPixel(page, 2, 2);
+    expect(r).toBeGreaterThan(200);
+    expect(g).toBeLessThan(60);
+    expect(b).toBeLessThan(60);
+
+    await pressToggle(page);
+    await expect(fitLog(page)).toHaveText([
+      'photo.jpg:300x300:image/jpeg',
+      'photo.jpg:400x400:image/jpeg',
+    ]);
+    // contain: the padding at the top is white, the image is in the middle
+    const corner = await resultPixel(page, 2, 2);
+    expect(corner[0]).toBeGreaterThan(240);
+    expect(corner[1]).toBeGreaterThan(240);
+    expect(corner[2]).toBeGreaterThan(240);
+    expect(corner[3]).toBe(255);
+    const middle = await resultPixel(page, 200, 200);
+    expect(middle[0]).toBeGreaterThan(200);
+    expect(middle[1]).toBeLessThan(60);
+
+    await select(page, 'image/png', 'photo.png');
+    await expect(fitLog(page)).toHaveCount(3);
+    await expect(fitLog(page).last()).toHaveText('photo.png:300x300:image/png');
+    await pressToggle(page);
+    await expect(fitLog(page).last()).toHaveText('photo.png:400x400:image/png');
+    // the padding of a PNG is transparent
+    expect((await resultPixel(page, 2, 2))[3]).toBe(0);
+  });
+
+  test('an image that already has the ratio is passed through as it is, byte for byte', async ({
+    page,
+  }) => {
+    for (const [mimeType, name] of [
+      ['image/png', 'square.png'],
+      ['image/jpeg', 'square.jpg'],
+    ] as const) {
+      const buffer = await createSolidImage(page, 300, 300, mimeType);
+      const logged = fitLog(page);
+      const before = await logged.count();
+      await field(page)
+        .locator('input[type="file"]')
+        .setInputFiles({ name, mimeType, buffer });
+      await expect(logged).toHaveCount(before + 1);
+      await expect(logged.last()).toHaveText(`${name}:300x300:${mimeType}`);
+
+      // the file the field gave the control, read back from the object url the demo made of it
+      const base64 = await page.evaluate(async () => {
+        const img = document.querySelector<HTMLImageElement>(
+          '[data-testid="fit-result"]'
+        );
+        const blob = await (await fetch(img.src)).blob();
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let binary = '';
+        bytes.forEach((byte) => (binary += String.fromCharCode(byte)));
+        return btoa(binary);
+      });
+      expect(Buffer.from(base64, 'base64').equals(buffer)).toBe(true);
+    }
+  });
+
+  test('the toggle is reachable by keyboard, is a pressed button, and keeps the focus when it is pressed', async ({
+    page,
+  }) => {
+    await select(page, 'image/png', 'photo.png');
+    await expect(fitLog(page)).toHaveCount(1);
+
+    await page.locator('body').click({ position: { x: 0, y: 0 } });
+    const button = toggle(page);
+    for (let i = 0; i < 60; i++) {
+      await page.keyboard.press('Tab');
+      if (await button.evaluate((el) => el === document.activeElement)) break;
+    }
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAccessibleName('Show whole image Square image');
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    // revealed by the focus
+    await expect(field(page).locator('.actions')).toHaveCSS('opacity', '1');
+
+    await page.keyboard.press('Enter');
+    await expect(fitLog(page)).toHaveCount(2);
+    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
+    await expect(toggle(page)).toBeFocused();
+
+    await page.keyboard.press('Space');
+    await expect(fitLog(page)).toHaveCount(3);
+    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
+    await expect(toggle(page)).toBeFocused();
+  });
+
+  test('the inline cover card bakes the fit too: 16:9 from a 400 x 300 image, and the toggle shows the whole image', async ({
+    page,
+  }) => {
+    const cover = getMatFormField(page, 'coverImage');
+    const log = page.locator('[data-testid="cover-fit-log"] li');
+    // the initial image is a URL: nothing to switch
+    await expect(toggle(page, 'coverImage')).toHaveCount(0);
+
+    await cover.locator('input[type="file"]').setInputFiles({
+      name: 'cover.png',
+      mimeType: 'image/png',
+      buffer: await createSolidImage(page, 400, 300, 'image/png'),
+    });
+    await expect(log).toHaveText(['cover.png:400x225:image/png']);
+    await expect(cover.locator('.image-box img')).toHaveCSS(
+      'object-fit',
+      'cover'
+    );
+
+    await pressToggle(page, 'coverImage');
+    // 16:9 around 400x300 keeps the height and widens to 533
+    await expect(log).toHaveText([
+      'cover.png:400x225:image/png',
+      'cover.png:533x300:image/png',
+    ]);
+    await expect(toggle(page, 'coverImage')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
   });
 });

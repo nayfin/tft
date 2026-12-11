@@ -14,6 +14,7 @@ import imageCompression from 'browser-image-compression';
 import { ImageUploadFieldConfig, ControlType } from '../../utils';
 import { ImageUploadFieldComponent } from './image-upload-field.component';
 import { present, query } from '../../../test-helpers';
+import { renderImageFit } from './render-image-fit';
 
 // the real library needs canvas and workers, tests control when (and how) a compression finishes instead
 jest.mock('browser-image-compression', () => {
@@ -25,6 +26,9 @@ jest.mock('browser-image-compression', () => {
     }),
   };
 });
+
+// jsdom has no canvas, tests decide what the render returns
+jest.mock('./render-image-fit', () => ({ renderImageFit: jest.fn() }));
 
 describe('ImageUploadFieldComponent', () => {
   let component: ImageUploadFieldComponent;
@@ -592,8 +596,8 @@ describe('ImageUploadFieldComponent', () => {
         expect(maybe(el, '.drop-container')).toBeTruthy();
       });
 
-      it('leaves the field variant sizing alone, aspectRatio included', async () => {
-        const { el } = await setUp({ aspectRatio: 3 }, INITIAL_URL);
+      it('leaves the field variant sizing alone without an aspectRatio', async () => {
+        const { el } = await setUp({}, INITIAL_URL);
 
         const box = query(el, '.image-box');
         expect(box.style.getPropertyValue('aspect-ratio')).toBe('');
@@ -1346,6 +1350,931 @@ describe('ImageUploadFieldComponent', () => {
           .querySelector('p.tft-control-error')
           ?.textContent.trim()
       ).toBe(tookTooLong);
+    });
+  });
+});
+
+describe('ImageUploadFieldComponent baked fit', () => {
+  const compress = imageCompression as unknown as jest.Mock;
+  const render = renderImageFit as unknown as jest.Mock;
+  const INITIAL_URL = 'https://example.com/avatar.png';
+  const baseConfig: ImageUploadFieldConfig = {
+    controlName: 'field',
+    controlType: ControlType.IMAGE_UPLOAD,
+    label: 'Avatar',
+    acceptedTypes: 'image/*',
+    aspectRatio: 1,
+  };
+
+  interface SetUp {
+    el: HTMLElement;
+    fixture: ComponentFixture<ImageUploadFieldComponent>;
+    component: ImageUploadFieldComponent;
+    control: FormControl;
+    filesChanged: jest.Mock;
+    stateChange: jest.Mock;
+  }
+
+  async function setUp(
+    overrides: Partial<ImageUploadFieldConfig> = {},
+    value?: string
+  ): Promise<SetUp> {
+    const filesChanged = jest.fn();
+    const stateChange = jest.fn();
+    const control = new FormControl(null);
+    const fixture = TestBed.createComponent(ImageUploadFieldComponent);
+    fixture.componentRef.setInput('config', {
+      ...baseConfig,
+      filesChanged,
+      processingStateChange: stateChange,
+      ...overrides,
+    });
+    fixture.componentRef.setInput('group', new FormGroup({ field: control }));
+    if (value) fixture.componentRef.setInput('value', value);
+    await fixture.whenStable();
+    return {
+      el: fixture.nativeElement as HTMLElement,
+      fixture,
+      component: fixture.componentInstance,
+      control,
+      filesChanged,
+      stateChange,
+    };
+  }
+
+  const flush = async (fixture: ComponentFixture<unknown>) => {
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+  };
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
+  // jsdom's File has no text()
+  const readText = (file: File) =>
+    new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsText(file);
+    });
+  const selected = (name = 'photo.png', type = 'image/png') => {
+    const file = new File(['pixels'], name, { type });
+    return { file, list: { 0: file, length: 1 } as unknown as FileList };
+  };
+  /** a render that settles the way the test says */
+  const renderedAs = (name?: string) =>
+    render.mockImplementation(
+      async (file: File) =>
+        new File(['baked'], name ?? file.name, { type: file.type })
+    );
+  const maybe = (el: HTMLElement, selector: string) =>
+    el.querySelector<HTMLElement>(selector);
+  const toggle = (el: HTMLElement) =>
+    el.querySelector<HTMLButtonElement>('.actions button[aria-pressed]');
+  const imageEl = (el: HTMLElement) =>
+    query<HTMLImageElement>(el, '.image-button img');
+  const compressing = {
+    compressImage: true,
+    targetCompressedImageFileSizeMb: 0,
+    minCompressionThresholdMb: 0,
+  };
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [ImageUploadFieldComponent],
+    }).compileComponents();
+    render.mockReset();
+    compress.mockReset();
+    renderedAs();
+  });
+
+  describe('when it applies', () => {
+    it('does not render a file without an aspectRatio: it passes through as before', async () => {
+      const { component, control, fixture, filesChanged } = await setUp({
+        aspectRatio: undefined,
+        allowFitChange: true,
+      });
+      const { file, list } = selected();
+
+      component.filesChanged(list);
+      await flush(fixture);
+
+      expect(render).not.toHaveBeenCalled();
+      expect(control.value).toBeInstanceOf(File);
+      expect(control.value.name).toBe('photo.png');
+      expect(filesChanged).toHaveBeenCalledWith(
+        expect.anything(),
+        control.value
+      );
+      expect(control.value).not.toBe(file);
+    });
+
+    it.each([0, -1, NaN, Infinity])(
+      'does not render with an unusable aspectRatio of %s',
+      async (aspectRatio) => {
+        const { component, fixture } = await setUp({ aspectRatio });
+
+        component.filesChanged(selected().list);
+        await flush(fixture);
+
+        expect(render).not.toHaveBeenCalled();
+      }
+    );
+
+    it('renders the selected file with the ratio, the fit (cover by default), the fill colour (white by default) and an abort signal', async () => {
+      const { component, fixture } = await setUp({ aspectRatio: 16 / 9 });
+      const { file, list } = selected();
+
+      component.filesChanged(list);
+      await flush(fixture);
+
+      expect(render).toHaveBeenCalledTimes(1);
+      expect(render).toHaveBeenCalledWith(file, {
+        ratio: 16 / 9,
+        fit: 'cover',
+        fillColor: '#ffffff',
+        signal: expect.any(AbortSignal),
+      });
+    });
+
+    it('passes the configured fit and fillColor on', async () => {
+      const { component, fixture } = await setUp({
+        fit: 'contain',
+        fillColor: '#00ff00',
+      });
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(render).toHaveBeenCalledWith(
+        expect.any(File),
+        expect.objectContaining({ fit: 'contain', fillColor: '#00ff00' })
+      );
+    });
+
+    it('sets the rendered file as the value and passes it to filesChanged', async () => {
+      const { component, control, fixture, filesChanged } = await setUp();
+      const rendered = new File(['baked'], 'baked.png', { type: 'image/png' });
+      render.mockResolvedValue(rendered);
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(control.value).toBeInstanceOf(File);
+      expect(control.value.name).toBe('baked.png');
+      expect(await readText(control.value)).toBe('baked');
+      expect(filesChanged).toHaveBeenCalledTimes(1);
+      expect(filesChanged).toHaveBeenCalledWith(
+        expect.anything(),
+        control.value
+      );
+    });
+
+    it('lets fileName win over the name of the rendered file', async () => {
+      const { component, control, fixture } = await setUp({
+        fileName: 'avatar.png',
+      });
+      renderedAs('renamed.png');
+
+      component.filesChanged(selected('photo.gif', 'image/gif').list);
+      await flush(fixture);
+
+      expect(control.value.name).toBe('avatar.png');
+    });
+
+    it('keeps the name the renderer gave a file whose type it changed', async () => {
+      const { component, control, fixture } = await setUp();
+      render.mockResolvedValue(
+        new File(['baked'], 'photo.png', { type: 'image/png' })
+      );
+
+      component.filesChanged(selected('photo.gif', 'image/gif').list);
+      await flush(fixture);
+
+      expect(control.value.name).toBe('photo.png');
+      expect(control.value.type).toBe('image/png');
+    });
+  });
+
+  describe('the pipeline', () => {
+    it('renders before it compresses, and compresses what was rendered', async () => {
+      const { component, control, fixture, filesChanged } = await setUp(
+        compressing
+      );
+      const rendered = new File(['baked'], 'baked.png', { type: 'image/png' });
+      const compressed = new File(['small'], 'baked.png', {
+        type: 'image/png',
+      });
+      render.mockResolvedValue(rendered);
+      compress.mockResolvedValue(compressed);
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(render).toHaveBeenCalledTimes(1);
+      expect(compress).toHaveBeenCalledTimes(1);
+      expect(render.mock.invocationCallOrder[0]).toBeLessThan(
+        compress.mock.invocationCallOrder[0]
+      );
+      expect(compress.mock.calls[0][0]).toBe(rendered);
+      expect(await readText(control.value)).toBe('small');
+      expect(filesChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it('decides about compression from the size of the rendered file', async () => {
+      const { component, fixture } = await setUp({
+        compressImage: true,
+        targetCompressedImageFileSizeMb: 0.0000001,
+        minCompressionThresholdMb: 0.0000001,
+      });
+      // the selected file is big, the rendered one is below the thresholds
+      render.mockResolvedValue(
+        new File([''], 'baked.png', { type: 'image/png' })
+      );
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(compress).not.toHaveBeenCalled();
+    });
+
+    it('is processing, and the control invalid, while it renders', async () => {
+      const { component, control, fixture, stateChange } = await setUp();
+      let finish: (file: File) => void = () => undefined;
+      render.mockImplementation(
+        () => new Promise<File>((resolve) => (finish = resolve))
+      );
+
+      component.filesChanged(selected().list);
+      await fixture.whenStable();
+
+      expect(component.processingState()).toBe('processing');
+      expect(Object.keys(control.errors ?? {})).toEqual(['imageProcessing']);
+      finish(new File(['baked'], 'photo.png', { type: 'image/png' }));
+      await flush(fixture);
+
+      expect(component.processingState()).toBe('idle');
+      expect(control.errors).toBeNull();
+      expect(stateChange.mock.calls.map(([state]) => state)).toEqual([
+        'processing',
+        'idle',
+      ]);
+    });
+
+    it('fails with the "Unable to process" message when the render fails, and does not compress', async () => {
+      const { component, control, fixture, stateChange, filesChanged } =
+        await setUp(compressing);
+      render.mockRejectedValue(new Error('no canvas'));
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(component.processingState()).toBe('failed');
+      expect(component.failureMessage()).toBe(
+        'Unable to process "photo.png". Please try a different image.'
+      );
+      expect(Object.keys(control.errors ?? {})).toEqual([
+        'imageProcessingFailed',
+      ]);
+      expect(control.value).toBeNull();
+      expect(compress).not.toHaveBeenCalled();
+      expect(filesChanged).not.toHaveBeenCalled();
+      expect(stateChange.mock.calls.map(([state]) => state)).toEqual([
+        'processing',
+        'failed',
+      ]);
+    });
+
+    it('recovers from a failed render with a new selection', async () => {
+      const { component, control, fixture } = await setUp();
+      render.mockRejectedValueOnce(new Error('no canvas'));
+      component.filesChanged(selected().list);
+      await flush(fixture);
+      expect(component.processingState()).toBe('failed');
+
+      component.filesChanged(selected('second.png').list);
+      await flush(fixture);
+
+      expect(component.processingState()).toBe('idle');
+      expect(control.value.name).toBe('second.png');
+    });
+  });
+
+  describe('cancelling a render', () => {
+    let signals: AbortSignal[];
+    let finishes: ((file: File) => void)[];
+
+    beforeEach(() => {
+      signals = [];
+      finishes = [];
+      render.mockImplementation(
+        (_file: File, options: { signal: AbortSignal }) => {
+          signals.push(options.signal);
+          return new Promise<File>((resolve) => finishes.push(resolve));
+        }
+      );
+    });
+
+    it('aborts it when another file is selected, and ignores its late result', async () => {
+      const { component, control, fixture } = await setUp();
+      component.filesChanged(selected('first.png').list);
+      expect(signals[0].aborted).toBe(false);
+
+      component.filesChanged(selected('second.png').list);
+      expect(signals[0].aborted).toBe(true);
+      expect(signals[1].aborted).toBe(false);
+      finishes[0](new File(['first'], 'first.png', { type: 'image/png' }));
+      finishes[1](new File(['second'], 'second.png', { type: 'image/png' }));
+      await flush(fixture);
+
+      expect(control.value.name).toBe('second.png');
+    });
+
+    it('aborts it when the field is cleared, and a late result changes nothing', async () => {
+      const { component, control, fixture, filesChanged } = await setUp();
+      component.filesChanged(selected().list);
+
+      component.clearFileInput();
+      expect(signals[0].aborted).toBe(true);
+      finishes[0](new File(['baked'], 'photo.png', { type: 'image/png' }));
+      await flush(fixture);
+
+      expect(control.value).toBeNull();
+      expect(component.processingState()).toBe('idle');
+      expect(filesChanged).not.toHaveBeenCalled();
+    });
+
+    it('aborts it when the field is reset', async () => {
+      const { component, control, fixture } = await setUp({}, INITIAL_URL);
+      component.filesChanged(selected().list);
+
+      component.resetToInitialValue(INITIAL_URL);
+      expect(signals[0].aborted).toBe(true);
+      finishes[0](new File(['baked'], 'photo.png', { type: 'image/png' }));
+      await flush(fixture);
+
+      expect(control.value).toBe(INITIAL_URL);
+    });
+
+    it('aborts it when the field is destroyed', async () => {
+      const { component, fixture, filesChanged } = await setUp();
+      component.filesChanged(selected().list);
+
+      fixture.destroy();
+      expect(signals[0].aborted).toBe(true);
+      finishes[0](new File(['baked'], 'photo.png', { type: 'image/png' }));
+      await flushMicrotasks();
+
+      expect(filesChanged).not.toHaveBeenCalled();
+    });
+
+    describe('by the timeout', () => {
+      afterEach(() => jest.useRealTimers());
+
+      it('aborts it and fails with the "took too long" message after compressionTimeoutMs', async () => {
+        const { component, control } = await setUp({
+          compressionTimeoutMs: 100,
+        });
+        jest.useFakeTimers();
+        component.filesChanged(selected().list);
+
+        jest.advanceTimersByTime(99);
+        expect(component.processingState()).toBe('processing');
+        expect(signals[0].aborted).toBe(false);
+        jest.advanceTimersByTime(1);
+
+        expect(signals[0].aborted).toBe(true);
+        expect(component.processingState()).toBe('failed');
+        expect(component.failureMessage()).toContain('took too long');
+        expect(Object.keys(control.errors ?? {})).toEqual([
+          'imageProcessingFailed',
+        ]);
+        // a late result is ignored
+        finishes[0](new File(['baked'], 'photo.png', { type: 'image/png' }));
+        await flushMicrotasks();
+        expect(control.value).toBeNull();
+        expect(component.processingState()).toBe('failed');
+      });
+    });
+  });
+
+  describe('the fit toggle', () => {
+    const allowed = { allowFitChange: true };
+
+    async function selectedAndRendered(
+      overrides: Partial<ImageUploadFieldConfig> = {}
+    ) {
+      const result = await setUp({ ...allowed, ...overrides });
+      const { file, list } = selected();
+      result.component.filesChanged(list);
+      await flush(result.fixture);
+      return { ...result, file };
+    }
+
+    it('is a pressable icon button in the actions of a file that was selected', async () => {
+      const { el } = await selectedAndRendered();
+
+      const button = present(toggle(el), 'the fit toggle');
+      expect(button.type).toBe('button');
+      expect(button.closest('.actions')).toBeTruthy();
+      expect(button.getAttribute('aria-pressed')).toBe('false');
+      expect(button.getAttribute('aria-label')).toBe('Show whole image Avatar');
+      expect(query(button, 'mat-icon').textContent?.trim()).toBe('fit_screen');
+    });
+
+    it('takes its text, for the name and the tooltip, from fitToggleText', async () => {
+      const { el, fixture } = await selectedAndRendered({
+        fitToggleText: 'Fit',
+      });
+
+      expect(present(toggle(el), 'toggle').getAttribute('aria-label')).toBe(
+        'Fit Avatar'
+      );
+      const tooltip = fixture.debugElement
+        .queryAll(By.directive(MatTooltip))
+        .map((debug) => debug.injector.get(MatTooltip))
+        .find((each) => each.message === 'Fit');
+      expect(tooltip).toBeTruthy();
+    });
+
+    it('is not there without allowFitChange', async () => {
+      const { el } = await selectedAndRendered({ allowFitChange: false });
+
+      expect(toggle(el)).toBeNull();
+      expect(el.querySelector('.actions')).toBeTruthy();
+    });
+
+    it('is not there without an aspectRatio', async () => {
+      const { el } = await selectedAndRendered({ aspectRatio: undefined });
+
+      expect(toggle(el)).toBeNull();
+    });
+
+    it('is not there for an initial value, which can not be rendered again', async () => {
+      const { el } = await setUp(allowed, INITIAL_URL);
+
+      expect(imageEl(el).getAttribute('src')).toBe(INITIAL_URL);
+      expect(toggle(el)).toBeNull();
+    });
+
+    it('is not there for a placeholder', async () => {
+      const { el } = await setUp({
+        ...allowed,
+        placeholderImageUrl: 'https://example.com/placeholder.png',
+      });
+
+      expect(toggle(el)).toBeNull();
+    });
+
+    it('is not there while the control holds something other than the selected file, for example an initial value set again', async () => {
+      const { el, control, fixture } = await selectedAndRendered();
+      expect(toggle(el)).toBeTruthy();
+
+      control.patchValue(INITIAL_URL);
+      await fixture.whenStable();
+
+      expect(toggle(el)).toBeNull();
+    });
+
+    it('is not there when the field is disabled, like all the actions', async () => {
+      const { el } = await selectedAndRendered({
+        disabledCallback: () => of(true),
+      });
+
+      expect(el.querySelector('.actions')).toBeNull();
+    });
+
+    it('is there after an initial value was replaced by a selected file', async () => {
+      const { component, el, fixture } = await setUp(allowed, INITIAL_URL);
+      expect(toggle(el)).toBeNull();
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(toggle(el)).toBeTruthy();
+    });
+
+    it('re-runs the pipeline from the original file with the other fit, and shows pressed with a crop icon', async () => {
+      const { component, el, control, fixture, file, filesChanged } =
+        await selectedAndRendered();
+      expect(render).toHaveBeenCalledTimes(1);
+      const first = control.value;
+
+      present(toggle(el), 'toggle').click();
+      await flush(fixture);
+
+      expect(render).toHaveBeenCalledTimes(2);
+      // the original file, not the control's value, with the other fit
+      expect(render.mock.calls[1][0]).toBe(file);
+      expect(render.mock.calls[1][1]).toEqual(
+        expect.objectContaining({ fit: 'contain', ratio: 1 })
+      );
+      expect(control.value).toBeInstanceOf(File);
+      expect(control.value).not.toBe(first);
+      expect(filesChanged).toHaveBeenCalledTimes(2);
+      const button = present(toggle(el), 'toggle');
+      expect(button.getAttribute('aria-pressed')).toBe('true');
+      expect(query(button, 'mat-icon').textContent?.trim()).toBe('crop');
+      expect(button.getAttribute('aria-label')).toBe('Show whole image Avatar');
+      expect(component.processingState()).toBe('idle');
+    });
+
+    it('goes back to the first fit when pressed again', async () => {
+      const { el, fixture, file } = await selectedAndRendered({ fit: 'cover' });
+
+      present(toggle(el), 'toggle').click();
+      await flush(fixture);
+      present(toggle(el), 'toggle').click();
+      await flush(fixture);
+
+      expect(render.mock.calls.map(([, options]) => options.fit)).toEqual([
+        'cover',
+        'contain',
+        'cover',
+      ]);
+      expect(render.mock.calls[2][0]).toBe(file);
+      expect(present(toggle(el), 'toggle').getAttribute('aria-pressed')).toBe(
+        'false'
+      );
+    });
+
+    it('starts pressed when the configured fit is contain', async () => {
+      const { el, fixture, file } = await selectedAndRendered({
+        fit: 'contain',
+      });
+
+      expect(present(toggle(el), 'toggle').getAttribute('aria-pressed')).toBe(
+        'true'
+      );
+      present(toggle(el), 'toggle').click();
+      await flush(fixture);
+      expect(render.mock.calls[1][0]).toBe(file);
+      expect(render.mock.calls[1][1].fit).toBe('cover');
+    });
+
+    it('compresses the re-rendered file too', async () => {
+      compress.mockResolvedValue(
+        new File(['small'], 'photo.png', { type: 'image/png' })
+      );
+      const { el, fixture } = await selectedAndRendered(compressing);
+      expect(compress).toHaveBeenCalledTimes(1);
+
+      present(toggle(el), 'toggle').click();
+      await flush(fixture);
+
+      expect(compress).toHaveBeenCalledTimes(2);
+    });
+
+    it('cancels the render that is still running when it is toggled again', async () => {
+      const { component, fixture } = await selectedAndRendered();
+      const signals: AbortSignal[] = [];
+      render.mockImplementation(
+        (_file: File, options: { signal: AbortSignal }) => {
+          signals.push(options.signal);
+          return new Promise<File>(() => undefined);
+        }
+      );
+
+      component.toggleFit();
+      component.toggleFit();
+
+      expect(signals[0].aborted).toBe(true);
+      expect(signals[1].aborted).toBe(false);
+      await fixture.whenStable();
+    });
+
+    it('does nothing without an original file', async () => {
+      const { component } = await setUp(allowed, INITIAL_URL);
+
+      component.toggleFit();
+
+      expect(render).not.toHaveBeenCalled();
+      expect(component.processingState()).toBe('idle');
+    });
+
+    it('goes away when the field is cleared, and the original file is dropped', async () => {
+      const { component, el, fixture } = await selectedAndRendered();
+
+      component.clearFileInput();
+      await flush(fixture);
+      expect(toggle(el)).toBeNull();
+      component.toggleFit();
+
+      expect(render).toHaveBeenCalledTimes(1);
+    });
+
+    it('goes away when the field is reset to its initial value, and the original file is dropped', async () => {
+      const { component, el, fixture } = await setUp(
+        { ...allowed, showResetButton: true },
+        INITIAL_URL
+      );
+      component.filesChanged(selected().list);
+      await flush(fixture);
+      expect(toggle(el)).toBeTruthy();
+
+      component.resetToInitialValue(INITIAL_URL);
+      await flush(fixture);
+
+      expect(toggle(el)).toBeNull();
+      component.toggleFit();
+      expect(render).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts from the configured fit again for the next selected file, clear and reset', async () => {
+      const { component, el, fixture } = await selectedAndRendered();
+      present(toggle(el), 'toggle').click();
+      await flush(fixture);
+      expect(present(toggle(el), 'toggle').getAttribute('aria-pressed')).toBe(
+        'true'
+      );
+
+      component.filesChanged(selected('next.png').list);
+      await flush(fixture);
+
+      expect(render.mock.calls[2][1].fit).toBe('cover');
+      expect(present(toggle(el), 'toggle').getAttribute('aria-pressed')).toBe(
+        'false'
+      );
+    });
+
+    it('keeps the toggle under the scrim of the inline variant while it renders, and gives the keyboard focus back to it', async () => {
+      const { el, fixture } = await selectedAndRendered({ variant: 'inline' });
+      const button = present(toggle(el), 'toggle');
+      button.focus();
+      expect(document.activeElement).toBe(button);
+      let finish: (file: File) => void = () => undefined;
+      render.mockImplementation(
+        () => new Promise<File>((resolve) => (finish = resolve))
+      );
+
+      button.click();
+      await fixture.whenStable();
+      expect(query(el, '.processing-scrim')).toBeTruthy();
+      finish(new File(['baked'], 'photo.png', { type: 'image/png' }));
+      await flush(fixture);
+
+      const after = present(toggle(el), 'toggle');
+      expect(after.getAttribute('aria-pressed')).toBe('true');
+      expect(document.activeElement).toBe(after);
+    });
+
+    it('gives the keyboard focus back to the toggle in the field variant too', async () => {
+      const { el, fixture } = await selectedAndRendered();
+      present(toggle(el), 'toggle').focus();
+
+      present(toggle(el), 'toggle').click();
+      await flush(fixture);
+
+      expect(document.activeElement).toBe(present(toggle(el), 'toggle'));
+    });
+
+    it('does not take the focus when it was not what asked for a render', async () => {
+      const { component, el, fixture } = await selectedAndRendered();
+      const other = present(
+        el.querySelector<HTMLButtonElement>(
+          '.actions button:not([aria-pressed])'
+        ),
+        'edit button'
+      );
+      other.focus();
+
+      component.filesChanged(selected('next.png').list);
+      await flush(fixture);
+
+      expect(document.activeElement).not.toBe(toggle(el));
+    });
+  });
+
+  describe('maxWidthOrHeight', () => {
+    it('is the size the render draws at, so compression has no huge canvas to resize', async () => {
+      const { component, fixture } = await setUp({ maxWidthOrHeight: 1200 });
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(render).toHaveBeenCalledWith(
+        expect.any(File),
+        expect.objectContaining({ maxSide: 1200 })
+      );
+    });
+
+    it('is not a limit of the render when it is not set', async () => {
+      const { component, fixture } = await setUp();
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(render.mock.calls[0][1].maxSide).toBeUndefined();
+    });
+  });
+
+  describe('processing in the field variant', () => {
+    const pending = () =>
+      render.mockImplementation(() => new Promise<File>(() => undefined));
+
+    it('keeps the image, in the same box, under a progress scrim, instead of swapping the box for a progress bar', async () => {
+      const { el, component, fixture } = await setUp({}, INITIAL_URL);
+      const box = query(el, '.image-box');
+      pending();
+
+      component.filesChanged(selected().list);
+      await fixture.whenStable();
+
+      expect(query(el, '.image-box')).toBe(box);
+      expect(query(box, '.processing-scrim mat-progress-spinner')).toBeTruthy();
+      expect(query(box, '[data-testid="image-processing"]')).toBe(
+        query(box, '.processing-scrim')
+      );
+      expect(query(box, 'img').getAttribute('src')).toBe(INITIAL_URL);
+      expect(query(box, '.box-content').hasAttribute('inert')).toBe(true);
+      expect(query(box, '.processing-scrim').textContent?.trim()).toBe(
+        'Processing: photo.png'
+      );
+      expect(maybe(el, 'crispr-selected-file')).toBeNull();
+      expect(maybe(el, 'mat-form-field')).toBeTruthy();
+    });
+
+    it('keeps the placeholder, or the dropzone, under the scrim', async () => {
+      const placeholder = await setUp({
+        placeholderImageUrl: 'https://example.com/placeholder.png',
+      });
+      const empty = await setUp();
+      pending();
+
+      placeholder.component.filesChanged(selected().list);
+      empty.component.filesChanged(selected().list);
+      await placeholder.fixture.whenStable();
+      await empty.fixture.whenStable();
+
+      expect(query(placeholder.el, 'img').getAttribute('src')).toBe(
+        'https://example.com/placeholder.png'
+      );
+      expect(query(placeholder.el, '.processing-scrim')).toBeTruthy();
+      expect(
+        query(empty.el, '.drop-container').closest('[inert]')
+      ).toBeTruthy();
+      expect(query(empty.el, '.image-box .processing-scrim')).toBeTruthy();
+    });
+
+    it('removes the scrim and does not bring the old image back when processing fails', async () => {
+      const { el, component, fixture } = await setUp({}, INITIAL_URL);
+      render.mockRejectedValue(new Error('no canvas'));
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(maybe(el, '.processing-scrim')).toBeNull();
+      expect(maybe(el, '.image-box img')).toBeNull();
+      expect(maybe(el, '.drop-container')).toBeTruthy();
+      expect(query(el, 'p.tft-control-error').textContent).toContain(
+        'Unable to process "photo.png"'
+      );
+    });
+
+    it('goes from the old image to the new one with nothing else in between', async () => {
+      const { el, component, fixture } = await setUp({}, INITIAL_URL);
+      const seen: (string | null)[] = [];
+      const observer = new MutationObserver(() =>
+        seen.push(
+          el.querySelector('.image-box img')?.getAttribute('src') ?? null
+        )
+      );
+      observer.observe(el, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+      });
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+      observer.disconnect();
+
+      expect(query(el, '.image-box img').getAttribute('src')).toBe(
+        'data:image/png;base64,AA'
+      );
+      expect(seen.length).toBeGreaterThan(0);
+      for (const src of seen) {
+        expect([INITIAL_URL, 'data:image/png;base64,AA']).toContain(src);
+      }
+    });
+
+    it('does not bring the image back after it is cleared', async () => {
+      const { el, component, fixture } = await setUp({}, INITIAL_URL);
+      pending();
+      component.filesChanged(selected().list);
+      await fixture.whenStable();
+
+      component.clearFileInput();
+      await fixture.whenStable();
+
+      expect(maybe(el, '.processing-scrim')).toBeNull();
+      expect(maybe(el, '.image-box img')).toBeNull();
+    });
+  });
+
+  describe('the timeout message', () => {
+    afterEach(() => jest.useRealTimers());
+
+    async function timesOut(overrides: Partial<ImageUploadFieldConfig>) {
+      const { component } = await setUp({
+        compressionTimeoutMs: 100,
+        ...overrides,
+      });
+      render.mockImplementation(() => new Promise<File>(() => undefined));
+      jest.useFakeTimers();
+      component.filesChanged(selected().list);
+      jest.advanceTimersByTime(100);
+      return component;
+    }
+
+    it('says Processing when nothing is compressed', async () => {
+      const component = await timesOut({});
+
+      expect(component.failureMessage()).toBe(
+        'Processing "photo.png" took too long. Please try again or choose a smaller image.'
+      );
+    });
+
+    it('says Compressing when compressImage is on', async () => {
+      const component = await timesOut({ compressImage: true });
+
+      expect(component.failureMessage()).toBe(
+        'Compressing "photo.png" took too long. Please try again or choose a smaller image.'
+      );
+    });
+  });
+
+  describe('layout with an aspectRatio', () => {
+    const FIELD_HEIGHT = '200px';
+
+    it('makes the box of the field variant that ratio at imagePreviewHeight high, instead of hugging the image', async () => {
+      const { el, component } = await setUp(
+        { aspectRatio: 2, imagePreviewHeight: FIELD_HEIGHT },
+        INITIAL_URL
+      );
+
+      const box = query(el, '.image-box');
+      expect(box.classList).toContain('ratio-box');
+      expect(box.classList).not.toContain('fitted');
+      expect(box.classList).not.toContain('inline-box');
+      expect(box.style.getPropertyValue('aspect-ratio')).toBe('2');
+      // the box is as wide as the preview is high times the ratio (a browser keeps the calc, jsdom computes it)
+      expect(component.ratioBoxWidth()).toBe('calc(200px * 2)');
+      expect(box.style.width).toMatch(/^calc\(/);
+      // the ratio holds when the box shrinks to the field's width, so the height is not fixed
+      expect(box.style.height).toBe('');
+      expect(imageEl(el).style.height).toBe('');
+    });
+
+    it('lets the image hug the box without an aspectRatio, as before', async () => {
+      const { el } = await setUp({ aspectRatio: undefined }, INITIAL_URL);
+
+      const box = query(el, '.image-box');
+      expect(box.classList).toContain('fitted');
+      expect(box.classList).not.toContain('ratio-box');
+      expect(box.style.getPropertyValue('aspect-ratio')).toBe('');
+      expect(imageEl(el).style.height).toBe('250px');
+      expect(imageEl(el).style.getPropertyValue('object-fit')).toBe('');
+    });
+
+    it('shows an image with the fit as object-fit, so an initial URL looks like a baked file', async () => {
+      const cover = await setUp({}, INITIAL_URL);
+      const contain = await setUp({ fit: 'contain' }, INITIAL_URL);
+
+      expect(imageEl(cover.el).style.getPropertyValue('object-fit')).toBe(
+        'cover'
+      );
+      expect(imageEl(contain.el).style.getPropertyValue('object-fit')).toBe(
+        'contain'
+      );
+    });
+
+    it('does the same in the inline variant, and leaves it to the stylesheet without an aspectRatio', async () => {
+      const contain = await setUp(
+        { variant: 'inline', fit: 'contain' },
+        INITIAL_URL
+      );
+      const without = await setUp(
+        { variant: 'inline', aspectRatio: undefined },
+        INITIAL_URL
+      );
+
+      expect(imageEl(contain.el).style.getPropertyValue('object-fit')).toBe(
+        'contain'
+      );
+      expect(imageEl(without.el).style.getPropertyValue('object-fit')).toBe('');
+    });
+
+    it('follows the toggle: the displayed fit is the fit of the file', async () => {
+      const { component, el, fixture } = await setUp({ allowFitChange: true });
+      component.filesChanged(selected().list);
+      await flush(fixture);
+      expect(imageEl(el).style.getPropertyValue('object-fit')).toBe('cover');
+
+      present(toggle(el), 'toggle').click();
+      await flush(fixture);
+
+      expect(imageEl(el).style.getPropertyValue('object-fit')).toBe('contain');
     });
   });
 });

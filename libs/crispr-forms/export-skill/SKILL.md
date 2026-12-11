@@ -213,7 +213,7 @@ Fields show their own errors once touched. To list everything that is wrong in o
 - `getProcessingState(group)` is the same aggregate as a pure function, for forms built without `<crispr-form>`.
 
 ## 9. Inline Image Upload
-For an image that changes in place on a page (a card's cover image, a profile banner) and is still bound to a form control, use `variant: 'inline'` on `IMAGE_UPLOAD`. There is no form field frame: the box fills its container's width and the image covers it. Its height comes from `aspectRatio` (a number such as `16 / 9`; it only sizes the box, it does not crop the file) or else `imagePreviewHeight`.
+For an image that changes in place on a page (a card's cover image, a profile banner) and is still bound to a form control, use `variant: 'inline'` on `IMAGE_UPLOAD`. There is no form field frame: the box fills its container's width and the image covers it. Its height comes from `aspectRatio` (a number such as `16 / 9`, see "Image Fit" below) or else `imagePreviewHeight`.
 - The label is hidden but still names the buttons (`<text> <label>`); `showLabel: true` shows it above the box.
 - The hint and the errors, including the message of an image that failed to process, are in a line under the box, which takes space only when the field has a hint or validators. While an image processes, a scrim with a progress indicator covers the box, over the image that was there. The box turns its border to the error colour when the control is invalid and touched.
 - `--crispr-image-upload-radius` sets the corners (default `--mat-sys-corner-medium`; use `0` inside a card that clips its own) and `--crispr-image-upload-actions-inset` the actions' offset from the corner (default `8px`).
@@ -227,6 +227,28 @@ For an image that changes in place on a page (a card's cover image, a profile ba
     acceptedTypes: 'image/*',
     placeholderImageUrl: 'assets/cover-placeholder.svg',
     validators: [Validators.required],
+  }
+  ```
+
+## 10. Image Fit
+With `aspectRatio` set (either variant), the image a user sees in the box is the file the control gets: a selected image is rendered into the ratio on a canvas, before it is compressed, and that file is the control value and what `filesChanged` receives. Without `aspectRatio` the file passes through unchanged.
+- `fit: 'cover'` (default) crops from the center to the largest rectangle of that ratio inside the image. `fit: 'contain'` keeps the whole image, centered, and pads it to the smallest rectangle of that ratio around it. The image is never upscaled, and an image that already has the ratio is passed through as the same file (a JPEG is not recompressed). The canvas is capped at 16777216 pixels and drawn at `maxWidthOrHeight` when that is set, scaling the image down.
+- The file keeps its type when it is a PNG, JPEG or WebP, and is a PNG otherwise (a GIF, an SVG), with the extension changed to `.png`. Padding is transparent, except for a JPEG, which gets `fillColor` (default `'#ffffff'`). `fileName` still wins over the name.
+- `allowFitChange: true` adds a toggle over the image (`fitToggleText`, default `'Show whole image'`, named `<text> <label>`, `aria-pressed` while the whole image is shown) that switches the fit by rendering the selected file again. It is not shown for an initial value (a URL can not be rendered again); a new selection, clear or reset starts from `fit` again.
+- While an image processes (rendering, compression), the field keeps the image (or placeholder, or dropzone) under a progress scrim in both variants, so the box keeps its size.
+- Rendering counts as processing: the `processing` state and `imageProcessing` error, cancelled by a new selection, clear, reset, destroy or `compressionTimeoutMs`; a render failure is `imageProcessingFailed` ("Unable to process").
+- The field variant's box with an `aspectRatio` is `imagePreviewHeight` high and `imagePreviewHeight` x `aspectRatio` wide (it keeps the ratio when it shrinks to the field); the inline box has the ratio at its container's width. An initial URL is shown with the same `object-fit`.
+  ```typescript
+  {
+    controlType: ControlType.IMAGE_UPLOAD,
+    controlName: 'avatar',
+    label: 'Avatar',
+    aspectRatio: 1,          // the saved file is square
+    fit: 'cover',            // or 'contain': the whole image, padded
+    allowFitChange: true,    // the user can switch
+    fillColor: '#ffffff',    // padding for a JPEG
+    imagePreviewHeight: '200px',
+    acceptedTypes: 'image/*',
   }
   ```
 

@@ -86,6 +86,27 @@
 
 <mat-card>
   <h2 class="mat-h2">
+    Fit
+  </h2>
+  <p class="mat-p">
+    With `aspectRatio`, the image in the box is the file the control gets: a selected image is rendered into the ratio
+    (`fit`: 'cover' crops, 'contain' pads, never upscaling) before it is compressed. `allowFitChange` adds a toggle
+    over the image to switch between the two. A JPEG's padding is `fillColor` (white), a PNG's or WebP's is transparent.
+    Select a 400 x 300 image here: cover makes a 300 x 300 file, contain a 400 x 400 one.
+  </p>
+  <crispr-form [config]="fitConfig" />
+  <ul data-testid="fit-log">
+    @for (entry of fitLog(); track $index) {
+      <li>{{ entry }}</li>
+    }
+  </ul>
+  @if (fitResultUrl(); as resultUrl) {
+    <img class="fit-result" data-testid="fit-result" [src]="resultUrl" alt="The file the field gave the control">
+  }
+</mat-card>
+
+<mat-card>
+  <h2 class="mat-h2">
     Inline variant
   </h2>
   <p class="mat-p">
@@ -99,7 +120,12 @@
   <crispr-form [config]="coverConfig" [value]="coverValue" />
   <div class="inline-card-body">
     <h3 class="mat-h3">A card with a cover image</h3>
-    <p class="mat-p">The cover image is a 16:9 inline field, flush with the top of the card.</p>
+    <p class="mat-p">The cover image is a 16:9 inline field, flush with the top of the card. It can switch between cover and contain.</p>
+    <ul data-testid="cover-fit-log">
+      @for (entry of coverFitLog(); track $index) {
+        <li>{{ entry }}</li>
+      }
+    </ul>
   </div>
 </mat-card>
 

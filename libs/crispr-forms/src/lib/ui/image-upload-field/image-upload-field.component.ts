@@ -1,6 +1,7 @@
 /* eslint-disable @nx/enforce-module-boundaries */
 import { CommonModule } from '@angular/common';
 import {
+  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -42,7 +43,6 @@ import {
   ControlErrorsDirective,
 } from '@tft/form-validation-handler';
 import { FileDropzoneDirective } from '../file-dropzone';
-import { SelectedFileComponent } from '../selected-file';
 import { FieldContainerComponent } from '../field-container';
 import {
   convertBytesToMb,
@@ -51,6 +51,8 @@ import {
 } from '../../utils';
 import { CrisprControlComponent } from '../../utils/abstracts/crispr-control.abstract';
 import { injectFormFieldAppearance } from '../form-field-appearance';
+import { ImageFit } from './compute-fit-geometry';
+import { renderImageFit } from './render-image-fit';
 
 /** The outcome of processing one selected file */
 interface ProcessedImage {
@@ -77,7 +79,6 @@ interface ProcessedImage {
     MatInputModule,
     MatProgressSpinnerModule,
     MatTooltipModule,
-    SelectedFileComponent,
     FileDropzoneDirective,
     ControlErrorContainerDirective,
     ControlErrorsDirective,
@@ -112,6 +113,10 @@ export class ImageUploadFieldComponent
     clearFilesButtonText: 'Remove image',
     resetFilesButtonText: 'Undo changes',
     imagePreviewHeight: '250px',
+    fit: 'cover',
+    allowFitChange: false,
+    fitToggleText: 'Show whole image',
+    fillColor: '#ffffff',
     compressImage: false,
     targetCompressedImageFileSizeMb: 0.4,
     minCompressionThresholdMb: 0.6,
@@ -149,6 +154,24 @@ export class ImageUploadFieldComponent
 
   /** Set on destroy so that an in-flight compression can no longer touch the control or call back */
   private destroyed = false;
+
+  /**
+   * The file the user selected in this session, as selected: what the fit is rendered from again when it is toggled.
+   * Null for an initial value (a URL can not be rendered again) and once cleared or reset. Not the control's value,
+   * which is the rendered (and compressed) file.
+   */
+  readonly originalFile = signal<File | null>(null);
+
+  /** The fit the user switched to, null while it is the configured one */
+  private readonly fitOverride = signal<ImageFit | null>(null);
+
+  /** How the image is fitted into `aspectRatio`: the user's choice, else `config().fit`. Only matters with an `aspectRatio`. */
+  readonly currentFit = computed<ImageFit>(
+    () => this.fitOverride() ?? this.config().fit ?? 'cover'
+  );
+
+  /** Whether the toggle gives the keyboard focus back to the fit toggle once its render is done, see `toggleFit` */
+  private refocusFitToggle = false;
 
   /**
    * Makes the control invalid while an image is processing or after processing failed.
@@ -224,10 +247,13 @@ export class ImageUploadFieldComponent
       const control = this.control();
       if (failed) {
         this.progress.set(undefined);
+        this.refocusFitToggle = false;
         this.setProcessingState(
           'failed',
           timedOut
-            ? `Compressing "${failed.name}" took too long. Please try again or choose a smaller image.`
+            ? `${this.config().compressImage ? 'Compressing' : 'Processing'} "${
+                failed.name
+              }" took too long. Please try again or choose a smaller image.`
             : `Unable to process "${failed.name}". Please try a different image.`,
           () => control?.updateValueAndValidity()
         );
@@ -263,6 +289,9 @@ export class ImageUploadFieldComponent
     signal: AbortSignal
   ): Promise<ProcessedImage> {
     if (!file || !(file instanceof File)) return { file: null };
+    // read before the first await: the fit the user chose for this selection
+    const ratio = this.fitRatio();
+    const fit = this.currentFit();
     try {
       const {
         compressImage,
@@ -270,8 +299,22 @@ export class ImageUploadFieldComponent
         minCompressionThresholdMb,
         maxWidthOrHeight,
         useWebWorker,
+        fillColor,
       } = this.config();
-      const fileSizeMb = convertBytesToMb(file.size);
+      // the image the user sees in the box is the file the control gets: with an aspectRatio it is rendered
+      // into it first, and compressed (if configured) after, so the size rules apply to the rendered file
+      const rendered =
+        ratio === null
+          ? file
+          : await renderImageFit(file, {
+              ratio,
+              fit,
+              fillColor: fillColor ?? '#ffffff',
+              // draw at the size compression would resize to, so it has no big canvas to resize
+              maxSide: maxWidthOrHeight,
+              signal,
+            });
+      const fileSizeMb = convertBytesToMb(rendered.size);
       // an unset size never compared less than the file's size
       const shouldCompress =
         compressImage &&
@@ -279,7 +322,7 @@ export class ImageUploadFieldComponent
         targetCompressedImageFileSizeMb < fileSizeMb &&
         minCompressionThresholdMb !== undefined &&
         minCompressionThresholdMb < fileSizeMb;
-      let processed: File = file;
+      let processed: File = rendered;
       if (shouldCompress) {
         const options = {
           // Use maxWidthOrHeight if it was provided, else use target compressed size
@@ -295,7 +338,7 @@ export class ImageUploadFieldComponent
             this.progress.set(progress);
           },
         };
-        processed = await imageCompression(file, options);
+        processed = await imageCompression(rendered, options);
       }
       const { type, name, lastModified } = processed;
       return {
@@ -360,16 +403,56 @@ export class ImageUploadFieldComponent
     this.aspectRatioStyle() ? null : this.config().imagePreviewHeight ?? null
   );
 
-  /** The CSS `aspect-ratio` of the inline box, null without a usable `aspectRatio` */
-  readonly aspectRatioStyle = computed(() => {
+  /** The usable `aspectRatio` (a number above 0), null without one: then no fit is rendered and the box is not fixed to a ratio */
+  readonly fitRatio = computed(() => {
     const ratio = this.config().aspectRatio;
     return ratio !== undefined && Number.isFinite(ratio) && ratio > 0
-      ? String(ratio)
+      ? ratio
       : null;
   });
 
+  /** The CSS `aspect-ratio` of the image box, null without a usable `aspectRatio` */
+  readonly aspectRatioStyle = computed(() => {
+    const ratio = this.fitRatio();
+    return ratio === null ? null : String(ratio);
+  });
+
+  /** Whether the field variant's image box has the `aspectRatio`, rather than hugging the image */
+  readonly isRatioBox = computed(
+    () => !this.isInline() && this.fitRatio() !== null
+  );
+
   /**
-   * The image the inline variant shows: what `imageSrcUrl$` emits, except that the image that was there is kept
+   * The width of the field variant's ratio box: `imagePreviewHeight` x `aspectRatio`. Its height follows from the CSS
+   * `aspect-ratio`, so the ratio holds when `max-width` shrinks it to the field.
+   */
+  readonly ratioBoxWidth = computed(() =>
+    this.isRatioBox()
+      ? `calc(${this.config().imagePreviewHeight} * ${this.fitRatio()})`
+      : null
+  );
+
+  /**
+   * Whether the fit toggle is offered (but for a placeholder, which is not an image): it is enabled, there is an
+   * `aspectRatio`, and the image is one the user selected in this session, that the control still holds (or is
+   * being processed). An initial value, or one set later by code, is a URL that can not be rendered again.
+   */
+  readonly canToggleFit = computed(
+    () =>
+      !!this.config().allowFitChange &&
+      this.fitRatio() !== null &&
+      this.originalFile() !== null &&
+      (this.controlValue() instanceof File ||
+        this.processingState() === 'processing')
+  );
+
+  private readonly fitToggleRef = viewChild<
+    string,
+    ElementRef<HTMLButtonElement>
+  >('fitToggle', { read: ElementRef });
+
+  /**
+   * The image the field shows, in both variants: what `imageSrcUrl$` emits, except that the image that was there is kept
    * while a new one processes, and while the processed file's url is still being made, instead of dropping to the
    * placeholder or the dropzone for a moment. It is for display only and is never the control's value. It is
    * cleared by a clear, a failure, or any other change that leaves the field without an image.
@@ -417,6 +500,18 @@ export class ImageUploadFieldComponent
       // the providers) to avoid running into a circular import.
       ngControl.valueAccessor = this;
     }
+
+    // Pressing the fit toggle re-renders the image, and while it does the toggle is inert under the scrim (and so loses the
+    // focus). Once the render is done and the toggle is back, the focus goes back to it, so a keyboard user can
+    // press it again. After the render: an effect before it would still find the toggle inert.
+    afterRenderEffect(() => {
+      // both are read first, so that the effect depends on them whether or not it has anything to do yet
+      const toggle = this.fitToggleRef();
+      const idle = this.processingState() === 'idle';
+      if (!this.refocusFitToggle || !toggle || !idle) return;
+      this.refocusFitToggle = false;
+      toggle.nativeElement.focus();
+    });
   }
 
   override ngOnInit() {
@@ -465,19 +560,44 @@ export class ImageUploadFieldComponent
   filesChanged(files: FileList | null): void {
     if (files && files.length > 0) {
       const imageFile = files[0];
-      this.latestFile = imageFile;
-      this.progress.set(undefined);
-      this.processingFileName.set(imageFile.name);
-      // We clear the control here and flag the field as processing so that the control is invalid
-      // while compressing, the input pipeline will take care of setting the processed value
-      // touched first: the error display only shows errors of a touched control, and patchValue is what
-      // emits the status event that makes it show the processing error
-      this.setProcessingState('processing', null, () => {
-        this.control()?.markAsTouched();
-        this.control()?.patchValue(null);
-      });
-      this.inputImageFileSubject.next(imageFile);
+      // a new image starts from the configured fit
+      this.originalFile.set(imageFile);
+      this.fitOverride.set(null);
+      this.refocusFitToggle = false;
+      this.processSelectedFile(imageFile);
     }
+  }
+
+  /**
+   * Switches the fit of the image the user selected (`allowFitChange`): the pipeline runs again from the file as it
+   * was selected, with the other fit. A no-op without such a file.
+   */
+  toggleFit(): void {
+    const original = this.originalFile();
+    if (!original) return;
+    const toggle = this.fitToggleRef()?.nativeElement;
+    // a toggle pressed again while its render still runs has no focus, but the first press asked for it back
+    if (toggle && toggle.ownerDocument.activeElement === toggle) {
+      this.refocusFitToggle = true;
+    }
+    this.fitOverride.set(this.currentFit() === 'cover' ? 'contain' : 'cover');
+    this.processSelectedFile(original);
+  }
+
+  /** Starts processing (rendering the fit, compressing) `imageFile`, which supersedes the one being processed */
+  private processSelectedFile(imageFile: File): void {
+    this.latestFile = imageFile;
+    this.progress.set(undefined);
+    this.processingFileName.set(imageFile.name);
+    // We clear the control here and flag the field as processing so that the control is invalid
+    // while compressing, the input pipeline will take care of setting the processed value
+    // touched first: the error display only shows errors of a touched control, and patchValue is what
+    // emits the status event that makes it show the processing error
+    this.setProcessingState('processing', null, () => {
+      this.control()?.markAsTouched();
+      this.control()?.patchValue(null);
+    });
+    this.inputImageFileSubject.next(imageFile);
   }
 
   /** Opens the browser's file picker */
@@ -487,6 +607,7 @@ export class ImageUploadFieldComponent
 
   clearFileInput(): void {
     this.latestFile = null;
+    this.dropOriginalFile();
     this.inputImageFileSubject.next(null);
     this.fileInputRef().nativeElement.value = '';
     this.progress.set(undefined);
@@ -498,11 +619,19 @@ export class ImageUploadFieldComponent
 
   resetToInitialValue(initialValue: string): void {
     this.latestFile = null;
+    this.dropOriginalFile();
     this.inputImageFileSubject.next(null);
     this.progress.set(undefined);
     this.setProcessingState('idle', null, () =>
       this.control()?.patchValue(initialValue)
     );
+  }
+
+  /** Forgets the selected file and the fit the user chose: there is no image of this session left to fit */
+  private dropOriginalFile(): void {
+    this.originalFile.set(null);
+    this.fitOverride.set(null);
+    this.refocusFitToggle = false;
   }
 
   /**
