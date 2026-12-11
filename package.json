@@ -65,7 +65,7 @@
   },
   "devDependencies": {
     "@angular-devkit/architect": "0.2101.5",
-    "@angular-devkit/build-angular": "21.1.5",
+    "@angular-devkit/build-angular": "21.2.31",
     "@angular-devkit/core": "21.1.5",
     "@angular-devkit/schematics": "21.1.5",
     "@angular-eslint/eslint-plugin": "21.0.1",
@@ -87,7 +87,7 @@
     "@nx/workspace": "22.5.4",
     "@playwright/test": "^1.58.2",
     "@schematics/angular": "21.1.5",
-    "@storybook/angular": "10.1.0",
+    "@storybook/angular": "11.0.2",
     "@swc-node/register": "~1.11.1",
     "@swc/core": "~1.15.5",
     "@swc/helpers": "~0.5.18",
