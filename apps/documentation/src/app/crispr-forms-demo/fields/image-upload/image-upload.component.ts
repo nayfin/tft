@@ -5,19 +5,21 @@ import {
   ControlType,
   FormConfig,
   ImageProcessingState,
+  ImageUploadProgress,
   maxFileSizeValidator,
   CrisprFormComponent,
 } from '@tft/crispr-forms';
-import { delay, of, startWith } from 'rxjs';
+import { delay, Observable, of, startWith } from 'rxjs';
 import { MatCard } from '@angular/material/card';
 import { MatButton } from '@angular/material/button';
+import { MatCheckbox } from '@angular/material/checkbox';
 import { AsyncPipe } from '@angular/common';
 
 @Component({
   selector: 'tft-image-upload',
   templateUrl: './image-upload.component.html',
   styleUrls: ['./image-upload.component.scss'],
-  imports: [MatCard, CrisprFormComponent, MatButton, AsyncPipe],
+  imports: [MatCard, CrisprFormComponent, MatButton, MatCheckbox, AsyncPipe],
 })
 export class ImageUploadComponent {
   value = of({
@@ -381,6 +383,86 @@ export class ImageUploadComponent {
             ...log,
             { state, formStatus: group.status },
           ]);
+        },
+      },
+    ],
+  };
+
+  /** Makes the next fake upload fail, once, so the Retry action can be tried */
+  failNextUpload = signal(false);
+
+  /** Records every state change of the upload field along with the form status at the time of the callback */
+  uploadLog = signal<string[]>([]);
+
+  /** What the upload field's control holds: `null`, `File` or the url of an upload */
+  uploadValue = signal('null');
+
+  /** The names of the files `upload` was called with, and of those whose signal was aborted */
+  uploadCalls = signal<string[]>([]);
+  uploadAborted = signal<string[]>([]);
+
+  /** Every url the control was given, in order: one for each upload that landed */
+  uploadUrls = signal<string[]>([]);
+
+  logUploadValue(value: { uploadImage?: unknown }) {
+    const image = value.uploadImage;
+    this.uploadValue.set(
+      typeof image === 'string' ? image : image == null ? 'null' : 'File'
+    );
+    if (typeof image === 'string' && this.uploadUrls().at(-1) !== image) {
+      this.uploadUrls.update((urls) => [...urls, image]);
+    }
+  }
+
+  /**
+   * A fake upload: reports its progress over 1.5 s, then gives the url (an asset, with the file's name as the fragment so
+   * that each upload has its own). It fails after 0.3 s when `failNextUpload` is checked. Unsubscribing cancels it, and the
+   * signal is aborted too, as it would be for a fetch.
+   */
+  private fakeUpload = (
+    file: File,
+    _group: FormGroup,
+    signal: AbortSignal
+  ): Observable<string | ImageUploadProgress> =>
+    new Observable((subscriber) => {
+      this.uploadCalls.update((calls) => [...calls, file.name]);
+      signal.addEventListener('abort', () =>
+        this.uploadAborted.update((aborted) => [...aborted, file.name])
+      );
+      if (this.failNextUpload()) {
+        this.failNextUpload.set(false);
+        const timer = setTimeout(
+          () => subscriber.error(new Error('The fake upload failed')),
+          300
+        );
+        return () => clearTimeout(timer);
+      }
+      let progress = 0;
+      const timer = setInterval(() => {
+        progress += 10;
+        if (progress < 100) {
+          subscriber.next({ progress });
+        } else {
+          subscriber.next(`${this.sampleImageUrl}#${file.name}`);
+          subscriber.complete();
+        }
+      }, 150);
+      return () => clearInterval(timer);
+    });
+
+  /** Uploads the image as soon as it is selected: the form is invalid until it is uploaded, and the control holds the url */
+  uploadConfig: FormConfig = {
+    fields: [
+      {
+        controlType: ControlType.IMAGE_UPLOAD,
+        controlName: 'uploadImage',
+        label: 'Image that uploads',
+        acceptedTypes: 'image/*',
+        imagePreviewHeight: '200px',
+        validators: [Validators.required],
+        upload: this.fakeUpload,
+        processingStateChange: (state, group) => {
+          this.uploadLog.update((log) => [...log, `${state}:${group.status}`]);
         },
       },
     ],

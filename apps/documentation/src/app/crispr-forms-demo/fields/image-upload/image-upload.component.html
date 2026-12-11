@@ -48,6 +48,43 @@
 
 <mat-card>
   <h2 class="mat-h2">
+    Upload
+  </h2>
+  <p class="mat-p">
+    With `upload` the field uploads a selected image as soon as it is processed and sets the control to the url it returns.
+    While it uploads the state is 'uploading' and the form is invalid; the preview stays the local image under a progress scrim.
+    This fake upload reports its progress for 1.5 s. A failed upload keeps the image and offers a Retry action over it
+    (hover the image) that only uploads again. Selecting another image, clearing or resetting cancels the upload.
+  </p>
+  <mat-checkbox data-testid="fail-next-upload"
+    [checked]="failNextUpload()"
+    (change)="failNextUpload.set($event.checked)">Fail the next upload</mat-checkbox>
+  <crispr-form [config]="uploadConfig" (valueChanges)="logUploadValue($event)" />
+  <p class="mat-p" data-testid="upload-value">{{ uploadValue() }}</p>
+  <ul data-testid="upload-urls">
+    @for (entry of uploadUrls(); track $index) {
+      <li>{{ entry }}</li>
+    }
+  </ul>
+  <ul data-testid="upload-log">
+    @for (entry of uploadLog(); track $index) {
+      <li>{{ entry }}</li>
+    }
+  </ul>
+  <ul data-testid="upload-calls">
+    @for (entry of uploadCalls(); track $index) {
+      <li>{{ entry }}</li>
+    }
+  </ul>
+  <ul data-testid="upload-aborted">
+    @for (entry of uploadAborted(); track $index) {
+      <li>{{ entry }}</li>
+    }
+  </ul>
+</mat-card>
+
+<mat-card>
+  <h2 class="mat-h2">
     Compression timeout
   </h2>
   <p class="mat-p">

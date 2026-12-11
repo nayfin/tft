@@ -8,10 +8,14 @@ import {
 } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { MatTooltip } from '@angular/material/tooltip';
-import { of } from 'rxjs';
+import { Observable, of, Subscriber } from 'rxjs';
 import { getErrorMessage } from '@tft/form-validation-handler';
 import imageCompression from 'browser-image-compression';
-import { ImageUploadFieldConfig, ControlType } from '../../utils';
+import {
+  ImageUploadFieldConfig,
+  ImageUploadProgress,
+  ControlType,
+} from '../../utils';
 import { ImageUploadFieldComponent } from './image-upload-field.component';
 import { present, query } from '../../../test-helpers';
 import { renderImageFit } from './render-image-fit';
@@ -2275,6 +2279,912 @@ describe('ImageUploadFieldComponent baked fit', () => {
       await flush(fixture);
 
       expect(imageEl(el).style.getPropertyValue('object-fit')).toBe('contain');
+    });
+  });
+});
+
+describe('ImageUploadFieldComponent upload', () => {
+  const compress = imageCompression as unknown as jest.Mock;
+  const render = renderImageFit as unknown as jest.Mock;
+  const PLACEHOLDER_URL = 'https://example.com/placeholder.png';
+  const LOCAL_PREVIEW = 'data:image/png;base64,AA';
+  const UPLOADED_URL = 'https://cdn.example.com/photo.png';
+  const baseConfig: ImageUploadFieldConfig = {
+    controlName: 'field',
+    controlType: ControlType.IMAGE_UPLOAD,
+    label: 'Avatar',
+    acceptedTypes: 'image/*',
+    aspectRatio: 1,
+    compressImage: true,
+    targetCompressedImageFileSizeMb: 0,
+    minCompressionThresholdMb: 0,
+  };
+  const keys = (errors: ValidationErrors | null) => Object.keys(errors ?? {});
+  const failedMessage = 'Uploading "photo.png" failed. Please try again.';
+
+  type UploadFn = NonNullable<ImageUploadFieldConfig['upload']>;
+  type UploadMock = jest.Mock<ReturnType<UploadFn>, Parameters<UploadFn>>;
+  const mockUpload = (implementation: () => ReturnType<UploadFn>): UploadMock =>
+    jest.fn<ReturnType<UploadFn>, Parameters<UploadFn>>(implementation);
+
+  /** An Observable upload the test drives, which also counts its teardowns */
+  function controlledUpload() {
+    const subscribers: Subscriber<string | ImageUploadProgress>[] = [];
+    let unsubscribed = 0;
+    const upload = mockUpload(
+      () =>
+        new Observable<string | ImageUploadProgress>((subscriber) => {
+          subscribers.push(subscriber);
+          return () => {
+            unsubscribed++;
+          };
+        })
+    );
+    return {
+      upload,
+      subscribers,
+      unsubscribed: () => unsubscribed,
+      last: () => present(subscribers[subscribers.length - 1], 'a subscriber'),
+    };
+  }
+
+  /** A Promise upload the test settles, one per call */
+  function pendingPromiseUpload() {
+    const settles: {
+      resolve: (url: string) => void;
+      reject: (error: Error) => void;
+    }[] = [];
+    const upload = mockUpload(
+      () =>
+        new Promise<string>((resolve, reject) => {
+          settles.push({ resolve, reject });
+        })
+    );
+    return { upload, settles };
+  }
+
+  /** The signal the nth call of an upload got */
+  const signalOf = (upload: UploadMock, call: number) =>
+    present(upload.mock.calls[call], 'an upload call')[2];
+
+  interface SetUp {
+    el: HTMLElement;
+    fixture: ComponentFixture<ImageUploadFieldComponent>;
+    component: ImageUploadFieldComponent;
+    control: FormControl;
+    filesChanged: jest.Mock;
+    stateChange: jest.Mock;
+  }
+
+  async function setUp(
+    overrides: Partial<ImageUploadFieldConfig> = {},
+    validators: ValidatorFn[] = []
+  ): Promise<SetUp> {
+    const filesChanged = jest.fn();
+    const stateChange = jest.fn();
+    const control = new FormControl(null, validators);
+    const fixture = TestBed.createComponent(ImageUploadFieldComponent);
+    fixture.componentRef.setInput('config', {
+      ...baseConfig,
+      validators,
+      filesChanged,
+      processingStateChange: stateChange,
+      ...overrides,
+    });
+    fixture.componentRef.setInput('group', new FormGroup({ field: control }));
+    await fixture.whenStable();
+    return {
+      el: fixture.nativeElement as HTMLElement,
+      fixture,
+      component: fixture.componentInstance,
+      control,
+      filesChanged,
+      stateChange,
+    };
+  }
+
+  const flush = async (fixture: ComponentFixture<unknown>) => {
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+  };
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
+  // jsdom's File has no text()
+  const readText = (file: File) =>
+    new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsText(file);
+    });
+  const selected = (name = 'photo.png') => {
+    const file = new File(['pixels'], name, { type: 'image/png' });
+    return { file, list: { 0: file, length: 1 } as unknown as FileList };
+  };
+  const states = (stateChange: jest.Mock) =>
+    stateChange.mock.calls.map(([state]) => state);
+  const maybe = (el: HTMLElement, selector: string) =>
+    el.querySelector<HTMLElement>(selector);
+  const retryButton = (el: HTMLElement) =>
+    el.querySelector<HTMLButtonElement>('.actions button[aria-label^="Retry"]');
+  const errorText = (el: HTMLElement) =>
+    (el.querySelector('p.tft-control-error')?.textContent ?? '').trim();
+  const spinner = (el: HTMLElement) =>
+    query(el, '.processing-scrim mat-progress-spinner');
+  const previewSrc = (el: HTMLElement) =>
+    el.querySelector('.image-box img')?.getAttribute('src') ?? null;
+  const tooltipWith = (fixture: ComponentFixture<unknown>, message: string) =>
+    fixture.debugElement
+      .queryAll(By.directive(MatTooltip))
+      .map((debug) => debug.injector.get(MatTooltip))
+      .find((each) => each.message === message);
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [ImageUploadFieldComponent],
+    }).compileComponents();
+    render.mockReset();
+    compress.mockReset();
+    // the render and the compression give a new file each, so a test can tell what the upload got
+    render.mockImplementation(
+      async (file: File) => new File(['baked'], file.name, { type: file.type })
+    );
+    compress.mockImplementation(
+      async (file: File) => new File(['small'], file.name, { type: file.type })
+    );
+  });
+
+  describe('the pipeline', () => {
+    it('renders, then compresses, then calls filesChanged, then uploads the processed file with the group and an abort signal', async () => {
+      const calls: string[] = [];
+      render.mockImplementation(async (file: File) => {
+        calls.push('render');
+        return file;
+      });
+      compress.mockImplementation(async (file: File) => {
+        calls.push('compress');
+        return new File(['small'], file.name, { type: file.type });
+      });
+      const upload = mockUpload(async () => {
+        calls.push('upload');
+        return UPLOADED_URL;
+      });
+      const { component, control, fixture } = await setUp({
+        upload,
+        filesChanged: () => calls.push('filesChanged'),
+      });
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(calls).toEqual(['render', 'compress', 'filesChanged', 'upload']);
+      const [file, group, signal] = present(upload.mock.calls[0], 'a call');
+      expect(file).toBeInstanceOf(File);
+      expect(file.name).toBe('photo.png');
+      expect(await readText(file)).toBe('small');
+      expect(group).toBe(component.group());
+      expect(group.get('field')).toBe(control);
+      expect(signal).toBeInstanceOf(AbortSignal);
+      expect(signal.aborted).toBe(false);
+    });
+
+    it('gives filesChanged the processed file, not the url, and calls it once', async () => {
+      const upload = mockUpload(async () => UPLOADED_URL);
+      const { component, fixture, filesChanged } = await setUp({ upload });
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(filesChanged).toHaveBeenCalledTimes(1);
+      const file = filesChanged.mock.calls[0][1] as File;
+      expect(file).toBeInstanceOf(File);
+      expect(await readText(file)).toBe('small');
+    });
+
+    it('sets the control to the url a Promise resolves to', async () => {
+      const { upload, settles } = pendingPromiseUpload();
+      const { component, control, fixture, stateChange } = await setUp({
+        upload,
+      });
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+      expect(control.value).toBeNull();
+      present(settles[0], 'the upload').resolve(UPLOADED_URL);
+      await flush(fixture);
+
+      expect(control.value).toBe(UPLOADED_URL);
+      expect(control.errors).toBeNull();
+      expect(component.processingState()).toBe('idle');
+      expect(states(stateChange)).toEqual(['processing', 'uploading', 'idle']);
+    });
+
+    it('sets the control to the last string an Observable emits before it completes, after its progress', async () => {
+      const driven = controlledUpload();
+      const { component, control, fixture, stateChange } = await setUp({
+        upload: driven.upload,
+      });
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+      driven.last().next({ progress: 40 });
+      driven.last().next('https://cdn.example.com/first.png');
+      driven.last().next({ progress: 90 });
+      driven.last().next(UPLOADED_URL);
+      // not before it completes
+      expect(control.value).toBeNull();
+      driven.last().complete();
+      await flush(fixture);
+
+      expect(control.value).toBe(UPLOADED_URL);
+      expect(component.processingState()).toBe('idle');
+      expect(states(stateChange)).toEqual(['processing', 'uploading', 'idle']);
+    });
+
+    it('does not upload, and gives the control the file, without upload', async () => {
+      const { component, control, fixture, stateChange } = await setUp();
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(control.value).toBeInstanceOf(File);
+      expect(states(stateChange)).toEqual(['processing', 'idle']);
+    });
+
+    it('does not upload a clear', async () => {
+      const upload = mockUpload(async () => UPLOADED_URL);
+      const { component, fixture } = await setUp({ upload });
+
+      component.clearFileInput();
+      await flush(fixture);
+
+      expect(upload).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('while it uploads', () => {
+    it('is uploading, with the control null and invalid: the imageUploading error comes before required', async () => {
+      const driven = controlledUpload();
+      const { component, control, fixture, stateChange } = await setUp(
+        { upload: driven.upload },
+        [Validators.required]
+      );
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(component.processingState()).toBe('uploading');
+      expect(control.value).toBeNull();
+      expect(control.invalid).toBe(true);
+      expect(keys(control.errors)).toEqual(['imageUploading', 'required']);
+      expect(getErrorMessage(control.errors)).toBe(
+        'Please wait while the image uploads'
+      );
+      expect(control.hasValidator(Validators.required)).toBe(true);
+      expect(states(stateChange)).toEqual(['processing', 'uploading']);
+      // the control's validity is current when the state change is reported
+      expect(stateChange.mock.calls[1][1].status).toBe('INVALID');
+    });
+
+    it('keeps the other validators after the uploading error', async () => {
+      const driven = controlledUpload();
+      const custom = () => ({ custom: true });
+      const { component, control, fixture } = await setUp(
+        { upload: driven.upload },
+        [Validators.required, custom]
+      );
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(keys(control.errors)).toEqual([
+        'imageUploading',
+        'required',
+        'custom',
+      ]);
+    });
+
+    it('shows the local preview under the scrim, which says Uploading: <name>', async () => {
+      const driven = controlledUpload();
+      const { el, component, fixture } = await setUp({
+        upload: driven.upload,
+        placeholderImageUrl: PLACEHOLDER_URL,
+      });
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      const scrim = query(el, '.image-box .processing-scrim');
+      expect(scrim.getAttribute('role')).toBe('status');
+      expect(scrim.textContent?.trim()).toBe('Uploading: photo.png');
+      expect(previewSrc(el)).toBe(LOCAL_PREVIEW);
+      expect(query(el, '.box-content').hasAttribute('inert')).toBe(true);
+    });
+
+    it('shows an indeterminate spinner until progress is reported, then a determinate one', async () => {
+      const driven = controlledUpload();
+      const { el, component, fixture } = await setUp({ upload: driven.upload });
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+      expect(spinner(el).getAttribute('mode')).toBe('indeterminate');
+
+      driven.last().next({ progress: 35 });
+      await fixture.whenStable();
+      expect(spinner(el).getAttribute('mode')).toBe('determinate');
+      expect(spinner(el).getAttribute('aria-valuenow')).toBe('35');
+
+      driven.last().next({ progress: 80 });
+      await fixture.whenStable();
+      expect(spinner(el).getAttribute('aria-valuenow')).toBe('80');
+    });
+
+    it('does not carry the compression progress into the upload', async () => {
+      const driven = controlledUpload();
+      const { el, component, fixture } = await setUp({ upload: driven.upload });
+      compress.mockImplementation(
+        async (
+          file: File,
+          options: { onProgress: (progress: number) => void }
+        ) => {
+          options.onProgress(100);
+          return new File(['small'], file.name, { type: file.type });
+        }
+      );
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(spinner(el).getAttribute('mode')).toBe('indeterminate');
+    });
+
+    it('shows the "please wait" error in the field variant', async () => {
+      const driven = controlledUpload();
+      const { el, component, fixture } = await setUp({ upload: driven.upload });
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(errorText(el)).toBe('Please wait while the image uploads');
+    });
+
+    it('hides the "please wait" error behind the scrim in the inline variant, like processing does', async () => {
+      const driven = controlledUpload();
+      const { el, component, fixture } = await setUp({
+        upload: driven.upload,
+        variant: 'inline',
+      });
+      expect(query(el, '.inline-field').classList).not.toContain(
+        'inline-processing'
+      );
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(query(el, '.inline-field').classList).toContain(
+        'inline-processing'
+      );
+      expect(query(el, '.processing-scrim').textContent?.trim()).toBe(
+        'Uploading: photo.png'
+      );
+      expect(previewSrc(el)).toBe(LOCAL_PREVIEW);
+      // the control is invalid on purpose, so the box does not show the error state
+      expect(query(el, '.image-box').classList).not.toContain('invalid');
+    });
+
+    it('shows the local preview, not the placeholder or the dropzone, in both variants', async () => {
+      for (const variant of ['field', 'inline'] as const) {
+        const driven = controlledUpload();
+        const { el, component, fixture } = await setUp({
+          upload: driven.upload,
+          variant,
+          placeholderImageUrl: PLACEHOLDER_URL,
+        });
+
+        component.filesChanged(selected().list);
+        await flush(fixture);
+
+        expect(previewSrc(el)).toBe(LOCAL_PREVIEW);
+        expect(maybe(el, '.drop-container')).toBeNull();
+      }
+    });
+  });
+
+  describe('after it succeeds', () => {
+    it('keeps the local image as the preview, and never shows the url', async () => {
+      const { upload, settles } = pendingPromiseUpload();
+      const { el, component, fixture, control } = await setUp({ upload });
+      const seen: (string | null)[] = [];
+      const observer = new MutationObserver(() => seen.push(previewSrc(el)));
+      observer.observe(el, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+      });
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+      present(settles[0], 'the upload').resolve(UPLOADED_URL);
+      await flush(fixture);
+      observer.disconnect();
+
+      expect(control.value).toBe(UPLOADED_URL);
+      expect(maybe(el, '.processing-scrim')).toBeNull();
+      expect(previewSrc(el)).toBe(LOCAL_PREVIEW);
+      expect(seen).not.toContain(UPLOADED_URL);
+      expect(seen).not.toContain(null);
+    });
+
+    it('does not flash to the url when the upload is done before the preview is made', async () => {
+      const { el, component, fixture, control } = await setUp({
+        upload: () => of(UPLOADED_URL),
+        placeholderImageUrl: PLACEHOLDER_URL,
+      });
+      const seen: (string | null)[] = [];
+      const observer = new MutationObserver(() => seen.push(previewSrc(el)));
+      observer.observe(el, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+      });
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+      observer.disconnect();
+
+      expect(control.value).toBe(UPLOADED_URL);
+      expect(previewSrc(el)).toBe(LOCAL_PREVIEW);
+      expect(seen).not.toContain(UPLOADED_URL);
+      expect(seen).not.toContain(PLACEHOLDER_URL);
+    });
+
+    it('keeps the fit toggle for the image that was uploaded, and uploads again when it is used', async () => {
+      const driven = controlledUpload();
+      const { el, component, fixture, control } = await setUp({
+        upload: driven.upload,
+        allowFitChange: true,
+      });
+      component.filesChanged(selected().list);
+      await flush(fixture);
+      driven.last().next(UPLOADED_URL);
+      driven.last().complete();
+      await flush(fixture);
+      const toggle = () =>
+        el.querySelector<HTMLButtonElement>('.actions button[aria-pressed]');
+
+      expect(control.value).toBe(UPLOADED_URL);
+      present(toggle(), 'the fit toggle').click();
+      await flush(fixture);
+
+      expect(control.value).toBeNull();
+      expect(component.processingState()).toBe('uploading');
+      expect(render.mock.calls[1][1].fit).toBe('contain');
+      expect(driven.subscribers.length).toBe(2);
+    });
+  });
+
+  describe('when it fails', () => {
+    const failures: [string, UploadFn][] = [
+      ['a rejected Promise', () => Promise.reject(new Error('network'))],
+      [
+        'an Observable that errors',
+        () =>
+          new Observable<string>((subscriber) =>
+            subscriber.error(new Error('network'))
+          ),
+      ],
+      [
+        'an Observable that completes without a url',
+        () => of({ progress: 100 }),
+      ],
+      ['a Promise that resolves to no url', () => Promise.resolve('')],
+      [
+        'an upload that throws',
+        () => {
+          throw new Error('no network');
+        },
+      ],
+    ];
+
+    it.each(failures)(
+      'fails with the upload message and keeps the control null for %s',
+      async (_name, upload) => {
+        const { component, control, fixture, stateChange } = await setUp(
+          { upload },
+          [Validators.required]
+        );
+
+        component.filesChanged(selected().list);
+        await flush(fixture);
+
+        expect(component.processingState()).toBe('failed');
+        expect(component.failureMessage()).toBe(failedMessage);
+        expect(control.value).toBeNull();
+        expect(keys(control.errors)).toEqual([
+          'imageProcessingFailed',
+          'required',
+        ]);
+        expect(getErrorMessage(control.errors)).toBe(failedMessage);
+        expect(states(stateChange)).toEqual([
+          'processing',
+          'uploading',
+          'failed',
+        ]);
+      }
+    );
+
+    it('shows the failure once, as the field error, with the local preview and not the placeholder', async () => {
+      const { el, component, fixture } = await setUp({
+        upload: () => Promise.reject(new Error('network')),
+        placeholderImageUrl: PLACEHOLDER_URL,
+      });
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(maybe(el, '.processing-scrim')).toBeNull();
+      expect(previewSrc(el)).toBe(LOCAL_PREVIEW);
+      expect(errorText(el)).toBe(failedMessage);
+      expect(el.textContent?.split('failed. Please try again').length).toBe(2);
+    });
+
+    it('shows the local preview in the inline variant too', async () => {
+      const { el, component, fixture } = await setUp({
+        upload: () => Promise.reject(new Error('network')),
+        variant: 'inline',
+        placeholderImageUrl: PLACEHOLDER_URL,
+      });
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(previewSrc(el)).toBe(LOCAL_PREVIEW);
+      expect(errorText(el)).toBe(failedMessage);
+    });
+
+    it('offers a Retry action named retryUploadText + label, only for an upload failure', async () => {
+      const { el, component, fixture } = await setUp({
+        upload: () => Promise.reject(new Error('network')),
+      });
+      expect(retryButton(el)).toBeNull();
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      const retry = present(retryButton(el), 'the Retry action');
+      expect(retry.type).toBe('button');
+      expect(retry.getAttribute('aria-label')).toBe('Retry upload Avatar');
+      expect(query(retry, 'mat-icon').textContent?.trim()).toBe('refresh');
+      expect(retry.closest('.actions')).toBeTruthy();
+      expect(tooltipWith(fixture, 'Retry upload')).toBeTruthy();
+    });
+
+    it('takes the name and the tooltip of the Retry action from retryUploadText', async () => {
+      const { el, component, fixture } = await setUp({
+        upload: () => Promise.reject(new Error('network')),
+        retryUploadText: 'Try again',
+      });
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      expect(
+        el.querySelector('.actions button[aria-label="Try again Avatar"]')
+      ).toBeTruthy();
+      expect(tooltipWith(fixture, 'Try again')).toBeTruthy();
+    });
+
+    it('offers no Retry action for a processing failure, nor while uploading or after a success', async () => {
+      const driven = controlledUpload();
+      const { el, component, fixture } = await setUp({ upload: driven.upload });
+      render.mockRejectedValueOnce(new Error('no canvas'));
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+      expect(component.processingState()).toBe('failed');
+      expect(retryButton(el)).toBeNull();
+      expect(driven.upload).not.toHaveBeenCalled();
+
+      component.filesChanged(selected().list);
+      await flush(fixture);
+      expect(component.processingState()).toBe('uploading');
+      expect(retryButton(el)).toBeNull();
+
+      driven.last().next(UPLOADED_URL);
+      driven.last().complete();
+      await flush(fixture);
+      expect(component.processingState()).toBe('idle');
+      expect(retryButton(el)).toBeNull();
+    });
+
+    it('runs only the upload again on Retry: no render, no compression, no filesChanged', async () => {
+      let finishRetry: (url: string) => void = () => undefined;
+      const upload: UploadMock = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('network'))
+        .mockReturnValueOnce(
+          new Promise<string>((resolve) => (finishRetry = resolve))
+        );
+      const { el, component, control, fixture, filesChanged, stateChange } =
+        await setUp({ upload });
+      component.filesChanged(selected().list);
+      await flush(fixture);
+      const processed = present(upload.mock.calls[0], 'a call')[0];
+
+      present(retryButton(el), 'the Retry action').click();
+      await fixture.whenStable();
+      expect(component.processingState()).toBe('uploading');
+      expect(keys(control.errors)).toEqual(['imageUploading']);
+      expect(maybe(el, '.processing-scrim')?.textContent?.trim()).toBe(
+        'Uploading: photo.png'
+      );
+      finishRetry(UPLOADED_URL);
+      await flush(fixture);
+
+      expect(upload).toHaveBeenCalledTimes(2);
+      // the very file the first attempt had
+      expect(present(upload.mock.calls[1], 'a call')[0]).toBe(processed);
+      expect(render).toHaveBeenCalledTimes(1);
+      expect(compress).toHaveBeenCalledTimes(1);
+      expect(filesChanged).toHaveBeenCalledTimes(1);
+      expect(control.value).toBe(UPLOADED_URL);
+      expect(control.errors).toBeNull();
+      expect(retryButton(el)).toBeNull();
+      expect(states(stateChange)).toEqual([
+        'processing',
+        'uploading',
+        'failed',
+        'uploading',
+        'idle',
+      ]);
+    });
+
+    it('offers Retry again when the retry fails too', async () => {
+      const upload = mockUpload(() => Promise.reject(new Error('network')));
+      const { el, component, fixture } = await setUp({ upload });
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      present(retryButton(el), 'the Retry action').click();
+      await flush(fixture);
+
+      expect(upload).toHaveBeenCalledTimes(2);
+      expect(component.processingState()).toBe('failed');
+      expect(component.failureMessage()).toBe(failedMessage);
+      expect(retryButton(el)).toBeTruthy();
+    });
+
+    it('is not retried after the field is cleared, and a new selection starts from the start', async () => {
+      const upload: UploadMock = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('network'))
+        .mockResolvedValue(UPLOADED_URL);
+      const { el, component, control, fixture } = await setUp({ upload });
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      component.clearFileInput();
+      await flush(fixture);
+      expect(retryButton(el)).toBeNull();
+      component.retryUpload();
+      await flush(fixture);
+      expect(upload).toHaveBeenCalledTimes(1);
+
+      component.filesChanged(selected('second.png').list);
+      await flush(fixture);
+      expect(render).toHaveBeenCalledTimes(2);
+      expect(upload).toHaveBeenCalledTimes(2);
+      expect(control.value).toBe(UPLOADED_URL);
+    });
+  });
+
+  describe('cancelling', () => {
+    it('aborts the upload, unsubscribes it and ignores its late url when another image is selected', async () => {
+      const driven = controlledUpload();
+      const { component, control, fixture } = await setUp({
+        upload: driven.upload,
+      });
+      component.filesChanged(selected('first.png').list);
+      await flush(fixture);
+      const firstSignal = signalOf(driven.upload, 0);
+      expect(firstSignal.aborted).toBe(false);
+      const first = driven.last();
+
+      component.filesChanged(selected('second.png').list);
+      expect(firstSignal.aborted).toBe(true);
+      expect(driven.unsubscribed()).toBe(1);
+      first.next({ progress: 50 });
+      first.next('https://cdn.example.com/first.png');
+      first.complete();
+      await flush(fixture);
+
+      expect(component.processingState()).toBe('uploading');
+      expect(control.value).toBeNull();
+      const second = driven.last();
+      expect(second).not.toBe(first);
+      expect(signalOf(driven.upload, 1).aborted).toBe(false);
+      second.next('https://cdn.example.com/second.png');
+      second.complete();
+      await flush(fixture);
+
+      expect(control.value).toBe('https://cdn.example.com/second.png');
+    });
+
+    it('ignores the late result of a Promise upload that a new selection superseded', async () => {
+      const { upload, settles } = pendingPromiseUpload();
+      const { component, control, fixture } = await setUp({ upload });
+      component.filesChanged(selected('first.png').list);
+      await flush(fixture);
+      component.filesChanged(selected('second.png').list);
+      await flush(fixture);
+      expect(signalOf(upload, 0).aborted).toBe(true);
+
+      present(settles[0], 'the first upload').resolve(
+        'https://cdn.example.com/first.png'
+      );
+      await flush(fixture);
+      expect(control.value).toBeNull();
+      expect(component.processingState()).toBe('uploading');
+      present(settles[1], 'the second upload').resolve(
+        'https://cdn.example.com/second.png'
+      );
+      await flush(fixture);
+
+      expect(control.value).toBe('https://cdn.example.com/second.png');
+    });
+
+    it('does not fail the field when a superseded Promise upload rejects', async () => {
+      const { upload, settles } = pendingPromiseUpload();
+      const { component, fixture } = await setUp({ upload });
+      component.filesChanged(selected('first.png').list);
+      await flush(fixture);
+      component.filesChanged(selected('second.png').list);
+      await flush(fixture);
+
+      present(settles[0], 'the first upload').reject(
+        new DOMException('aborted', 'AbortError')
+      );
+      await flush(fixture);
+
+      expect(component.processingState()).toBe('uploading');
+    });
+
+    it('aborts it when the field is cleared, and a late url changes nothing', async () => {
+      const driven = controlledUpload();
+      const { component, control, fixture, stateChange } = await setUp({
+        upload: driven.upload,
+      });
+      component.filesChanged(selected().list);
+      await flush(fixture);
+      const subscriber = driven.last();
+
+      component.clearFileInput();
+      expect(signalOf(driven.upload, 0).aborted).toBe(true);
+      expect(driven.unsubscribed()).toBe(1);
+      subscriber.next(UPLOADED_URL);
+      subscriber.complete();
+      await flush(fixture);
+
+      expect(control.value).toBeNull();
+      expect(component.processingState()).toBe('idle');
+      expect(states(stateChange)).toEqual(['processing', 'uploading', 'idle']);
+    });
+
+    it('aborts it when the field is reset, and the control keeps the initial value', async () => {
+      const driven = controlledUpload();
+      const { component, control, fixture } = await setUp({
+        upload: driven.upload,
+      });
+      component.filesChanged(selected().list);
+      await flush(fixture);
+      const subscriber = driven.last();
+
+      component.resetToInitialValue('https://example.com/initial.png');
+      expect(signalOf(driven.upload, 0).aborted).toBe(true);
+      expect(driven.unsubscribed()).toBe(1);
+      subscriber.next(UPLOADED_URL);
+      subscriber.complete();
+      await flush(fixture);
+
+      expect(control.value).toBe('https://example.com/initial.png');
+      expect(component.processingState()).toBe('idle');
+    });
+
+    it('aborts it when the fit is toggled, and uploads the newly rendered file', async () => {
+      const driven = controlledUpload();
+      const { component, control, fixture } = await setUp({
+        upload: driven.upload,
+        allowFitChange: true,
+      });
+      component.filesChanged(selected().list);
+      await flush(fixture);
+      const first = driven.last();
+
+      component.toggleFit();
+      expect(signalOf(driven.upload, 0).aborted).toBe(true);
+      expect(driven.unsubscribed()).toBe(1);
+      first.next(UPLOADED_URL);
+      first.complete();
+      await flush(fixture);
+
+      expect(control.value).toBeNull();
+      expect(driven.upload).toHaveBeenCalledTimes(2);
+      expect(render.mock.calls[1][1].fit).toBe('contain');
+      const second = driven.last();
+      second.next('https://cdn.example.com/contain.png');
+      second.complete();
+      await flush(fixture);
+      expect(control.value).toBe('https://cdn.example.com/contain.png');
+    });
+
+    it('aborts it when the field is destroyed, and a late url changes nothing', async () => {
+      const driven = controlledUpload();
+      const { component, control, fixture, stateChange } = await setUp({
+        upload: driven.upload,
+      });
+      component.filesChanged(selected().list);
+      await flush(fixture);
+      const subscriber = driven.last();
+
+      fixture.destroy();
+      expect(signalOf(driven.upload, 0).aborted).toBe(true);
+      expect(driven.unsubscribed()).toBe(1);
+      subscriber.next(UPLOADED_URL);
+      subscriber.complete();
+      await flushMicrotasks();
+
+      expect(control.value).toBeNull();
+      expect(control.errors).toBeNull();
+      expect(states(stateChange)).toEqual(['processing', 'uploading', 'idle']);
+    });
+
+    it('aborts a Promise upload through its signal when the field is destroyed', async () => {
+      const { upload, settles } = pendingPromiseUpload();
+      const { component, control, fixture } = await setUp({ upload });
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      fixture.destroy();
+      expect(signalOf(upload, 0).aborted).toBe(true);
+      present(settles[0], 'the upload').resolve(UPLOADED_URL);
+      await flushMicrotasks();
+
+      expect(control.value).toBeNull();
+    });
+
+    it('does not abort the signal of an upload that finished', async () => {
+      const upload = mockUpload(async () => UPLOADED_URL);
+      const { component, fixture } = await setUp({ upload });
+      component.filesChanged(selected().list);
+      await flush(fixture);
+
+      component.clearFileInput();
+
+      expect(signalOf(upload, 0).aborted).toBe(false);
+    });
+  });
+
+  describe('compressionTimeoutMs', () => {
+    afterEach(() => jest.useRealTimers());
+
+    it('does not cover the upload', async () => {
+      const driven = controlledUpload();
+      const { component, fixture } = await setUp({
+        upload: driven.upload,
+        compressionTimeoutMs: 100,
+      });
+      jest.useFakeTimers();
+      component.filesChanged(selected().list);
+      await flushMicrotasks();
+      expect(component.processingState()).toBe('uploading');
+
+      jest.advanceTimersByTime(60000);
+
+      expect(component.processingState()).toBe('uploading');
+      expect(signalOf(driven.upload, 0).aborted).toBe(false);
+      jest.useRealTimers();
+      await fixture.whenStable();
     });
   });
 });

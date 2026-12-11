@@ -1,4 +1,5 @@
 import { FormGroup } from '@angular/forms';
+import { Observable } from 'rxjs';
 import {
   CrisprControlConfig,
   ControlType,
@@ -9,9 +10,20 @@ import { ButtonType } from './button.config';
  * The processing state of an image upload field.
  * - `idle`: nothing is being processed
  * - `processing`: a selected image is being compressed/prepared; the control is invalid until it finishes
- * - `failed`: the selected image could not be processed; the control is null and invalid
+ * - `uploading`: the processed image is being uploaded (see `upload`); the control is invalid until it finishes
+ * - `failed`: the selected image could not be processed or uploaded; the control is null and invalid
  */
-export type ImageProcessingState = 'idle' | 'processing' | 'failed';
+export type ImageProcessingState =
+  | 'idle'
+  | 'processing'
+  | 'uploading'
+  | 'failed';
+
+/** The progress of an upload, emitted by the Observable that `upload` returns */
+export interface ImageUploadProgress {
+  /** How far the upload is, from 0 to 100 */
+  progress: number;
+}
 
 export type ImageUploadFieldConfig = CrisprControlConfig &
   MatFieldProperties & {
@@ -23,11 +35,45 @@ export type ImageUploadFieldConfig = CrisprControlConfig &
      */
     filesChanged?: (parentGroup: FormGroup, file: File) => void;
     /**
-     * Called on every change of the field's processing state (`idle`, `processing`, `failed`).
+     * Uploads a newly selected image as soon as it has been processed (rendered into `aspectRatio`, compressed if
+     * configured), and sets the control to the URL it returns, instead of to the File. It receives the processed File
+     * (the one `filesChanged` gets, which is called first), the form group, and an `AbortSignal` that is aborted when
+     * the upload is superseded (another image is selected, the field is cleared or reset, the fit is toggled, or the
+     * field is destroyed), so that a fetch can stop.
+     * - A Promise resolves to the URL.
+     * - An Observable may emit `ImageUploadProgress` objects (the field shows them as a determinate progress indicator)
+     *   and the URL as a string. The last string emitted before it completes is the URL. An Observable that is
+     *   unsubscribed from is cancelled.
+     *
+     * While it runs the field is `uploading` and the control is null and invalid (`imageUploading` error). A rejected
+     * Promise, an Observable that errors, or one that completes without a URL, fails the field: `failed` state, the
+     * `imageProcessingFailed` error (`Uploading "<name>" failed. Please try again.`), the control stays null. The
+     * processed file is kept, and a Retry action (see `retryUploadText`) runs `upload` again with it, without
+     * processing the image again. After a success the preview stays the local image, not the URL. A superseded
+     * upload's result never reaches the control. `compressionTimeoutMs` does not cover the upload, and there is no
+     * timeout for it: abort it yourself with a timeout on the Promise or Observable if you need one.
+     * Without `upload` the control gets the File, as before.
+     * @example
+     * upload: async (file, _group, signal) => {
+     *   const body = new FormData();
+     *   body.append('file', file);
+     *   const response = await fetch('/api/images', { method: 'POST', body, signal });
+     *   if (!response.ok) throw new Error('Upload failed');
+     *   return (await response.json()).url;
+     * }
+     */
+    upload?: (
+      file: File,
+      parentGroup: FormGroup,
+      signal: AbortSignal
+    ) => Promise<string> | Observable<string | ImageUploadProgress>;
+    /**
+     * Called on every change of the field's processing state (`idle`, `processing`, `uploading`, `failed`).
      * The control's validity has already been updated when this is called, so
      * `parentGroup.status` reflects the new state. While `processing` the control
-     * is invalid (`imageProcessing` error) and after a failure it is invalid
-     * (`imageProcessingFailed` error) until another image is selected or the field is cleared.
+     * is invalid (`imageProcessing` error), while `uploading` it is invalid (`imageUploading` error) and after a
+     * failure it is invalid (`imageProcessingFailed` error) until another image is selected or the field is cleared
+     * (or, after a failed upload, until the upload is retried).
      * To follow all the image fields of a form at once, use the `processingState` signal and the
      * `processingStateChange` output of `<crispr-form>`.
      */
@@ -88,6 +134,12 @@ export type ImageUploadFieldConfig = CrisprControlConfig &
      * @default false
      */
     allowFitChange?: boolean;
+    /**
+     * The text of the Retry action that shows over the image after an upload failed (see `upload`) and, together with
+     * the field's label, its accessible name.
+     * @default 'Retry upload'
+     */
+    retryUploadText?: string;
     /**
      * The text of the fit toggle over the image and, together with the field's label, its accessible name. The
      * toggle is pressed while the whole image is shown (`fit` is `'contain'`).
@@ -174,7 +226,8 @@ export type ImageUploadFieldConfig = CrisprControlConfig &
      */
     useWebWorker?: boolean;
     /**
-     * How long, in milliseconds, a selected image may take to process before the field gives up and fails.
+     * How long, in milliseconds, a selected image may take to process before the field gives up and fails. It does
+     * not cover the upload (see `upload`), which has no timeout.
      * The compression is aborted and the field goes to the `failed` state (the `imageProcessingFailed` error)
      * with a message saying it took too long. 0 disables the timeout.
      * @default 30000

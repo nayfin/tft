@@ -92,7 +92,7 @@ Include the following types depending on what UI elements you need:
 - `BUTTON_GROUP`: A row (or, with `columns`, a grid) of buttons for picking one option, or several with `multiple: true` (the value is an array of option values in the order picked). `appearance` is a `MatFormFieldAppearance`: `'fill'` (tonal surface) or `'outline'` (separate tiles); unset, it follows `MAT_FORM_FIELD_DEFAULT_OPTIONS`, then `'fill'`, like the form fields, and it does not follow `multiple`. Options can have `icon`, `badge` and `disabled`. `label` names the group (falls back to `heading.label`), `hint` shows under the buttons, and multiple mode shows a check indicator unless `hideSelectionIndicator`. For options that change with the value (badges that follow the selection), pass a function of the group returning an observable.
 - `SLIDER`: Numeric slider.
 - `DATEPICKER`: Date selection. Set `clearable: true` to show a small text clear button next to the calendar toggle (see "Clearable Datepicker" below).
-- `FILE_UPLOAD` / `IMAGE_UPLOAD`: Upload fields. `IMAGE_UPLOAD` makes the form invalid while an image is being compressed (`imageProcessing` error) or if compression fails (`imageProcessingFailed`); use `processingStateChange` to react to `'idle' | 'processing' | 'failed'` transitions and `filesChanged` to receive the final processed `File`. Selecting, clearing or resetting mid-compression cancels the superseded compression, and destroying the field mid-processing reports `'idle'` and restores validity. The processing error comes before the field's other validators, so a required image shows the processing message rather than "This field is required". `compressionTimeoutMs` (default `30000`, `0` disables) fails a stalled compression with a "took too long" message under the same `imageProcessingFailed` key. An `IMAGE_UPLOAD` with an image is that image as a button that opens the file picker, with edit/clear actions (and reset, with `showResetButton`) over it on hover or keyboard focus (`actionsVisibility: 'always'` keeps them visible); an empty one shows a dropzone with a Select button, or `placeholderImageUrl` as a button instead. A file dropped on the field replaces it. For an image that changes in place on a page (a card's cover image, a profile banner), use `variant: 'inline'`, see "Inline Image Upload" below. To follow all image fields from the form, see "Image Processing State of a Form" below. `FILE_UPLOAD` calls `filesChanged` with the selected/dropped `FileList` once it is set as the control value.
+- `FILE_UPLOAD` / `IMAGE_UPLOAD`: Upload fields. `IMAGE_UPLOAD` makes the form invalid while an image is being compressed (`imageProcessing` error), while it uploads (`imageUploading`, with `upload`, see "Uploading an Image" below) or if compression or the upload fails (`imageProcessingFailed`); use `processingStateChange` to react to `'idle' | 'processing' | 'uploading' | 'failed'` transitions and `filesChanged` to receive the final processed `File`. Selecting, clearing or resetting mid-compression cancels the superseded compression, and destroying the field mid-processing reports `'idle'` and restores validity. The processing error comes before the field's other validators, so a required image shows the processing message rather than "This field is required". `compressionTimeoutMs` (default `30000`, `0` disables) fails a stalled compression with a "took too long" message under the same `imageProcessingFailed` key. An `IMAGE_UPLOAD` with an image is that image as a button that opens the file picker, with edit/clear actions (and reset, with `showResetButton`) over it on hover or keyboard focus (`actionsVisibility: 'always'` keeps them visible); an empty one shows a dropzone with a Select button, or `placeholderImageUrl` as a button instead. A file dropped on the field replaces it. For an image that changes in place on a page (a card's cover image, a profile banner), use `variant: 'inline'`, see "Inline Image Upload" below. To follow all image fields from the form, see "Image Processing State of a Form" below. `FILE_UPLOAD` calls `filesChanged` with the selected/dropped `FileList` once it is set as the control value.
 - `AUTOCOMPLETE` / `AUTOCOMPLETE_CHIPLIST`: Type-ahead and tag inputs. A chiplist is loaded with `SelectOption[]` (through the form's `[value]`) and its control holds the `option.value[]`. Load `null`, or reset the control or form, to clear its chips.
 - `HEADING` / `DIVIDER`: Structural and visual layout fields (not form controls).
 - `SUB_GROUP` / `GROUP_LIST`: For nested `FormGroup`s and `FormArray`s.
@@ -203,7 +203,7 @@ Fields show their own errors once touched. To list everything that is wrong in o
 
 ## 8. Image Processing State of a Form
 `<crispr-form>` exposes the aggregate of all its `IMAGE_UPLOAD` fields (sub-groups and group list items included):
-- **`processingState`**: a signal, `'idle' | 'processing' | 'failed'` (`'processing'` wins over `'failed'`; a form without image fields is `'idle'`).
+- **`processingState`**: a signal, `'idle' | 'processing' | 'uploading' | 'failed'`. `'processing'` wins (a busy field outranks a failed one), then `'uploading'`, then `'failed'`; a form without image fields is `'idle'`.
 - **`processingStateChange`**: an output that emits the new state when it changes, not the initial `'idle'`.
 - It replaces wiring the per-field `processingStateChange` config callback (still available) into every image field. `submitted` is not blocked while an image is processing.
   ```html
@@ -251,6 +251,31 @@ With `aspectRatio` set (either variant), the image a user sees in the box is the
     acceptedTypes: 'image/*',
   }
   ```
+
+## 11. Uploading an Image
+Give `IMAGE_UPLOAD` an `upload` function to upload a selected image as soon as it is processed (rendered into `aspectRatio`, compressed if configured). The control gets the returned URL instead of the File, so the form is only valid once the image is uploaded, and the consumer does not have to patch the URL back.
+- `upload(file, parentGroup, signal)` returns a `Promise<string>` (the URL) or an `Observable<string | ImageUploadProgress>`: it may emit `{ progress: 0..100 }` and then the URL as a string; the last string before it completes is the URL. The field shows a determinate spinner when progress is reported, indeterminate otherwise.
+- `filesChanged` is still called with the processed File, before the upload starts. While it uploads the state is `'uploading'` and the control is null and invalid (`imageUploading`, "Please wait while the image uploads", before the other validators). The preview stays the local image under a scrim (`Uploading: <name>`), also after the upload succeeds.
+- A rejection, an error, or an Observable that completes without a URL fails the field: state `'failed'`, `imageProcessingFailed` (`Uploading "<name>" failed. Please try again.`), the control stays null, the local preview stays. A Retry action over the image (`retryUploadText`, default `'Retry upload'`, named `<text> <label>`) runs only the upload again with the processed file.
+- A new selection, clear, reset, fit toggle or destroy cancels the upload: the Observable is unsubscribed and `signal` is aborted (pass it to `fetch`); a superseded result never reaches the control. `compressionTimeoutMs` does not cover the upload and there is no upload timeout.
+  ```typescript
+  {
+    controlType: ControlType.IMAGE_UPLOAD,
+    controlName: 'avatar',
+    label: 'Avatar',
+    aspectRatio: 1,
+    acceptedTypes: 'image/*',
+    validators: [Validators.required],
+    upload: async (file, _group, signal) => {
+      const body = new FormData();
+      body.append('file', file);
+      const response = await fetch('/api/images', { method: 'POST', body, signal });
+      if (!response.ok) throw new Error(`Upload failed: ${response.status}`);
+      return (await response.json()).url;
+    },
+  }
+  ```
+  With progress, return an Observable, for example `this.http.post<{ url: string }>('/api/images', body, { reportProgress: true, observe: 'events' }).pipe(map(...))` mapping upload progress events to `{ progress }` and the response to its `url`.
 
 ## Guidelines for the Agent
 - When asked to create a form, always default to using `@tft/crispr-forms` rather than manually writing standard reactive or template-driven forms.

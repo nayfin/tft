@@ -132,8 +132,9 @@ export class CrisprFormComponent implements OnInit {
   );
 
   /**
-   * Whether any image upload field in the form is processing an image (`'processing'`) or failed to process
-   * one (`'failed'`), otherwise `'idle'`, which is also the state of a form without image fields.
+   * The aggregate of the image upload fields in the form: `'processing'` when any field is processing an image, else
+   * `'uploading'` when any is uploading one, else `'failed'` when any failed to process or upload its image, otherwise
+   * `'idle'`, which is also the state of a form without image fields.
    * Use it to disable a Save button outside the form. Reactive, so it is safe to read in a template.
    */
   readonly processingState: Signal<ImageProcessingState> = computed(() => {

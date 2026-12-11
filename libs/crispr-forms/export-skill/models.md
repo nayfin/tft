@@ -253,7 +253,12 @@ interface HeadingConfig extends CrisprFieldConfig {
 
 ### Image Upload Field (`ControlType.IMAGE_UPLOAD`)
 ```typescript
-type ImageProcessingState = 'idle' | 'processing' | 'failed';
+type ImageProcessingState = 'idle' | 'processing' | 'uploading' | 'failed';
+
+/** What an upload Observable emits besides the url */
+interface ImageUploadProgress {
+  progress: number; // 0-100
+}
 
 interface ImageUploadFieldConfig extends CrisprControlConfig, MatFieldProperties {
   controlType: ControlType.IMAGE_UPLOAD;
@@ -262,10 +267,24 @@ interface ImageUploadFieldConfig extends CrisprControlConfig, MatFieldProperties
   filesChanged?: (parentGroup: FormGroup, file: File) => void;
   /**
    * Called on every processing state change. Control validity is already updated, so parentGroup.status is current.
-   * While 'processing' the control is invalid (`imageProcessing` error); after 'failed' it is invalid
-   * (`imageProcessingFailed` error with a `message`) until another image is selected or the field is cleared.
+   * While 'processing' the control is invalid (`imageProcessing` error), while 'uploading' too (`imageUploading` error);
+   * after 'failed' it is invalid (`imageProcessingFailed` error with a `message`) until another image is selected,
+   * the field is cleared, or (after a failed upload) the upload is retried.
    */
   processingStateChange?: (state: ImageProcessingState, parentGroup: FormGroup) => void;
+  /**
+   * Uploads a selected image as soon as it is processed and sets the control to the returned URL instead of the File.
+   * Receives the processed File (what filesChanged got, called first), the group, and an AbortSignal that is aborted when
+   * the upload is superseded (new selection, clear, reset, fit toggle, destroy). A Promise resolves to the URL; an Observable
+   * may emit ImageUploadProgress objects and then the URL as a string (the last string before it completes is the URL).
+   * While it runs the state is 'uploading', the control is null and invalid (`imageUploading`: "Please wait while the image
+   * uploads", before the other validators). A rejection, an error, or completing without a URL gives state 'failed'
+   * (`imageProcessingFailed`: `Uploading "<name>" failed. Please try again.`), the control stays null, the processed file is kept
+   * and a Retry action (retryUploadText) runs the upload again without processing the image again. The preview stays the local
+   * image. compressionTimeoutMs does not cover the upload; there is no upload timeout.
+   */
+  upload?: (file: File, parentGroup: FormGroup, signal: AbortSignal) => Promise<string> | Observable<string | ImageUploadProgress>;
+  retryUploadText?: string; // Text and tooltip of the Retry action shown over the image after an upload failure; its accessible name is `<text> <label>`. Default 'Retry upload'
   acceptedTypes: string;
   fileName?: string;
   variant?: 'field' | 'inline'; // 'inline': no form field frame; the box fills its container's width, the image covers it, the label is hidden (still names the buttons) unless showLabel, hint and errors are in a line under the box (it takes space only with a hint or validators), processing shows a scrim over the box and the image that was there. CSS: --crispr-image-upload-radius (default --mat-sys-corner-medium), --crispr-image-upload-actions-inset (default 8px). Default 'field'
@@ -289,12 +308,12 @@ interface ImageUploadFieldConfig extends CrisprControlConfig, MatFieldProperties
   minCompressionThresholdMb?: number;
   maxWidthOrHeight?: number;
   useWebWorker?: boolean;
-  compressionTimeoutMs?: number; // How long a selected image may take to process before the field fails (imageProcessingFailed, 'took too long' message). 0 disables. Default 30000
+  compressionTimeoutMs?: number; // How long a selected image may take to process before the field fails (imageProcessingFailed, 'took too long' message). 0 disables. Does not cover `upload`. Default 30000
   imagePreviewHeight?: string;
 }
 ```
 
-`<crispr-form>` also exposes the aggregate of all its image fields (sub-groups and group list items included) as `processingState: Signal<ImageProcessingState>` and a `processingStateChange` output (changes only, not the initial 'idle'). `getProcessingState(control: AbstractControl): ImageProcessingState` is the pure function behind them.
+`<crispr-form>` also exposes the aggregate of all its image fields (sub-groups and group list items included) as `processingState: Signal<ImageProcessingState>` ('processing' if any field is processing, else 'uploading' if any is uploading, else 'failed' if any failed, else 'idle') and a `processingStateChange` output (changes only, not the initial 'idle'). `getProcessingState(control: AbstractControl): ImageProcessingState` is the pure function behind them.
 
 ### Radio Field (`ControlType.RADIO`)
 ```typescript

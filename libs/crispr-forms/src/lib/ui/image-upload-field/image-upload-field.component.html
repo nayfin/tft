@@ -6,20 +6,20 @@
   @let isDisabled = (disabled$ | async) === true;
   @let inline = isInline();
   @let ratioBox = isRatioBox();
-  @let scrimShown = processingState() === 'processing';
+  @let scrimShown = isBusy();
   <input
     #fileInput
     type="file"
     [accept]="config().acceptedTypes"
     (change)="filesChanged(fileInput.files)"/>
 
-  <!-- while an image is processing a scrim over the box shows the progress, so the box keeps its size and what is in it -->
+  <!-- while an image is processing or uploading a scrim over the box shows the progress, so the box keeps its size and what is in it -->
   <ng-template #scrim>
     <div class="processing-scrim"
       data-testid="image-processing"
       role="status">
       <!-- a status region announces its text, not an aria-label -->
-      <span class="cdk-visually-hidden">{{ (config().compressImage ? 'Compressing: ' : 'Processing: ') + processingFileName() }}</span>
+      <span class="cdk-visually-hidden">{{ scrimText() }}</span>
       <mat-progress-spinner
         [mode]="progress() === undefined ? 'indeterminate' : 'determinate'"
         [value]="progress() ?? 0"
@@ -63,6 +63,15 @@
             (click)="openFilePicker()">
             <mat-icon>edit</mat-icon>
           </button>
+          @if (!isPlaceholder && canRetryUpload()) {
+            <button mat-icon-button
+              type="button"
+              [matTooltip]="config().retryUploadText ?? ''"
+              [attr.aria-label]="config().retryUploadText + ' ' + config().label"
+              (click)="retryUpload()">
+              <mat-icon>refresh</mat-icon>
+            </button>
+          }
           @if (!isPlaceholder && canToggleFit()) {
             <button mat-icon-button
               #fitToggle
@@ -168,7 +177,7 @@
     The error (and the failure message of a processing image) shows there, like it does for the other fields. -->
     <div class="inline-field"
       [class.inline-reserved]="reserveMessages()"
-      [class.inline-processing]="processingState() === 'processing'"
+      [class.inline-processing]="isBusy()"
       [attr.data-testid]="testId()"
       [formGroup]="group()">
       @if (config().showLabel && config().label) {

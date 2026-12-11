@@ -183,11 +183,13 @@ Control fields render a `data-testid` attribute derived from their `controlName`
 
 ### Processing state
 
-The component exposes a `processingState` signal (`ImageProcessingState`: `'idle' | 'processing' | 'failed'`):
+The component exposes a `processingState` signal (`ImageProcessingState`: `'idle' | 'processing' | 'uploading' | 'failed'`):
 
 - `processing`: a selected image is being compressed. A "Compressing: <name>" indicator is shown, the control is cleared and **the form is invalid** with the `imageProcessing` error until processing finishes.
 - `failed`: compression threw (e.g. a corrupt file). The control stays `null`, a failure message is shown and the control is invalid with the `imageProcessingFailed` error (`{ message }`). Selecting another image, clearing or resetting the field recovers it.
 - `idle`: nothing is being processed.
+
+With `upload` the field uploads the image as soon as it is added and sets the control to the returned URL (the state is `uploading` meanwhile).
 
 Selecting another image, clearing or resetting while an image is compressing cancels the superseded compression (it never reports `failed`). If the field is destroyed mid-processing, the in-flight compression is cancelled, the processing error is removed from the control and `processingStateChange` reports `idle`.
 
@@ -201,7 +203,7 @@ Default messages for the `imageProcessing` and `imageProcessingFailed` error key
 
 ### Following all image fields from the form
 
-`<crispr-form>` exposes the aggregate of all its image fields (sub-groups and group list items included) as a `processingState` signal, `'idle' | 'processing' | 'failed'`, and a `processingStateChange` output that emits when it changes (not for the initial `'idle'`). A form without image fields is `'idle'`. This replaces wiring a `processingStateChange` callback into every image field's config to, for example, disable a Save button outside the form:
+`<crispr-form>` exposes the aggregate of all its image fields (sub-groups and group list items included) as a `processingState` signal, `'idle' | 'processing' | 'uploading' | 'failed'` (`'processing'` if any field is processing, else `'uploading'` if any is uploading, else `'failed'` if any failed, else `'idle'`), and a `processingStateChange` output that emits when it changes (not for the initial `'idle'`). A form without image fields is `'idle'`. This replaces wiring a `processingStateChange` callback into every image field's config to, for example, disable a Save button outside the form:
 
 ```html
 <crispr-form #form [config]="config" />

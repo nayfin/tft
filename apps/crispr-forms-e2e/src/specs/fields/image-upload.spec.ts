@@ -1149,3 +1149,140 @@ test.describe('Image Upload Field baked fit', () => {
     );
   });
 });
+
+test.describe('Image Upload Field upload', () => {
+  const UPLOAD_FIELD = 'uploadImage';
+  const LABEL = 'Image that uploads';
+  const field = (page: Page) => getMatFormField(page, UPLOAD_FIELD);
+  const log = (page: Page) => page.locator('[data-testid="upload-log"] li');
+  const urls = (page: Page) => page.locator('[data-testid="upload-urls"] li');
+  const calls = (page: Page) => page.locator('[data-testid="upload-calls"] li');
+  const aborted = (page: Page) =>
+    page.locator('[data-testid="upload-aborted"] li');
+  const value = (page: Page) => page.locator('[data-testid="upload-value"]');
+  const scrim = (page: Page) => field(page).locator('.processing-scrim');
+  // in the field variant the error is next to the form field, not inside it
+  const error = (page: Page) =>
+    page.locator(
+      `crispr-image-upload-field:has([data-testid="${UPLOAD_FIELD}"]) p.tft-control-error`
+    );
+  const urlOf = (name: string) => `assets/image-upload-sample.svg#${name}`;
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/crispr-forms-demo/fields/image-upload');
+    await expect(field(page)).toBeVisible();
+  });
+
+  async function select(page: Page, name: string) {
+    await field(page)
+      .locator('input[type="file"]')
+      .setInputFiles({
+        name,
+        mimeType: 'image/png',
+        buffer: await createSolidImage(page, 40, 40, 'image/png'),
+      });
+  }
+
+  test('goes processing, uploading, idle while the spinner shows the progress, and the control becomes the url', async ({
+    page,
+  }) => {
+    await expect(value(page)).toHaveText('null');
+
+    await select(page, 'first.png');
+
+    // the local preview is under the scrim, which says what is happening
+    await expect(scrim(page)).toHaveText('Uploading: first.png');
+    await expect(scrim(page).locator('mat-progress-spinner')).toBeVisible();
+    await expect(field(page).locator('.image-box img')).toHaveAttribute(
+      'src',
+      /^data:image\/png/
+    );
+    // the form is invalid while it uploads (the control is required and null)
+    await expect(value(page)).toHaveText('null');
+    // the fake upload reports its progress
+    await expect(scrim(page).locator('mat-progress-spinner')).toHaveAttribute(
+      'mode',
+      'determinate'
+    );
+    await expect(error(page)).toHaveText('Please wait while the image uploads');
+
+    await expect(value(page)).toHaveText(urlOf('first.png'), {
+      timeout: 10000,
+    });
+    await expect(log(page)).toHaveText([
+      'processing:INVALID',
+      'uploading:INVALID',
+      'idle:VALID',
+    ]);
+    await expect(scrim(page)).toHaveCount(0);
+    // the preview stays the local image, it does not switch to the url
+    await expect(field(page).locator('.image-box img')).toHaveAttribute(
+      'src',
+      /^data:image\/png/
+    );
+    await expect(urls(page)).toHaveText([urlOf('first.png')]);
+  });
+
+  test('keeps the image after a failed upload, and Retry uploads it again without processing it again', async ({
+    page,
+  }) => {
+    await page.getByTestId('fail-next-upload').locator('input').check();
+
+    await select(page, 'first.png');
+
+    await expect(log(page)).toHaveText(
+      ['processing:INVALID', 'uploading:INVALID', 'failed:INVALID'],
+      { timeout: 10000 }
+    );
+    await expect(error(page)).toHaveText(
+      'Uploading "first.png" failed. Please try again.'
+    );
+    await expect(value(page)).toHaveText('null');
+    // the local image is still there, not the dropzone
+    await expect(field(page).locator('.image-box img')).toHaveAttribute(
+      'src',
+      /^data:image\/png/
+    );
+    await expect(field(page).locator('.drop-container')).toHaveCount(0);
+
+    await field(page).locator('.image-box').hover();
+    await field(page)
+      .getByRole('button', { name: `Retry upload ${LABEL}` })
+      .click();
+
+    await expect(value(page)).toHaveText(urlOf('first.png'), {
+      timeout: 10000,
+    });
+    // only the upload ran again: one processing, two uploads
+    await expect(log(page)).toHaveText([
+      'processing:INVALID',
+      'uploading:INVALID',
+      'failed:INVALID',
+      'uploading:INVALID',
+      'idle:VALID',
+    ]);
+    await expect(calls(page)).toHaveText(['first.png', 'first.png']);
+    await expect(
+      field(page).getByRole('button', { name: `Retry upload ${LABEL}` })
+    ).toHaveCount(0);
+  });
+
+  test('selecting another image mid-upload cancels the first: its url never lands', async ({
+    page,
+  }) => {
+    await select(page, 'first.png');
+    await expect(scrim(page)).toHaveText('Uploading: first.png');
+
+    await select(page, 'second.png');
+
+    await expect(value(page)).toHaveText(urlOf('second.png'), {
+      timeout: 10000,
+    });
+    await expect(calls(page)).toHaveText(['first.png', 'second.png']);
+    await expect(aborted(page)).toHaveText(['first.png']);
+    // wait past the time the first upload would have taken, from its start
+    await page.waitForTimeout(1600);
+    await expect(urls(page)).toHaveText([urlOf('second.png')]);
+    await expect(value(page)).toHaveText(urlOf('second.png'));
+  });
+});
