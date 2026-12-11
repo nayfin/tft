@@ -3,13 +3,17 @@ import {
   FormControl,
   FormGroup,
   ValidationErrors,
+  ValidatorFn,
   Validators,
 } from '@angular/forms';
+import { By } from '@angular/platform-browser';
+import { MatTooltip } from '@angular/material/tooltip';
+import { of } from 'rxjs';
 import { getErrorMessage } from '@tft/form-validation-handler';
 import imageCompression from 'browser-image-compression';
 import { ImageUploadFieldConfig, ControlType } from '../../utils';
 import { ImageUploadFieldComponent } from './image-upload-field.component';
-import { present } from '../../../test-helpers';
+import { present, query } from '../../../test-helpers';
 
 // the real library needs canvas and workers, tests control when (and how) a compression finishes instead
 jest.mock('browser-image-compression', () => {
@@ -55,39 +59,59 @@ describe('ImageUploadFieldComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Avatar');
   });
 
-  describe('buttons', () => {
-    /** Renders the field with the given config overrides and, optionally, an initial value (which shows Reset) */
+  describe('layout', () => {
+    const INITIAL_URL = 'https://example.com/avatar.png';
+    const OTHER_URL = 'https://example.com/other.png';
+    const PLACEHOLDER_URL = 'https://example.com/placeholder.png';
+
+    interface SetUp {
+      el: HTMLElement;
+      fixture: ComponentFixture<ImageUploadFieldComponent>;
+      component: ImageUploadFieldComponent;
+      control: FormControl;
+    }
+
+    /** Renders the field with the given config overrides and, optionally, an initial value (which shows the image) */
     async function setUp(
       overrides: Partial<ImageUploadFieldConfig> = {},
-      value?: string
-    ): Promise<HTMLElement> {
-      const buttonFixture = TestBed.createComponent(ImageUploadFieldComponent);
-      buttonFixture.componentRef.setInput('config', {
+      value?: string,
+      controlValidators: ValidatorFn[] = []
+    ): Promise<SetUp> {
+      const control = new FormControl(null, controlValidators);
+      const layoutFixture = TestBed.createComponent(ImageUploadFieldComponent);
+      layoutFixture.componentRef.setInput('config', {
         ...config,
         ...overrides,
       });
-      buttonFixture.componentRef.setInput(
+      layoutFixture.componentRef.setInput(
         'group',
-        new FormGroup({ field: new FormControl(null) })
+        new FormGroup({ field: control })
       );
       if (value) {
-        buttonFixture.componentRef.setInput('value', value);
+        layoutFixture.componentRef.setInput('value', value);
       }
-      await buttonFixture.whenStable();
-      return buttonFixture.nativeElement as HTMLElement;
+      await layoutFixture.whenStable();
+      return {
+        el: layoutFixture.nativeElement as HTMLElement,
+        fixture: layoutFixture,
+        component: layoutFixture.componentInstance,
+        control,
+      };
     }
 
-    const buttons = (el: HTMLElement) =>
+    const maybe = (el: HTMLElement, selector: string) =>
+      el.querySelector<HTMLButtonElement>(selector);
+    const imageButton = (el: HTMLElement) =>
+      query<HTMLButtonElement>(el, '.image-button');
+    const action = (el: HTMLElement, icon: string) =>
       Array.from(
-        el.querySelectorAll<HTMLButtonElement>('.button-container button')
-      );
-    const findButton = (el: HTMLElement, icon: string) =>
-      buttons(el).find(
+        el.querySelectorAll<HTMLButtonElement>('.actions button')
+      ).find(
         (button) =>
           button.querySelector('mat-icon')?.textContent?.trim() === icon
       );
-    const buttonWithIcon = (el: HTMLElement, icon: string) =>
-      present(findButton(el, icon), `the ${icon} button`);
+    const fileInput = (el: HTMLElement) =>
+      query<HTMLInputElement>(el, 'input[type="file"]');
     /** The text a user sees on the button: its content without the icon ligature */
     const visibleText = (button: HTMLElement) => {
       const copy = button.cloneNode(true) as HTMLElement;
@@ -95,70 +119,826 @@ describe('ImageUploadFieldComponent', () => {
       return copy.textContent?.trim();
     };
 
-    it('shows the clear button by default', async () => {
-      const el = await setUp();
+    describe('empty, without a placeholder', () => {
+      it('shows the dropzone and only the Select button', async () => {
+        const { el } = await setUp();
 
-      expect(findButton(el, 'delete')).toBeTruthy();
-    });
-
-    it('hides the clear button when showClearFilesButton is false', async () => {
-      const el = await setUp({ showClearFilesButton: false });
-
-      expect(findButton(el, 'delete')).toBeUndefined();
-      // the other buttons stay
-      expect(findButton(el, 'camera')).toBeTruthy();
-    });
-
-    it('shows selectButtonText on the select button', async () => {
-      const el = await setUp({ selectButtonText: 'Choose photo' });
-
-      expect(visibleText(buttonWithIcon(el, 'camera'))).toBe('Choose photo');
-    });
-
-    it('shows SELECT on the select button by default', async () => {
-      const el = await setUp();
-
-      expect(visibleText(buttonWithIcon(el, 'camera'))).toBe('SELECT');
-    });
-
-    describe('accessible names', () => {
-      it('start with the visible text and end with the field label', async () => {
-        const el = await setUp(
-          {
-            selectButtonText: 'Choose photo',
-            clearFilesButtonText: 'Remove photo',
-            resetFilesButtonText: 'Undo',
-          },
-          'https://example.com/avatar.png'
+        expect(maybe(el, '.drop-container')).toBeTruthy();
+        // the Select button is inside the dropzone, under its text
+        const buttons = el.querySelectorAll('.drop-container button');
+        expect(buttons.length).toBe(1);
+        expect(visibleText(buttons[0] as HTMLElement)).toBe('Select image');
+        expect(buttons[0].getAttribute('aria-label')).toBe(
+          'Select image Avatar'
         );
-
-        const expected = {
-          camera: 'Choose photo Avatar',
-          delete: 'Remove photo Avatar',
-          replay: 'Undo Avatar',
-        };
-        for (const [icon, name] of Object.entries(expected)) {
-          const button = buttonWithIcon(el, icon);
-          // WCAG 2.5.3: the accessible name contains the visible text
-          expect(button.getAttribute('aria-label')).toContain(
-            visibleText(button)
-          );
-          expect(button.getAttribute('aria-label')).toBe(name);
-        }
+        expect(maybe(el, '.image-button')).toBeNull();
+        expect(maybe(el, '.actions')).toBeNull();
       });
 
-      it('use the default texts', async () => {
-        const el = await setUp({}, 'https://example.com/avatar.png');
+      it('shows the dropzone text exactly as configured, with an add-photo icon, and a stroked Select button with an upload icon', async () => {
+        const { el } = await setUp({ dropZoneText: 'Drop a Photo Here' });
 
-        expect(buttonWithIcon(el, 'camera').getAttribute('aria-label')).toBe(
-          'SELECT Avatar'
+        const dropzone = query(el, '.drop-container');
+        expect(query(dropzone, '.drop-text').textContent?.trim()).toBe(
+          'Drop a Photo Here'
         );
-        expect(buttonWithIcon(el, 'delete').getAttribute('aria-label')).toBe(
-          'CLEAR Avatar'
+        expect(query(dropzone, '.drop-icon').textContent?.trim()).toBe(
+          'add_photo_alternate'
         );
-        expect(buttonWithIcon(el, 'replay').getAttribute('aria-label')).toBe(
-          'RESET Avatar'
+        const select = query(dropzone, 'button');
+        expect(select.classList).toContain('mat-mdc-outlined-button');
+        expect(query(select, 'mat-icon').textContent?.trim()).toBe('upload');
+      });
+
+      it('shows selectButtonText on the Select button', async () => {
+        const { el } = await setUp({ selectButtonText: 'Choose photo' });
+
+        const button = query(el, '.button-container button');
+        expect(visibleText(button)).toBe('Choose photo');
+        expect(button.getAttribute('aria-label')).toBe('Choose photo Avatar');
+      });
+
+      it('has no Clear button, even with showClearFilesButton', async () => {
+        const { el } = await setUp({ showClearFilesButton: true });
+
+        expect(action(el, 'delete')).toBeUndefined();
+        expect(el.textContent).not.toContain('Remove image');
+      });
+
+      it('opens the file picker from the Select button', async () => {
+        const { el } = await setUp();
+        const click = jest.spyOn(fileInput(el), 'click');
+
+        query(el, '.button-container button').click();
+
+        expect(click).toHaveBeenCalledTimes(1);
+      });
+
+      it('disables the Select button when disabled', async () => {
+        const { el } = await setUp({ disabledCallback: () => of(true) });
+
+        expect(
+          query<HTMLButtonElement>(el, '.button-container button').disabled
+        ).toBe(true);
+      });
+    });
+
+    describe('empty, with a placeholder', () => {
+      it('fills the box with the placeholder as a button, and the edit action is named after editButtonText and the label', async () => {
+        const { el } = await setUp({ placeholderImageUrl: PLACEHOLDER_URL });
+
+        const button = imageButton(el);
+        expect(button.type).toBe('button');
+        expect(query(button, 'img').getAttribute('src')).toBe(PLACEHOLDER_URL);
+        expect(maybe(el, '.drop-container')).toBeNull();
+        // the edit action is the keyboard and screen reader path to the same thing
+        expect(
+          el.querySelectorAll('[aria-label="Change image Avatar"]').length
+        ).toBe(1);
+        expect(
+          present(action(el, 'edit'), 'edit').getAttribute('aria-label')
+        ).toBe('Change image Avatar');
+      });
+
+      it('takes the image button out of the tab order and out of the accessibility tree', async () => {
+        const { el } = await setUp({ placeholderImageUrl: PLACEHOLDER_URL });
+
+        expect(imageButton(el).getAttribute('tabindex')).toBe('-1');
+        expect(imageButton(el).getAttribute('aria-hidden')).toBe('true');
+      });
+
+      it('has no Select button and no Clear button', async () => {
+        const { el } = await setUp({ placeholderImageUrl: PLACEHOLDER_URL });
+
+        expect(maybe(el, '.button-container')).toBeNull();
+        expect(action(el, 'delete')).toBeUndefined();
+        expect(action(el, 'undo')).toBeUndefined();
+        // the edit action is there, for hover and focus
+        expect(action(el, 'edit')).toBeTruthy();
+      });
+
+      it('never makes the placeholder the control value', async () => {
+        const { control, component } = await setUp({
+          placeholderImageUrl: PLACEHOLDER_URL,
+        });
+
+        expect(control.value).toBeNull();
+        expect(component.controlValue()).toBeNull();
+      });
+
+      it('opens the file picker when the image button is clicked', async () => {
+        const { el } = await setUp({ placeholderImageUrl: PLACEHOLDER_URL });
+        const click = jest.spyOn(fileInput(el), 'click');
+
+        imageButton(el).click();
+
+        expect(click).toHaveBeenCalledTimes(1);
+      });
+
+      it('uses editButtonText for the names and the edit tooltip', async () => {
+        const { el, fixture } = await setUp({
+          placeholderImageUrl: PLACEHOLDER_URL,
+          editButtonText: 'Pick a photo',
+        });
+
+        const edit = present(action(el, 'edit'), 'the edit button');
+        expect(edit.getAttribute('aria-label')).toBe('Pick a photo Avatar');
+        const tooltip = fixture.debugElement
+          .queryAll(By.directive(MatTooltip))
+          .map((debug) => debug.injector.get(MatTooltip))
+          .find((each) => each.message === 'Pick a photo');
+        expect(tooltip).toBeTruthy();
+      });
+
+      it('shows the image, not the placeholder, once the field has a value', async () => {
+        const { el } = await setUp(
+          { placeholderImageUrl: PLACEHOLDER_URL },
+          INITIAL_URL
         );
+
+        expect(query(imageButton(el), 'img').getAttribute('src')).toBe(
+          INITIAL_URL
+        );
+      });
+
+      it('disables the image button and removes the actions when disabled', async () => {
+        const { el } = await setUp({
+          placeholderImageUrl: PLACEHOLDER_URL,
+          disabledCallback: () => of(true),
+        });
+
+        expect(imageButton(el).disabled).toBe(true);
+        expect(maybe(el, '.actions')).toBeNull();
+      });
+    });
+
+    describe('filled', () => {
+      it('shows the image in a button that has no nested button, and no button row', async () => {
+        const { el } = await setUp({}, INITIAL_URL);
+
+        const button = imageButton(el);
+        expect(button.type).toBe('button');
+        expect(query(button, 'img').getAttribute('src')).toBe(INITIAL_URL);
+        expect(button.querySelector('button')).toBeNull();
+        expect(button.getAttribute('tabindex')).toBe('-1');
+        expect(button.getAttribute('aria-hidden')).toBe('true');
+        expect(
+          el.querySelectorAll('[aria-label="Change image Avatar"]').length
+        ).toBe(1);
+        expect(maybe(el, '.button-container')).toBeNull();
+        expect(maybe(el, '.drop-container')).toBeNull();
+      });
+
+      it('puts the actions next to the image button, not inside it', async () => {
+        const { el } = await setUp({}, INITIAL_URL);
+
+        const actions = query(el, '.actions');
+        expect(imageButton(el).contains(actions)).toBe(false);
+        expect(imageButton(el).parentElement).toBe(actions.parentElement);
+      });
+
+      it('has an edit action and, by default, a Clear action, named text + label', async () => {
+        const { el } = await setUp({}, INITIAL_URL);
+
+        expect(
+          present(action(el, 'edit'), 'edit').getAttribute('aria-label')
+        ).toBe('Change image Avatar');
+        expect(
+          present(action(el, 'delete'), 'delete').getAttribute('aria-label')
+        ).toBe('Remove image Avatar');
+      });
+
+      it('uses clearFilesButtonText for the Clear action', async () => {
+        const { el } = await setUp(
+          { clearFilesButtonText: 'Remove' },
+          INITIAL_URL
+        );
+
+        expect(
+          present(action(el, 'delete'), 'delete').getAttribute('aria-label')
+        ).toBe('Remove Avatar');
+      });
+
+      it('hides the Clear action when showClearFilesButton is false', async () => {
+        const { el } = await setUp(
+          { showClearFilesButton: false },
+          INITIAL_URL
+        );
+
+        expect(action(el, 'delete')).toBeUndefined();
+        expect(action(el, 'edit')).toBeTruthy();
+      });
+
+      it('gives every action a tooltip with its text', async () => {
+        const { fixture } = await setUp({ showResetButton: true }, INITIAL_URL);
+        // the Reset action only exists once the value differs from the initial one
+        fixture.componentInstance.control()?.patchValue(OTHER_URL);
+        await fixture.whenStable();
+
+        const messages = fixture.debugElement
+          .queryAll(By.directive(MatTooltip))
+          .map((debug) => debug.injector.get(MatTooltip).message);
+        expect(messages).toEqual([
+          'Change image',
+          'Remove image',
+          'Undo changes',
+        ]);
+      });
+
+      it('opens the file picker from the image button and from the edit action', async () => {
+        const { el } = await setUp({}, INITIAL_URL);
+        const click = jest.spyOn(fileInput(el), 'click');
+
+        imageButton(el).click();
+        present(action(el, 'edit'), 'edit').click();
+
+        expect(click).toHaveBeenCalledTimes(2);
+      });
+
+      it('clears the control from the Clear action', async () => {
+        const { el, control, fixture } = await setUp({}, INITIAL_URL);
+
+        present(action(el, 'delete'), 'delete').click();
+        await fixture.whenStable();
+
+        expect(control.value).toBeNull();
+        expect(maybe(el, '.drop-container')).toBeTruthy();
+      });
+
+      it('shows the image, not the placeholder, when both exist', async () => {
+        const { el } = await setUp(
+          { placeholderImageUrl: PLACEHOLDER_URL },
+          INITIAL_URL
+        );
+
+        expect(el.querySelectorAll('img').length).toBe(1);
+      });
+
+      it('replaces the image when a file is dropped on it', async () => {
+        const { el, component } = await setUp({}, INITIAL_URL);
+        const filesChanged = jest
+          .spyOn(component, 'filesChanged')
+          .mockImplementation();
+        const dropped = [new File(['x'], 'dropped.png', { type: 'image/png' })];
+        const drop = new Event('drop', { bubbles: true, cancelable: true });
+        Object.defineProperty(drop, 'dataTransfer', {
+          value: { files: dropped },
+        });
+
+        query(el, '.image-box').dispatchEvent(drop);
+
+        expect(filesChanged).toHaveBeenCalledWith(dropped);
+        expect(drop.defaultPrevented).toBe(true);
+      });
+
+      it('has no actions, and a disabled image button, when disabled', async () => {
+        const { el } = await setUp(
+          { disabledCallback: () => of(true) },
+          INITIAL_URL
+        );
+
+        expect(imageButton(el).disabled).toBe(true);
+        expect(maybe(el, '.actions')).toBeNull();
+      });
+    });
+
+    describe('Reset action', () => {
+      it('is hidden by default, even when the value differs from the initial value', async () => {
+        const { el, control, fixture } = await setUp({}, INITIAL_URL);
+        control.patchValue(OTHER_URL);
+        await fixture.whenStable();
+
+        expect(action(el, 'undo')).toBeUndefined();
+      });
+
+      it('is hidden while the value is still the initial value', async () => {
+        const { el } = await setUp({ showResetButton: true }, INITIAL_URL);
+
+        expect(action(el, 'undo')).toBeUndefined();
+      });
+
+      it('is hidden without an initial value', async () => {
+        const { el } = await setUp({ showResetButton: true });
+
+        expect(action(el, 'undo')).toBeUndefined();
+      });
+
+      it('shows once the value differs from the initial value, named text + label', async () => {
+        const { el, control, fixture } = await setUp(
+          { showResetButton: true, resetFilesButtonText: 'Undo' },
+          INITIAL_URL
+        );
+        control.patchValue(OTHER_URL);
+        await fixture.whenStable();
+
+        expect(
+          present(action(el, 'undo'), 'undo').getAttribute('aria-label')
+        ).toBe('Undo Avatar');
+      });
+
+      describe('in an empty field without a placeholder', () => {
+        it('is a text button next to Select in the dropzone once the image is cleared', async () => {
+          const { el, control, fixture } = await setUp(
+            { showResetButton: true, resetFilesButtonText: 'Undo' },
+            INITIAL_URL
+          );
+          control.patchValue(null);
+          await fixture.whenStable();
+
+          const buttons = Array.from(
+            el.querySelectorAll<HTMLButtonElement>(
+              '.drop-container .button-container button'
+            )
+          );
+          expect(
+            buttons.map((button) => button.getAttribute('aria-label'))
+          ).toEqual(['Undo Avatar', 'Select image Avatar']);
+          const reset = buttons[0];
+          expect(visibleText(reset)).toBe('Undo');
+          expect(query(reset, 'mat-icon').textContent?.trim()).toBe('undo');
+          expect(reset.classList).toContain('mat-mdc-button');
+        });
+
+        it('restores the initial value', async () => {
+          const { el, control, fixture } = await setUp(
+            { showResetButton: true },
+            INITIAL_URL
+          );
+          control.patchValue(null);
+          await fixture.whenStable();
+
+          query(el, '.drop-container button').click();
+          await fixture.whenStable();
+
+          expect(control.value).toBe(INITIAL_URL);
+          expect(maybe(el, '.drop-container')).toBeNull();
+        });
+
+        it('is not shown without showResetButton, or while there is nothing to restore', async () => {
+          const withoutOption = await setUp({}, INITIAL_URL);
+          withoutOption.control.patchValue(null);
+          await withoutOption.fixture.whenStable();
+          expect(
+            withoutOption.el.querySelectorAll('.drop-container button').length
+          ).toBe(1);
+
+          const withoutInitial = await setUp({ showResetButton: true });
+          expect(
+            withoutInitial.el.querySelectorAll('.drop-container button').length
+          ).toBe(1);
+        });
+
+        it('is disabled when disabled', async () => {
+          const { el, control, fixture } = await setUp(
+            { showResetButton: true, disabledCallback: () => of(true) },
+            INITIAL_URL
+          );
+          control.patchValue(null);
+          await fixture.whenStable();
+
+          const buttons = el.querySelectorAll<HTMLButtonElement>(
+            '.drop-container button'
+          );
+          expect(buttons.length).toBe(2);
+          buttons.forEach((button) => expect(button.disabled).toBe(true));
+        });
+      });
+
+      it('restores the initial value and hides again', async () => {
+        const { el, control, fixture } = await setUp(
+          { showResetButton: true },
+          INITIAL_URL
+        );
+        control.patchValue(OTHER_URL);
+        await fixture.whenStable();
+
+        present(action(el, 'undo'), 'undo').click();
+        await fixture.whenStable();
+
+        expect(control.value).toBe(INITIAL_URL);
+        expect(action(el, 'undo')).toBeUndefined();
+      });
+    });
+
+    describe('showing the actions', () => {
+      it('is on hover or focus by default', async () => {
+        const { el } = await setUp({}, INITIAL_URL);
+
+        expect(query(el, '.image-box').classList).not.toContain(
+          'actions-always'
+        );
+      });
+
+      it('is permanent with actionsVisibility always', async () => {
+        const { el } = await setUp(
+          { actionsVisibility: 'always' },
+          INITIAL_URL
+        );
+
+        expect(query(el, '.image-box').classList).toContain('actions-always');
+      });
+    });
+
+    describe('inline variant', () => {
+      const compress = imageCompression as unknown as jest.Mock;
+      const selectedFiles = () =>
+        ({
+          0: new File(['pixels'], 'photo.png', { type: 'image/png' }),
+          length: 1,
+        } as unknown as FileList);
+
+      it('has no mat-form-field, unlike the field variant', async () => {
+        const field = await setUp({}, INITIAL_URL);
+        const inline = await setUp({ variant: 'inline' }, INITIAL_URL);
+
+        expect(maybe(field.el, 'mat-form-field')).toBeTruthy();
+        expect(maybe(inline.el, 'mat-form-field')).toBeNull();
+        expect(maybe(inline.el, 'mat-label')).toBeNull();
+        expect(query(inline.el, '.image-box').classList).toContain(
+          'inline-box'
+        );
+      });
+
+      it('sizes the box from imagePreviewHeight, or from aspectRatio when set', async () => {
+        const byHeight = await setUp(
+          { variant: 'inline', imagePreviewHeight: '180px' },
+          INITIAL_URL
+        );
+        const byRatio = await setUp(
+          {
+            variant: 'inline',
+            imagePreviewHeight: '180px',
+            aspectRatio: 16 / 9,
+          },
+          INITIAL_URL
+        );
+
+        const heightBox = query(byHeight.el, '.image-box');
+        expect(heightBox.style.height).toBe('180px');
+        expect(heightBox.style.getPropertyValue('aspect-ratio')).toBe('');
+        const ratioBox = query(byRatio.el, '.image-box');
+        expect(ratioBox.style.height).toBe('');
+        expect(ratioBox.style.getPropertyValue('aspect-ratio')).toBe(
+          String(16 / 9)
+        );
+      });
+
+      it('sizes an empty dropzone the same way', async () => {
+        const { el } = await setUp({ variant: 'inline', aspectRatio: 3 });
+
+        const box = query(el, '.image-box');
+        expect(box.classList).toContain('inline-box');
+        expect(box.style.getPropertyValue('aspect-ratio')).toBe('3');
+        expect(maybe(el, '.drop-container')).toBeTruthy();
+      });
+
+      it('leaves the field variant sizing alone, aspectRatio included', async () => {
+        const { el } = await setUp({ aspectRatio: 3 }, INITIAL_URL);
+
+        const box = query(el, '.image-box');
+        expect(box.style.getPropertyValue('aspect-ratio')).toBe('');
+        expect(box.classList).not.toContain('inline-box');
+        expect(box.classList).toContain('fitted');
+      });
+
+      it('hides the label by default and shows it with showLabel', async () => {
+        const hidden = await setUp({ variant: 'inline' }, INITIAL_URL);
+        const shown = await setUp(
+          { variant: 'inline', showLabel: true },
+          INITIAL_URL
+        );
+
+        expect(hidden.el.querySelector('.inline-label')).toBeNull();
+        expect(hidden.el.textContent).not.toContain('Avatar');
+        expect(query(shown.el, '.inline-label').textContent?.trim()).toBe(
+          'Avatar'
+        );
+      });
+
+      it('names the actions, and the empty field buttons, after the label even when it is hidden', async () => {
+        const filled = await setUp(
+          { variant: 'inline', showResetButton: true },
+          INITIAL_URL
+        );
+        filled.control.patchValue(OTHER_URL);
+        await filled.fixture.whenStable();
+        const empty = await setUp({ variant: 'inline' });
+
+        const names = Array.from(
+          filled.el.querySelectorAll('.actions button')
+        ).map((button) => button.getAttribute('aria-label'));
+        expect(names).toEqual([
+          'Change image Avatar',
+          'Remove image Avatar',
+          'Undo changes Avatar',
+        ]);
+        expect(
+          query(empty.el, '.drop-container button').getAttribute('aria-label')
+        ).toContain('Avatar');
+      });
+
+      it('shows a placeholder as in the field variant', async () => {
+        const { el, control } = await setUp({
+          variant: 'inline',
+          placeholderImageUrl: PLACEHOLDER_URL,
+        });
+
+        expect(query(el, '.image-button img').getAttribute('src')).toBe(
+          PLACEHOLDER_URL
+        );
+        expect(control.value).toBeNull();
+        expect(maybe(el, '.drop-container')).toBeNull();
+      });
+
+      it('shows a required error under the box once the control is touched', async () => {
+        const { el, control, fixture } = await setUp(
+          { variant: 'inline' },
+          undefined,
+          [Validators.required]
+        );
+        expect(maybe(el, 'p.tft-control-error')).toBeNull();
+
+        control.markAsTouched();
+        control.updateValueAndValidity();
+        await fixture.whenStable();
+
+        const error = query(el, 'p.tft-control-error');
+        expect(error.textContent).toContain('required');
+        // under the box, inside the field's own root
+        const root = query(el, '.inline-field');
+        expect(root.contains(error)).toBe(true);
+        const box = query(el, '.ui-container');
+        expect(
+          box.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy();
+      });
+
+      it('shows the hint under the box until there is an error', async () => {
+        const { el, control, fixture } = await setUp(
+          { variant: 'inline', hint: 'Max 5 MB' },
+          undefined,
+          [Validators.required]
+        );
+        expect(query(el, '.inline-hint').textContent).toContain('Max 5 MB');
+
+        control.markAsTouched();
+        control.updateValueAndValidity();
+        await fixture.whenStable();
+
+        expect(maybe(el, '.inline-hint')).toBeNull();
+        expect(maybe(el, 'p.tft-control-error')).toBeTruthy();
+      });
+
+      it('reserves the line under the box only when there is a hint or a validator', async () => {
+        const plain = await setUp({ variant: 'inline' }, INITIAL_URL);
+        const withHint = await setUp(
+          { variant: 'inline', hint: 'Max 5 MB' },
+          INITIAL_URL
+        );
+        const withValidator = await setUp(
+          { variant: 'inline', validators: [Validators.required] },
+          INITIAL_URL
+        );
+
+        expect(query(plain.el, '.inline-field').classList).not.toContain(
+          'inline-reserved'
+        );
+        expect(query(withHint.el, '.inline-field').classList).toContain(
+          'inline-reserved'
+        );
+        expect(query(withValidator.el, '.inline-field').classList).toContain(
+          'inline-reserved'
+        );
+      });
+
+      it('marks the box invalid once the control is invalid and touched, not before', async () => {
+        const { el, control, fixture } = await setUp(
+          { variant: 'inline', placeholderImageUrl: PLACEHOLDER_URL },
+          undefined,
+          [Validators.required]
+        );
+        expect(query(el, '.image-box').classList).not.toContain('invalid');
+
+        control.markAsTouched();
+        control.updateValueAndValidity();
+        await fixture.whenStable();
+
+        expect(query(el, '.image-box').classList).toContain('invalid');
+      });
+
+      it('marks the dropzone invalid too, and clears the mark when an image is set', async () => {
+        const { el, control, fixture } = await setUp(
+          { variant: 'inline' },
+          undefined,
+          [Validators.required]
+        );
+        control.markAsTouched();
+        control.updateValueAndValidity();
+        await fixture.whenStable();
+        expect(query(el, '.image-box').classList).toContain('invalid');
+
+        control.setValue(INITIAL_URL);
+        await fixture.whenStable();
+
+        expect(query(el, '.image-box').classList).not.toContain('invalid');
+      });
+
+      it('does not mark the box invalid while an image is processing', async () => {
+        compress.mockReset();
+        compress.mockImplementation(() => new Promise<File>(() => undefined));
+        const { el, component, fixture } = await setUp(
+          {
+            variant: 'inline',
+            compressImage: true,
+            targetCompressedImageFileSizeMb: 0,
+            minCompressionThresholdMb: 0,
+          },
+          undefined,
+          [Validators.required]
+        );
+
+        component.filesChanged(selectedFiles());
+        await fixture.whenStable();
+
+        expect(query(el, '.image-box').classList).not.toContain('invalid');
+      });
+
+      describe('while processing', () => {
+        beforeEach(() => {
+          compress.mockReset();
+          compress.mockImplementation(() => new Promise<File>(() => undefined));
+        });
+        const compressing = {
+          variant: 'inline',
+          compressImage: true,
+          targetCompressedImageFileSizeMb: 0,
+          minCompressionThresholdMb: 0,
+        } as const;
+
+        it('keeps the box and puts a scrim with the progress indicator over the placeholder', async () => {
+          const { el, component, fixture } = await setUp({
+            ...compressing,
+            placeholderImageUrl: PLACEHOLDER_URL,
+          });
+
+          component.filesChanged(selectedFiles());
+          await fixture.whenStable();
+
+          const box = query(el, '.image-box');
+          expect(query(box, '.processing-scrim')).toBeTruthy();
+          expect(
+            query(box, '.processing-scrim mat-progress-spinner')
+          ).toBeTruthy();
+          expect(query(box, '[data-testid="image-processing"]')).toBe(
+            query(box, '.processing-scrim')
+          );
+          // a status region announces its text, so the file name is text in it, not an aria-label
+          expect(query(box, '.processing-scrim').textContent?.trim()).toBe(
+            'Compressing: photo.png'
+          );
+          // the placeholder is still there, under the scrim
+          expect(query(box, 'img').getAttribute('src')).toBe(PLACEHOLDER_URL);
+          expect(maybe(el, 'crispr-selected-file')).toBeNull();
+        });
+
+        it('keeps the dropzone under the scrim, and out of reach', async () => {
+          const { el, component, fixture } = await setUp(compressing);
+
+          component.filesChanged(selectedFiles());
+          await fixture.whenStable();
+
+          expect(query(el, '.image-box .processing-scrim')).toBeTruthy();
+          const dropzone = query(el, '.drop-container');
+          expect(dropzone.closest('[inert]')).toBeTruthy();
+        });
+
+        const flush = async (fixture: ComponentFixture<unknown>) => {
+          await fixture.whenStable();
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          await fixture.whenStable();
+        };
+
+        it('keeps the image that was there under the scrim, though the control is cleared', async () => {
+          const { el, control, component, fixture } = await setUp(
+            { ...compressing, placeholderImageUrl: PLACEHOLDER_URL },
+            INITIAL_URL
+          );
+
+          component.filesChanged(selectedFiles());
+          await fixture.whenStable();
+
+          expect(control.value).toBeNull();
+          const box = query(el, '.image-box');
+          expect(query(box, '.processing-scrim')).toBeTruthy();
+          expect(query(box, 'img').getAttribute('src')).toBe(INITIAL_URL);
+          expect(box.querySelectorAll('img').length).toBe(1);
+          // the box is the same one: no placeholder or dropzone replaced it
+          expect(maybe(el, '.drop-container')).toBeNull();
+        });
+
+        it('falls back to the placeholder when processing fails', async () => {
+          const { el, component, fixture } = await setUp(
+            { ...compressing, placeholderImageUrl: PLACEHOLDER_URL },
+            INITIAL_URL
+          );
+          compress.mockImplementation(() => Promise.reject(new Error('bad')));
+
+          component.filesChanged(selectedFiles());
+          await flush(fixture);
+
+          expect(maybe(el, '.processing-scrim')).toBeNull();
+          expect(query(el, '.image-box img').getAttribute('src')).toBe(
+            PLACEHOLDER_URL
+          );
+        });
+
+        it('falls back to the dropzone when processing fails and there is no placeholder', async () => {
+          const { el, component, fixture } = await setUp(
+            compressing,
+            INITIAL_URL
+          );
+          compress.mockImplementation(() => Promise.reject(new Error('bad')));
+
+          component.filesChanged(selectedFiles());
+          await flush(fixture);
+
+          expect(maybe(el, '.image-box img')).toBeNull();
+          expect(maybe(el, '.drop-container')).toBeTruthy();
+        });
+
+        it('shows the new image once it is processed, with no placeholder in between', async () => {
+          const { el, component, fixture } = await setUp(
+            { ...compressing, placeholderImageUrl: PLACEHOLDER_URL },
+            INITIAL_URL
+          );
+          const seen: (string | null)[] = [];
+          const observer = new MutationObserver(() =>
+            seen.push(
+              el.querySelector('.image-box img')?.getAttribute('src') ?? null
+            )
+          );
+          observer.observe(el, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+          });
+          compress.mockImplementation(async () => new File(['x'], 'photo.png'));
+
+          component.filesChanged(selectedFiles());
+          await flush(fixture);
+          observer.disconnect();
+
+          expect(query(el, '.image-box img').getAttribute('src')).toBe(
+            'data:image/png;base64,AA'
+          );
+          expect(seen).not.toContain(PLACEHOLDER_URL);
+          expect(seen).not.toContain(null);
+        });
+
+        it('does not bring the image back after it is cleared', async () => {
+          const { el, component, fixture } = await setUp(
+            { ...compressing, placeholderImageUrl: PLACEHOLDER_URL },
+            INITIAL_URL
+          );
+
+          component.clearFileInput();
+          await fixture.whenStable();
+
+          expect(query(el, '.image-box img').getAttribute('src')).toBe(
+            PLACEHOLDER_URL
+          );
+        });
+
+        it('marks the field as processing, so the control error ("please wait") is hidden behind the scrim', async () => {
+          const { el, component, fixture } = await setUp(compressing);
+
+          expect(query(el, '.inline-field').classList).not.toContain(
+            'inline-processing'
+          );
+          component.filesChanged(selectedFiles());
+          await fixture.whenStable();
+
+          expect(query(el, '.inline-field').classList).toContain(
+            'inline-processing'
+          );
+        });
+
+        it('removes the scrim, and shows the failure under the box as an error, when processing fails', async () => {
+          const { el, component, fixture } = await setUp(compressing);
+          compress.mockImplementation(() => Promise.reject(new Error('bad')));
+
+          component.filesChanged(selectedFiles());
+          await fixture.whenStable();
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          await fixture.whenStable();
+
+          expect(maybe(el, '.processing-scrim')).toBeNull();
+          expect(query(el, 'p.tft-control-error').textContent).toContain(
+            'photo.png'
+          );
+          // shown once, by the control error
+          expect(el.textContent?.split('photo.png').length).toBe(2);
+        });
       });
     });
   });
@@ -263,6 +1043,22 @@ describe('ImageUploadFieldComponent', () => {
       fail(new Error('boom'));
       await flush();
 
+      expect(errorText()).toBe(
+        'Unable to process "photo.png". Please try a different image.'
+      );
+    });
+
+    it('shows the failure message once, as the control error', async () => {
+      await setUp();
+      component.filesChanged(files());
+
+      fail(new Error('boom'));
+      await flush();
+
+      const el = fixture.nativeElement as HTMLElement;
+      expect(
+        el.textContent?.split('Unable to process "photo.png"').length
+      ).toBe(2);
       expect(errorText()).toBe(
         'Unable to process "photo.png". Please try a different image.'
       );

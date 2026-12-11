@@ -268,7 +268,17 @@ interface ImageUploadFieldConfig extends CrisprControlConfig, MatFieldProperties
   processingStateChange?: (state: ImageProcessingState, parentGroup: FormGroup) => void;
   acceptedTypes: string;
   fileName?: string;
-  showClearFilesButton?: boolean;
+  variant?: 'field' | 'inline'; // 'inline': no form field frame; the box fills its container's width, the image covers it, the label is hidden (still names the buttons) unless showLabel, hint and errors are in a line under the box (it takes space only with a hint or validators), processing shows a scrim over the box and the image that was there. CSS: --crispr-image-upload-radius (default --mat-sys-corner-medium), --crispr-image-upload-actions-inset (default 8px). Default 'field'
+  aspectRatio?: number; // inline only for now: width / height of the box, e.g. 16 / 9 (CSS aspect-ratio). Sizes the box, does not crop the file. Without it the box height is imagePreviewHeight
+  showLabel?: boolean; // inline only: show the label above the box. Default false
+  showClearFilesButton?: boolean; // Show the Clear action over a set image. Default true
+  showResetButton?: boolean; // Show the Reset action while there is an initial value and the control's value differs from it. Default false
+  actionsVisibility?: 'hover' | 'always'; // When the edit/clear/reset actions show over the image: on hover or keyboard focus (always visible without hover), or permanently. Default 'hover'
+  placeholderImageUrl?: string; // Image shown while the field has none, instead of the dropzone. A button that opens the file picker; never the control's value
+  editButtonText?: string; // Text of the edit action and its accessible name (with the label). Default 'Change image'
+  selectButtonText?: string; // Text of the Select button of an empty field without a placeholder. Default 'Select image'
+  clearFilesButtonText?: string; // Default 'Remove image'
+  resetFilesButtonText?: string; // Default 'Undo changes'
   dropZoneText?: string;
   compressImage?: boolean;
   targetCompressedImageFileSizeMb?: number;

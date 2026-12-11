@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   ElementRef,
   inject,
   OnInit,
@@ -21,6 +22,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer } from '@angular/platform-browser';
 import imageCompression from 'browser-image-compression';
@@ -72,6 +75,8 @@ interface ProcessedImage {
     MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
+    MatProgressSpinnerModule,
+    MatTooltipModule,
     SelectedFileComponent,
     FileDropzoneDirective,
     ControlErrorContainerDirective,
@@ -96,11 +101,16 @@ export class ImageUploadFieldComponent
   override defaultConfig: Partial<ImageUploadFieldConfig> = {
     // allowMultipleFiles: false,
     acceptedTypes: 'image/*',
-    dropZoneText: 'DROP FILE HERE',
-    selectButtonText: 'SELECT',
+    dropZoneText: 'Drop an image here',
+    selectButtonText: 'Select image',
     showClearFilesButton: true,
-    clearFilesButtonText: 'CLEAR',
-    resetFilesButtonText: 'RESET',
+    showResetButton: false,
+    variant: 'field',
+    showLabel: false,
+    actionsVisibility: 'hover',
+    editButtonText: 'Change image',
+    clearFilesButtonText: 'Remove image',
+    resetFilesButtonText: 'Undo changes',
     imagePreviewHeight: '250px',
     compressImage: false,
     targetCompressedImageFileSizeMb: 0.4,
@@ -342,6 +352,59 @@ export class ImageUploadFieldComponent
   readonly fileInputRef =
     viewChild.required<ElementRef<HTMLInputElement>>('fileInput');
 
+  /** Whether the field is laid out without a form field, see `ImageUploadFieldConfig.variant` */
+  readonly isInline = computed(() => this.config().variant === 'inline');
+
+  /** The inline box's height: `imagePreviewHeight`, unless `aspectRatio` sizes it */
+  readonly inlineBoxHeight = computed(() =>
+    this.aspectRatioStyle() ? null : this.config().imagePreviewHeight ?? null
+  );
+
+  /** The CSS `aspect-ratio` of the inline box, null without a usable `aspectRatio` */
+  readonly aspectRatioStyle = computed(() => {
+    const ratio = this.config().aspectRatio;
+    return ratio !== undefined && Number.isFinite(ratio) && ratio > 0
+      ? String(ratio)
+      : null;
+  });
+
+  /**
+   * The image the inline variant shows: what `imageSrcUrl$` emits, except that the image that was there is kept
+   * while a new one processes, and while the processed file's url is still being made, instead of dropping to the
+   * placeholder or the dropzone for a moment. It is for display only and is never the control's value. It is
+   * cleared by a clear, a failure, or any other change that leaves the field without an image.
+   */
+  readonly displayedSrc = signal<string | null>(null);
+
+  /** Whether the line under an inline box takes space: only when a hint or an error is expected there */
+  readonly reserveMessages = computed(
+    () => !!this.config().hint || (this.config().validators?.length ?? 0) > 0
+  );
+
+  /**
+   * Whether the inline box shows the error state, as a form field's outline turns to the error colour: the
+   * control is invalid and touched. Not while an image processes, when the control is invalid on purpose.
+   */
+  readonly showErrorState = computed(
+    () =>
+      !this.controlValid() &&
+      this.controlTouched() &&
+      this.processingState() !== 'processing'
+  );
+
+  /**
+   * Whether the Reset action shows: it is enabled in the config, the field has an initial value and the
+   * control's current value is no longer that value
+   */
+  readonly canReset = computed(() => {
+    const initialValue = this.value();
+    return (
+      !!this.config().showResetButton &&
+      !!initialValue &&
+      this.controlValue() !== initialValue
+    );
+  });
+
   // set in ngOnInit
   disabled$: Observable<boolean> | undefined;
 
@@ -371,6 +434,16 @@ export class ImageUploadFieldComponent
     control.removeValidators(configValidators);
     control.addValidators(this.imageProcessingValidator);
     control.addValidators(configValidators);
+    this.imageSrcUrl$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((src) => {
+        // no image while one processes, or while the processed file's url is made, keeps the one shown
+        const keep =
+          src === null &&
+          (this.processingState() === 'processing' ||
+            control.value instanceof File);
+        if (!keep) this.displayedSrc.set(src);
+      });
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
       this.inputImageFileSubject.complete();
@@ -405,6 +478,11 @@ export class ImageUploadFieldComponent
       });
       this.inputImageFileSubject.next(imageFile);
     }
+  }
+
+  /** Opens the browser's file picker */
+  openFilePicker(): void {
+    this.fileInputRef().nativeElement.click();
   }
 
   clearFileInput(): void {

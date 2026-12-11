@@ -1,7 +1,7 @@
 :host {
-
   ::ng-deep .mat-mdc-form-field {
-    .mat-mdc-form-field-infix {
+    // the outline's label sits on the border, but the fill's floats inside the field and needs its room
+    &.mat-form-field-appearance-outline .mat-mdc-form-field-infix {
       padding-top: 0;
     }
     .mat-button-wrapper {
@@ -26,51 +26,322 @@
       crispr-selected-file {
         width: 100%;
       }
-      .drop-container{
-        display: flex;
-        box-sizing: border-box;
-        flex-direction: column;
-        align-items: center;
-        border: 3px dashed gray;
-        height: 100%;
-        width: 100%;
-        align-content: center;
-        justify-content: center;
-        border-radius: 8px;
-        .drop-icon {
-          height: 32px;
-          width: 32px;
-          font-size: 36px;
-        }
-        .mat-h2 {
-          margin: 0;
-        }
-      }
-      .processing-failed {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        margin: 8px 0 0;
-        color: var(--mat-sys-error, #b3261e);
-      }
-      img {
-        height: inherit;
-        max-width: 100%;
-      }
-    }
-    .button-container {
-      display: flex;
-      flex-direction: var(--image-upload-button-container-direction);
-      justify-content: flex-end;
-      button {
-        margin-left: 8px;
-      }
-
     }
   }
-  input {
+}
+
+// The image box. Nothing in here depends on mat-form-field.
+.image-preview {
+  width: 100%;
+}
+
+.image-box {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  border-radius: var(--mat-sys-corner-medium, 12px);
+  overflow: hidden;
+
+  // An image (or the placeholder) sizes the box: it hugs the image, so the corners, the actions
+  // and the drop target are the image's own. The dropzone and the processing state fill the width.
+  &.fitted {
+    width: fit-content;
+    max-width: 100%;
+  }
+
+  .drop-container {
+    display: flex;
+    box-sizing: border-box;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 100%;
+    width: 100%;
+    padding: 16px;
+    border: 2px dashed var(--mat-sys-outline-variant, #cac4d0);
+    border-radius: inherit;
+    color: var(--mat-sys-on-surface-variant, #49454f);
+
+    .drop-icon {
+      width: 40px;
+      height: 40px;
+      font-size: 40px;
+      color: var(--mat-sys-on-surface-variant, #49454f);
+    }
+
+    // the text is shown as configured: no text-transform
+    .drop-text {
+      margin: 0;
+      font-family: var(--mat-sys-title-medium-font, inherit);
+      font-size: var(--mat-sys-title-medium-size, 1rem);
+      line-height: var(--mat-sys-title-medium-line-height, 1.5rem);
+      font-weight: var(--mat-sys-title-medium-weight, 500);
+      letter-spacing: var(--mat-sys-title-medium-tracking, 0.009375em);
+      color: var(--mat-sys-on-surface-variant, #49454f);
+      text-align: center;
+    }
+
+    .button-container {
+      display: flex;
+      flex-direction: var(--image-upload-button-container-direction, row);
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 4px;
+    }
+  }
+
+  // The image, or the placeholder, is a click target for a mouse or a finger. It is not a tab stop and
+  // is hidden from assistive technology: the edit action does the same for the keyboard and screen readers.
+  .image-button {
+    display: block;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+    }
+
+    img {
+      display: block;
+      width: auto;
+      max-width: 100%;
+      object-fit: contain;
+    }
+  }
+
+  // The actions float over the image's top-right corner, on a tonal surface so they read over any image.
+  // Hidden actions are transparent and ignore the pointer, but stay focusable: the first Tab reaches the edit
+  // action and :focus-within reveals the rest.
+  .actions {
     position: absolute;
-    max-height: 0;
-    visibility: hidden;
+    top: var(--crispr-image-upload-actions-inset, 8px);
+    right: var(--crispr-image-upload-actions-inset, 8px);
+    display: flex;
+    gap: 4px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms ease-in-out;
+
+    button {
+      background-color: var(--mat-sys-surface-container, #f3edf7);
+      color: var(--mat-sys-on-surface-variant, #49454f);
+      --mat-icon-button-icon-color: var(--mat-sys-on-surface-variant, #49454f);
+      --mat-icon-button-state-layer-color: var(
+        --mat-sys-on-surface-variant,
+        #49454f
+      );
+      box-shadow: var(--mat-sys-level1, 0 1px 3px rgb(0 0 0 / 30%));
+
+      // the state layer alone is too faint over an image, so keyboard focus gets a ring
+      &:focus-visible {
+        outline: 2px solid var(--mat-sys-secondary, #625b71);
+        outline-offset: 2px;
+      }
+    }
+  }
+
+  &:hover .actions,
+  &:focus-within .actions,
+  &.actions-always .actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  // no pointer to hover with: the actions are always there, small, in the corner
+  @media (hover: none) {
+    .actions {
+      opacity: 1;
+      pointer-events: auto;
+      transition: none;
+      gap: 2px;
+
+      button {
+        --mat-icon-button-state-layer-size: 32px;
+        --mat-icon-button-icon-size: 18px;
+        width: 32px;
+        height: 32px;
+        padding: 7px;
+      }
+    }
+  }
+}
+
+// The inline variant: no form field. The box fills the width of its container and the image covers it. Its
+// height is set by the template, from aspectRatio or imagePreviewHeight. Set --crispr-image-upload-radius for
+// other corners (0 in a card that clips its own) and --crispr-image-upload-actions-inset to move the actions.
+.image-box.inline-box {
+  width: 100%;
+  border-radius: var(
+    --crispr-image-upload-radius,
+    var(--mat-sys-corner-medium, 12px)
+  );
+
+  .box-content,
+  .image-button {
+    width: 100%;
+    height: 100%;
+  }
+
+  .image-button img {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: cover;
+  }
+}
+
+// The error state, as a form field's outline turns to the error colour: the dropzone's border does, and an
+// image or placeholder gets a ring over it.
+.image-box.inline-box.invalid {
+  .drop-container {
+    border-color: var(--mat-sys-error, #b3261e);
+  }
+
+  &:not(.dropzone-box)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    border: 2px solid var(--mat-sys-error, #b3261e);
+    border-radius: inherit;
+    pointer-events: none;
+  }
+}
+
+// while processing, the scrim covers the image (or placeholder, or dropzone) and the box keeps its size
+.processing-scrim {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(
+    in srgb,
+    var(--mat-sys-surface, #fef7ff) 70%,
+    transparent
+  );
+}
+
+.inline-field {
+  display: block;
+
+  .ui-container .image-preview {
+    margin: 0;
+  }
+
+  // the label is styled like a floated form field label (and like the button group's) of the same appearance
+  .inline-label {
+    display: block;
+    margin-bottom: 4px;
+    color: var(
+      --mat-form-field-filled-label-text-color,
+      var(--mat-sys-on-surface-variant, rgba(0, 0, 0, 0.6))
+    );
+    font-family: var(
+      --mat-form-field-filled-label-text-font,
+      var(--mat-sys-body-large-font)
+    );
+    font-size: calc(
+      var(
+          --mat-form-field-filled-label-text-size,
+          var(--mat-sys-body-large-size, 16px)
+        ) * 0.75
+    );
+    font-weight: var(
+      --mat-form-field-filled-label-text-weight,
+      var(--mat-sys-body-large-weight)
+    );
+    letter-spacing: var(
+      --mat-form-field-filled-label-text-tracking,
+      var(--mat-sys-body-large-tracking)
+    );
+  }
+
+  .inline-label-outline {
+    color: var(
+      --mat-form-field-outlined-label-text-color,
+      var(--mat-sys-on-surface-variant, rgba(0, 0, 0, 0.6))
+    );
+    font-family: var(
+      --mat-form-field-outlined-label-text-font,
+      var(--mat-sys-body-large-font)
+    );
+    font-size: calc(
+      var(
+          --mat-form-field-outlined-label-text-size,
+          var(--mat-sys-body-large-size, 16px)
+        ) * 0.75
+    );
+    font-weight: var(
+      --mat-form-field-outlined-label-text-weight,
+      var(--mat-sys-body-large-weight)
+    );
+    letter-spacing: var(
+      --mat-form-field-outlined-label-text-tracking,
+      var(--mat-sys-body-large-tracking)
+    );
+  }
+
+  // The line under the box for the hint and the error. A field with a hint or validators reserves 16px for it,
+  // and the error component pulls itself up into it, so content below does not jump when an error appears (the
+  // hint hides then). Any other field reserves nothing: a cover image carries no blank strip, and the rare
+  // processing failure pushes the content below down.
+  &.inline-reserved .inline-messages {
+    min-height: 16px;
+    margin-top: 4px;
+  }
+
+  // the scrim already says it: the "please wait" error would only push the content below down
+  &.inline-processing ::ng-deep .tft-control-error {
+    display: none;
+  }
+
+  &:not(.inline-reserved) ::ng-deep .tft-control-error {
+    margin: 4px 0 0;
+  }
+
+  .inline-hint {
+    margin: 0;
+    color: var(
+      --mat-form-field-subscript-text-color,
+      var(--mat-sys-on-surface-variant, rgba(0, 0, 0, 0.6))
+    );
+    font-family: var(
+      --mat-form-field-subscript-text-font,
+      var(--mat-sys-body-small-font)
+    );
+    font-size: var(
+      --mat-form-field-subscript-text-size,
+      var(--mat-sys-body-small-size, 12px)
+    );
+    line-height: var(
+      --mat-form-field-subscript-text-line-height,
+      var(--mat-sys-body-small-line-height, 16px)
+    );
+  }
+
+  // the error is in the control-error component's own view, and has a form field's 12px indent
+  ::ng-deep .tft-control-error {
+    padding-left: 0;
+  }
+}
+
+// the file input and the matInput that anchors the control are both hidden
+input {
+  position: absolute;
+  max-height: 0;
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .image-box .actions {
+    transition: none;
   }
 }

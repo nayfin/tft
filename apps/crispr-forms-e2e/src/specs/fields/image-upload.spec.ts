@@ -101,17 +101,17 @@ test.describe('Image Upload Field processing state', () => {
     await expect(
       page.locator('[data-testid="files-changed-log"] li')
     ).toHaveCount(0);
-    await expect(
-      getMatFormField(page, FIELD).locator(
-        '[data-testid="image-processing-failed"]'
-      )
-    ).toContainText('bad.jpg');
-    // the field's own error message is displayed as well
+    // the failure shows once, as the control error
     await expect(
       page.locator(
         `crispr-image-upload-field:has([data-testid="${FIELD}"]) p.tft-control-error`
       )
-    ).toContainText('Unable to process');
+    ).toContainText('Unable to process "bad.jpg"');
+    await expect(
+      page.locator(
+        `crispr-image-upload-field:has([data-testid="${FIELD}"]) :is(p, span, div):text("Unable to process")`
+      )
+    ).toHaveCount(1);
 
     // selecting a valid image recovers the field
     const image = await createImage(page, COMPRESSIBLE_SIZE);
@@ -134,8 +134,8 @@ test.describe('Image Upload Field processing state', () => {
       page.locator('[data-testid="files-changed-log"] li')
     ).toHaveText(/^good\.png:\d+$/);
     await expect(
-      getMatFormField(page, FIELD).locator(
-        '[data-testid="image-processing-failed"]'
+      page.locator(
+        `crispr-image-upload-field:has([data-testid="${FIELD}"]) p.tft-control-error`
       )
     ).toHaveCount(0);
     await expect(getMatFormField(page, FIELD).locator('img')).toBeVisible();
@@ -267,8 +267,10 @@ test.describe('Image Upload Field preview with an initial value', () => {
     });
 
     await expect(
-      initialField(page).locator('[data-testid="image-processing-failed"]')
-    ).toBeVisible();
+      page.locator(
+        `crispr-image-upload-field:has([data-testid="${INITIAL_FIELD}"]) p.tft-control-error`
+      )
+    ).toContainText('Unable to process "bad.jpg"');
     await expect(initialPreview(page)).toHaveCount(0);
     await expect(initialField(page).locator('.drop-container')).toBeVisible();
   });
@@ -399,5 +401,478 @@ test.describe('Image Upload Field form processing state', () => {
       timeout: 30000,
     });
     await expect(saveButton(page)).toBeEnabled();
+  });
+});
+
+test.describe('Image Upload Field layout', () => {
+  const field = (page: Page, name: string) => getMatFormField(page, name);
+  const imageButton = (page: Page, name: string) =>
+    field(page, name).locator('.image-button');
+  const actions = (page: Page, name: string) =>
+    field(page, name).locator('.actions');
+  const action = (page: Page, name: string, label: string) =>
+    field(page, name).getByRole('button', { name: label, exact: true });
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/crispr-forms-demo/fields/image-upload');
+    await expect(field(page, 'emptyOutline')).toBeVisible();
+  });
+
+  test('an empty field without a placeholder has the dropzone and a Select button, and nothing to edit or clear', async ({
+    page,
+  }) => {
+    await expect(
+      field(page, 'emptyOutline').locator('.drop-container')
+    ).toBeVisible();
+    await expect(
+      action(
+        page,
+        'emptyOutline',
+        'Select image Empty, no placeholder (outline)'
+      )
+    ).toBeVisible();
+    await expect(imageButton(page, 'emptyOutline')).toHaveCount(0);
+    await expect(actions(page, 'emptyOutline')).toHaveCount(0);
+  });
+
+  test('an empty field with a placeholder shows it as a button, without a Select or Clear button', async ({
+    page,
+  }) => {
+    const name = 'placeholderOutline';
+    const label = 'Empty, with a placeholder (outline)';
+    await expect(imageButton(page, name).locator('img')).toHaveAttribute(
+      'src',
+      /image-upload-placeholder\.svg$/
+    );
+    // the image is a click target only; the edit action is the one named button that opens the picker
+    await expect(imageButton(page, name)).toHaveAttribute(
+      'aria-hidden',
+      'true'
+    );
+    await expect(imageButton(page, name)).toHaveAttribute('tabindex', '-1');
+    await expect(
+      field(page, name).getByRole('button', { name: `Change image ${label}` })
+    ).toHaveCount(1);
+    await expect(field(page, name).locator('.button-container')).toHaveCount(0);
+    await expect(
+      field(page, name).getByRole('button', { name: `Select image ${label}` })
+    ).toHaveCount(0);
+    await expect(
+      field(page, name).getByRole('button', { name: `Remove image ${label}` })
+    ).toHaveCount(0);
+  });
+
+  for (const name of ['placeholderOutline', 'filledFill']) {
+    test(`${name}: the actions are hidden until the image is hovered`, async ({
+      page,
+    }) => {
+      await expect(actions(page, name)).toHaveCSS('opacity', '0');
+      await expect(actions(page, name)).toHaveCSS('pointer-events', 'none');
+      await imageButton(page, name).hover();
+      await expect(actions(page, name)).toHaveCSS('opacity', '1');
+      await expect(actions(page, name)).toHaveCSS('pointer-events', 'auto');
+      // moving away hides them again
+      await page.mouse.move(0, 0);
+      await expect(actions(page, name)).toHaveCSS('opacity', '0');
+    });
+
+    test(`${name}: keyboard focus reaches the edit action first and reveals the actions`, async ({
+      page,
+    }) => {
+      await expect(actions(page, name)).toHaveCSS('opacity', '0');
+      // Tab through the page, as a keyboard user would, until focus is in this field's actions
+      await page.locator('body').click({ position: { x: 0, y: 0 } });
+      const edit = actions(page, name).getByRole('button').first();
+      for (let i = 0; i < 40; i++) {
+        await page.keyboard.press('Tab');
+        if (await edit.evaluate((el) => el === document.activeElement)) break;
+      }
+      // the image button was not a stop on the way
+      await expect(edit).toBeFocused();
+      await expect(imageButton(page, name)).not.toBeFocused();
+      await expect(actions(page, name)).toHaveCSS('opacity', '1');
+    });
+  }
+
+  test('the image box hugs the image, with the actions in the image corner', async ({
+    page,
+  }) => {
+    const name = 'filledFill';
+    const box = await field(page, name).locator('.image-box').boundingBox();
+    const img = await field(page, name).locator('.image-box img').boundingBox();
+    const actionsBox = await actions(page, name).boundingBox();
+    expect(box).not.toBeNull();
+    expect(Math.abs(box.width - img.width)).toBeLessThan(2);
+    expect(Math.abs(box.height - img.height)).toBeLessThan(2);
+    // the actions are inside the image, near its top-right corner
+    expect(actionsBox.x + actionsBox.width).toBeLessThanOrEqual(
+      img.x + img.width
+    );
+    expect(actionsBox.x + actionsBox.width).toBeGreaterThan(
+      img.x + img.width - 24
+    );
+    // and the box is narrower than the field, which the dropzone fills
+    const fieldBox = await field(page, name).boundingBox();
+    expect(box.width).toBeLessThan(fieldBox.width - 100);
+    const drop = await field(page, 'emptyOutline')
+      .locator('.image-box')
+      .boundingBox();
+    const emptyField = await field(page, 'emptyOutline').boundingBox();
+    expect(drop.width).toBeGreaterThan(emptyField.width - 80);
+  });
+
+  test('an empty field without a placeholder offers Reset next to Select once an initial image is cleared', async ({
+    page,
+  }) => {
+    const name = 'resetNoPlaceholder';
+    const label = 'Filled, with Reset, no placeholder (outline)';
+    await imageButton(page, name).hover();
+    await actions(page, name)
+      .getByRole('button', { name: `Remove image ${label}` })
+      .click();
+    const dropzone = field(page, name).locator('.drop-container');
+    await expect(dropzone).toBeVisible();
+    await expect(
+      dropzone.getByRole('button', { name: `Select image ${label}` })
+    ).toBeVisible();
+    await dropzone
+      .getByRole('button', { name: `Undo changes ${label}` })
+      .click();
+    await expect(imageButton(page, name).locator('img')).toHaveAttribute(
+      'src',
+      /image-upload-sample\.svg$/
+    );
+  });
+
+  test('the edit action and the image open the file chooser', async ({
+    page,
+  }) => {
+    const name = 'filledFill';
+    const label = 'Filled (fill)';
+    await imageButton(page, name).hover();
+    const [fromEdit] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      actions(page, name)
+        .getByRole('button', { name: `Change image ${label}` })
+        .click(),
+    ]);
+    expect(fromEdit.isMultiple()).toBe(false);
+
+    const [fromImage] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      imageButton(page, name).click(),
+    ]);
+    expect(fromImage.isMultiple()).toBe(false);
+  });
+
+  test('the placeholder opens the file chooser', async ({ page }) => {
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      imageButton(page, 'placeholderFill').click(),
+    ]);
+    expect(chooser.isMultiple()).toBe(false);
+  });
+
+  test('clearing a filled image brings back the placeholder, and Reset restores the image', async ({
+    page,
+  }) => {
+    const name = 'filledOutline';
+    const label = 'Filled, with Reset (outline)';
+    const image = imageButton(page, name).locator('img');
+    await expect(image).toHaveAttribute('src', /image-upload-sample\.svg$/);
+    // Reset is only offered once the value differs from the initial value
+    await expect(
+      actions(page, name).getByRole('button', { name: `Undo changes ${label}` })
+    ).toHaveCount(0);
+
+    await imageButton(page, name).hover();
+    await actions(page, name)
+      .getByRole('button', { name: `Remove image ${label}` })
+      .click();
+    await expect(image).toHaveAttribute(
+      'src',
+      /image-upload-placeholder\.svg$/
+    );
+
+    await imageButton(page, name).hover();
+    await actions(page, name)
+      .getByRole('button', { name: `Undo changes ${label}` })
+      .click();
+    await expect(image).toHaveAttribute('src', /image-upload-sample\.svg$/);
+    await expect(
+      actions(page, name).getByRole('button', { name: `Undo changes ${label}` })
+    ).toHaveCount(0);
+  });
+
+  test('selecting a file replaces the placeholder, and a file dropped on an image replaces it', async ({
+    page,
+  }) => {
+    const image = await createImage(page, 60);
+    await field(page, 'placeholderFill')
+      .locator('input[type="file"]')
+      .setInputFiles({
+        name: 'small.png',
+        mimeType: 'image/png',
+        buffer: image,
+      });
+    await expect(
+      imageButton(page, 'placeholderFill').locator('img')
+    ).toHaveAttribute('src', /^data:image\/png/);
+
+    // drop onto the filled image
+    await page.evaluate(
+      ({ base64, name }) => {
+        const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+        const transfer = new DataTransfer();
+        transfer.items.add(
+          new File([bytes], 'dropped.png', { type: 'image/png' })
+        );
+        document
+          .querySelector(`[data-testid="${name}"] .image-box`)
+          .dispatchEvent(
+            new DragEvent('drop', {
+              bubbles: true,
+              cancelable: true,
+              dataTransfer: transfer,
+            })
+          );
+      },
+      { base64: image.toString('base64'), name: 'filledFill' }
+    );
+    await expect(
+      imageButton(page, 'filledFill').locator('img')
+    ).toHaveAttribute('src', /^data:image\/png/);
+  });
+});
+
+test.describe('Image Upload Field inline variant', () => {
+  const field = (page: Page, name: string) => getMatFormField(page, name);
+  const box = (page: Page, name: string) =>
+    field(page, name).locator('.image-box');
+  const actions = (page: Page, name: string) =>
+    field(page, name).locator('.actions');
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/crispr-forms-demo/fields/image-upload');
+    await expect(field(page, 'coverImage')).toBeVisible();
+  });
+
+  test('has no form field frame', async ({ page }) => {
+    for (const name of ['coverImage', 'bannerImage', 'inlineRequired']) {
+      await expect(field(page, name).locator('mat-form-field')).toHaveCount(0);
+      await expect(field(page, name).locator('.image-box')).toBeVisible();
+    }
+    // the label is only shown when asked for
+    await expect(
+      field(page, 'coverImage').locator('.inline-label')
+    ).toHaveCount(0);
+    await expect(
+      field(page, 'inlineRequired').locator('.inline-label')
+    ).toHaveText('Photo ID');
+  });
+
+  test('the cover image fills the card width and keeps a 16:9 ratio', async ({
+    page,
+  }) => {
+    const card = await page
+      .locator('[data-testid="inline-card"]')
+      .boundingBox();
+    const cover = await box(page, 'coverImage').boundingBox();
+    expect(Math.abs(cover.width - card.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(cover.height - (cover.width * 9) / 16)).toBeLessThanOrEqual(
+      1
+    );
+    // the image covers the box
+    const img = await box(page, 'coverImage').locator('img').boundingBox();
+    expect(Math.abs(img.width - cover.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(img.height - cover.height)).toBeLessThanOrEqual(1);
+  });
+
+  test('the banner keeps a 3:1 ratio at the width of its container', async ({
+    page,
+  }) => {
+    const banner = await box(page, 'bannerImage').boundingBox();
+    expect(Math.abs(banner.height - banner.width / 3)).toBeLessThanOrEqual(1);
+    const form = await field(page, 'bannerImage').boundingBox();
+    expect(Math.abs(banner.width - form.width)).toBeLessThanOrEqual(1);
+    // an empty field without a placeholder has the same box
+    const required = await box(page, 'inlineRequired').boundingBox();
+    expect(Math.abs(required.height - required.width / 2)).toBeLessThanOrEqual(
+      1
+    );
+  });
+
+  for (const name of ['coverImage', 'bannerImage']) {
+    test(`${name}: the actions show on hover and on keyboard focus`, async ({
+      page,
+    }) => {
+      await expect(actions(page, name)).toHaveCSS('opacity', '0');
+      await box(page, name).hover();
+      await expect(actions(page, name)).toHaveCSS('opacity', '1');
+      await page.mouse.move(0, 0);
+      await expect(actions(page, name)).toHaveCSS('opacity', '0');
+
+      await page.locator('body').click({ position: { x: 0, y: 0 } });
+      const edit = actions(page, name).getByRole('button').first();
+      for (let i = 0; i < 40; i++) {
+        await page.keyboard.press('Tab');
+        if (await edit.evaluate((el) => el === document.activeElement)) break;
+      }
+      await expect(edit).toBeFocused();
+      await expect(actions(page, name)).toHaveCSS('opacity', '1');
+    });
+  }
+
+  test('editing through the file chooser replaces the placeholder, and the actions are named after the label', async ({
+    page,
+  }) => {
+    const name = 'bannerImage';
+    await box(page, name).hover();
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      actions(page, name)
+        .getByRole('button', { name: 'Change image Profile banner' })
+        .click(),
+    ]);
+    const image = await createImage(page, 60);
+    await chooser.setFiles({
+      name: 'banner.png',
+      mimeType: 'image/png',
+      buffer: image,
+    });
+    await expect(box(page, name).locator('img')).toHaveAttribute(
+      'src',
+      /^data:image\/png/
+    );
+    await box(page, name).hover();
+    await expect(
+      actions(page, name).getByRole('button', {
+        name: 'Remove image Profile banner',
+      })
+    ).toBeVisible();
+  });
+
+  test('a required field shows its error under the box on submit, and drops it once an image is selected', async ({
+    page,
+  }) => {
+    const name = 'inlineRequired';
+    await expect(field(page, name).locator('.inline-hint')).toHaveText(
+      'A photo of your ID card'
+    );
+    await expect(field(page, name).locator('p.tft-control-error')).toHaveCount(
+      0
+    );
+
+    await page
+      .getByRole('button', { name: 'SUBMIT', exact: true })
+      .last()
+      .click();
+
+    const error = field(page, name).locator('p.tft-control-error');
+    await expect(error).toBeVisible();
+    await expect(error).toContainText('required');
+    // under the box, and the hint gives way to it
+    const boxBox = await box(page, name).boundingBox();
+    const errorBox = await error.boundingBox();
+    expect(errorBox.y).toBeGreaterThanOrEqual(boxBox.y + boxBox.height - 1);
+    await expect(field(page, name).locator('.inline-hint')).toHaveCount(0);
+
+    const image = await createImage(page, 60);
+    await field(page, name).locator('input[type="file"]').setInputFiles({
+      name: 'id.png',
+      mimeType: 'image/png',
+      buffer: image,
+    });
+    await expect(error).toHaveCount(0);
+  });
+
+  test('keeps the cover image under the scrim while a selected image compresses', async ({
+    page,
+  }) => {
+    const name = 'compressedCover';
+    const root = field(page, name);
+    await expect(root.locator('.image-box img')).toHaveAttribute(
+      'src',
+      /image-upload-sample\.svg$/
+    );
+    // record the image under the box at every DOM change, so a short processing phase can't be missed
+    await page.evaluate((name) => {
+      const root = document.querySelector(`[data-testid="${name}"]`);
+      const log = {
+        withScrim: [] as (string | null)[],
+        all: [] as (string | null)[],
+        errorShown: false,
+      };
+      (window as any).__coverLog = log;
+      new MutationObserver(() => {
+        const src =
+          root.querySelector('.image-box img')?.getAttribute('src') ?? null;
+        log.all.push(src);
+        if (root.querySelector('.processing-scrim')) {
+          log.withScrim.push(src);
+          const error = root.querySelector('.tft-control-error');
+          if (error && getComputedStyle(error).display !== 'none')
+            log.errorShown = true;
+        }
+      }).observe(root, { subtree: true, childList: true, attributes: true });
+    }, name);
+
+    const image = await createImage(page, COMPRESSIBLE_SIZE);
+    await root.locator('input[type="file"]').setInputFiles({
+      name: 'large.png',
+      mimeType: 'image/png',
+      buffer: image,
+    });
+
+    await expect(root.locator('.image-box img')).toHaveAttribute(
+      'src',
+      /^data:image\//,
+      { timeout: 30000 }
+    );
+    const log = await page.evaluate(() => (window as any).__coverLog);
+    // the scrim was shown over the old image, and neither the placeholder nor the dropzone showed in between
+    expect(log.withScrim.length).toBeGreaterThan(0);
+    for (const src of log.withScrim)
+      expect(src).toMatch(/image-upload-sample\.svg$/);
+    for (const src of log.all) expect(src).not.toMatch(/placeholder/);
+    expect(log.all).not.toContain(null);
+    // the "please wait" error is not shown under the box while the scrim is
+    expect(log.errorShown).toBe(false);
+    await expect(root.locator('.processing-scrim')).toHaveCount(0);
+  });
+
+  test('the error state turns the dropzone border to the error colour, and the line under the box is reserved only with a hint or validators', async ({
+    page,
+  }) => {
+    const name = 'inlineRequired';
+    const dropzone = field(page, name).locator('.drop-container');
+    const before = await dropzone.evaluate(
+      (el) => getComputedStyle(el).borderTopColor
+    );
+
+    await page
+      .getByRole('button', { name: 'SUBMIT', exact: true })
+      .last()
+      .click();
+    await expect(
+      field(page, name).locator('p.tft-control-error')
+    ).toBeVisible();
+
+    await expect(field(page, name).locator('.image-box')).toHaveClass(
+      /invalid/
+    );
+    const after = await dropzone.evaluate(
+      (el) => getComputedStyle(el).borderTopColor
+    );
+    expect(after).not.toBe(before);
+
+    // a cover image has no hint or validators: its field is exactly as tall as its box
+    const cover = await field(page, 'coverImage').boundingBox();
+    const coverBox = await box(page, 'coverImage').boundingBox();
+    expect(Math.abs(cover.height - coverBox.height)).toBeLessThanOrEqual(1);
+    // a field with a hint or validators keeps its 16px line
+    const required = await field(page, name).boundingBox();
+    const requiredBox = await box(page, name).boundingBox();
+    expect(required.height).toBeGreaterThanOrEqual(requiredBox.height + 16);
   });
 });
