@@ -240,9 +240,12 @@ export type ImageUploadFieldConfig = CrisprControlConfig &
     /**
      * If the input value of the control is not a string of the src
      * url to the image, this function allows consumers to map their
-     * input value into one
+     * input value into one. Return '', null or undefined for a value that has
+     * no image: the field then shows the dropzone, or the placeholder. A
+     * value that is a string is still shown as it is for null or undefined
      */
-    mapInputValueToUrl?: (inputValue: unknown) => string;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- public config type; narrowing breaks consumers
+    mapInputValueToUrl?: (inputValue: any) => string | null | undefined;
     /**
      * Should the field compress the image after loading it
      * @default false
