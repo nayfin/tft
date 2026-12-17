@@ -215,7 +215,7 @@ Fields show their own errors once touched. To list everything that is wrong in o
   validators: [Validators.required],
 }
 ```
-The control holds the processed `File` (or, with `upload`, the uploaded URL; an initial value is a URL, or any value `mapInputValueToUrl` maps to one). For a card cover or a profile banner without the form field frame, see "Inline Image Upload"; to render the image into a ratio or let the user crop it, "Image Fit"; to upload it as soon as it is added, "Uploading an Image".
+The control holds the processed `File` (or, with `upload`, the uploaded URL; an initial value is a URL, or any value `mapInputValueToUrl` maps to one, or to `''`, `null` or `undefined` for no image). For a card cover or a profile banner without the form field frame, see "Inline Image Upload"; to render the image into a ratio or let the user crop it, "Image Fit"; to upload it as soon as it is added, "Uploading an Image".
 
 ## 9. Image Processing State of a Form
 `<crispr-form>` exposes the aggregate of all its `IMAGE_UPLOAD` fields (sub-groups and group list items included):

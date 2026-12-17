@@ -1,5 +1,11 @@
 # Changelog
 
+## 21.9.1
+
+### Fixed
+- An `IMAGE_UPLOAD` field whose `mapInputValueToUrl` returns `''`, `null` or `undefined` for a stored object (for example `{ downloadUrl: '' }` or `{}`) now has no image: it shows the dropzone, or the placeholder. The stored value itself was used as the image URL, and without `aspectRatio` the box was then 0px wide, so neither the dropzone nor the progress spinner could be seen. The control keeps the stored value, so `Validators.required` still passes for such an object. A stored string is still shown as it is when the mapper returns `null` or `undefined` for it, and a field without `mapInputValueToUrl` is unchanged. **Check** a `mapInputValueToUrl` that returns `''` for a value that is already a URL string (with `upload` the control holds one): that now shows no image. Also **check** one that returns `null` or `undefined` for a non-string value that is itself usable as an image source (a `URL`, or a `DomSanitizer` `SafeUrl`): return the value from the mapper to keep showing it.
+- `mapInputValueToUrl` can type its parameter as what you store, for example `(value: { downloadUrl: string }) => value.downloadUrl`, and may return `null` or `undefined`. With `strict` (`strictFunctionTypes`) a typed parameter was a type error, because the parameter was `unknown`; it is now `any`.
+
 ## 21.9.0
 
 ### Added

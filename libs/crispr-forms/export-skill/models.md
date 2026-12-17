@@ -287,7 +287,7 @@ interface ImageUploadFieldConfig extends CrisprControlConfig, MatFieldProperties
   retryUploadText?: string; // Text and tooltip of the Retry action shown over the image after an upload failure; its accessible name is `<text> <label>`. Default 'Retry upload'
   acceptedTypes: string;
   fileName?: string;
-  mapInputValueToUrl?: (inputValue: unknown) => string; // Maps a control value that is not an image URL (e.g. a stored object) to the URL to show
+  mapInputValueToUrl?: (inputValue: any) => string | null | undefined; // Maps a control value that is not an image URL (e.g. a stored object) to the URL to show. Return '', null or undefined for a value with no image: the field shows the dropzone, or the placeholder (a value that is a string is still shown as it is for null or undefined)
   /** @deprecated Unused; will be removed in the next major version. */
   selectFilesButtonType?: 'raised' | 'flat' | 'stroked' | 'icon';
   variant?: 'field' | 'inline'; // 'inline': no form field frame; the box fills its container's width, the image covers it, the label is hidden (still names the buttons) unless showLabel, hint and errors are in a line under the box (it takes space only with a hint or validators), processing shows a scrim over the box and the image that was there. CSS: --crispr-image-upload-radius (default --mat-sys-corner-medium), --crispr-image-upload-actions-inset (default 8px). Default 'field'

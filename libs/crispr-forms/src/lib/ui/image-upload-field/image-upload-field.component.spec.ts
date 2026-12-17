@@ -84,7 +84,7 @@ describe('ImageUploadFieldComponent', () => {
     /** Renders the field with the given config overrides and, optionally, an initial value (which shows the image) */
     async function setUp(
       overrides: Partial<ImageUploadFieldConfig> = {},
-      value?: string,
+      value?: unknown,
       controlValidators: ValidatorFn[] = []
     ): Promise<SetUp> {
       const control = new FormControl(null, controlValidators);
@@ -190,6 +190,75 @@ describe('ImageUploadFieldComponent', () => {
         expect(
           query<HTMLButtonElement>(el, '.button-container button').disabled
         ).toBe(true);
+      });
+    });
+
+    describe('a stored value that mapInputValueToUrl maps to an empty string', () => {
+      // a consumer types the parameter as what they store, which has to compile with `strict`
+      const mapInputValueToUrl = (stored: { downloadUrl: string }) =>
+        stored.downloadUrl;
+      const EMPTY = { downloadUrl: '' };
+
+      it('shows the dropzone, with no image and no image actions', async () => {
+        const { el, control } = await setUp({ mapInputValueToUrl }, EMPTY);
+
+        expect(maybe(el, '.drop-container')).toBeTruthy();
+        expect(el.querySelector('img')).toBeNull();
+        expect(maybe(el, '.actions')).toBeNull();
+        // only the preview treats it as empty: the control keeps the stored value
+        expect(control.value).toBe(EMPTY);
+      });
+
+      it('shows the placeholder, with no Remove action', async () => {
+        const { el } = await setUp(
+          { mapInputValueToUrl, placeholderImageUrl: PLACEHOLDER_URL },
+          EMPTY
+        );
+
+        expect(query(el, 'img').getAttribute('src')).toBe(PLACEHOLDER_URL);
+        expect(action(el, 'delete')).toBeUndefined();
+      });
+
+      it.each([undefined, null])(
+        'shows the dropzone when the mapper returns %s for a stored object',
+        async (downloadUrl) => {
+          const { el } = await setUp(
+            {
+              mapInputValueToUrl: (stored: { downloadUrl?: string | null }) =>
+                stored.downloadUrl,
+            },
+            { downloadUrl }
+          );
+
+          expect(maybe(el, '.drop-container')).toBeTruthy();
+          expect(el.querySelector('img')).toBeNull();
+        }
+      );
+
+      it.each([undefined, null])(
+        'still shows a stored string when the mapper returns %s for it',
+        async (mapped) => {
+          const { el } = await setUp(
+            { mapInputValueToUrl: () => mapped },
+            INITIAL_URL
+          );
+
+          expect(query(el, 'img').getAttribute('src')).toBe(INITIAL_URL);
+        }
+      );
+
+      it('goes back to the dropzone when a shown image is replaced by it', async () => {
+        const { el, fixture, control } = await setUp(
+          { mapInputValueToUrl },
+          { downloadUrl: INITIAL_URL }
+        );
+        expect(query(el, 'img').getAttribute('src')).toBe(INITIAL_URL);
+
+        control.setValue(EMPTY);
+        await fixture.whenStable();
+
+        expect(maybe(el, '.drop-container')).toBeTruthy();
+        expect(el.querySelector('img')).toBeNull();
       });
     });
 

@@ -599,10 +599,15 @@ export class ImageUploadFieldComponent
           if (controlValue instanceof File) return null;
           // the preview of an uploaded image stays the local one, so it does not flash to the url
           if (controlValue === this.uploadedUrl()) return null;
-          return (
-            this.config().mapInputValueToUrl?.(controlValue) ||
-            (controlValue as string)
-          );
+          const config = this.config();
+          if (!config.mapInputValueToUrl) return controlValue as string;
+          const mappedUrl = config.mapInputValueToUrl(controlValue);
+          if (mappedUrl) return mappedUrl;
+          // '', or nothing for a stored object, says there is no image: the object is not a url to show. A string
+          // the mapper returns nothing for is left as the url it is
+          return mappedUrl !== '' && typeof controlValue === 'string'
+            ? controlValue
+            : null;
         })
       );
     }),
