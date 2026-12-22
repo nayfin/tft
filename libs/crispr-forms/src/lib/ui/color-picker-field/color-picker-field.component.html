@@ -1,0 +1,111 @@
+<crispr-field-container [config]="config()" [group]="group()">
+  <!-- The form field is the trigger: its input is read-only and shows the chosen color's name, and a click anywhere
+  on the field, or Enter, Space or the arrow keys on the input, opens the popover. The input is bound to the control
+  for its validators and its error display; ColorTriggerAccessorDirective keeps it from writing the hex into the input. -->
+  <mat-form-field
+    class="crispr-color-picker-field"
+    [class.crispr-color-picker-open]="open()"
+    cdkOverlayOrigin
+    #originRef="cdkOverlayOrigin"
+    [attr.data-testid]="testId()"
+    [color]="config().color"
+    [appearance]="appearance()"
+    [formGroup]="group()"
+    (click)="toggle()"
+  >
+    @if (config().label) {<mat-label>{{ config().label }}</mat-label>}
+    <span matPrefix class="crispr-color-picker-prefix" aria-hidden="true">
+      <span
+        class="crispr-color-dot"
+        [class.crispr-color-dot-empty]="!currentHex()"
+        [style.background-color]="currentHex()"
+      ></span>
+    </span>
+    <input
+      matInput
+      type="text"
+      readonly
+      autocomplete="off"
+      role="combobox"
+      aria-haspopup="dialog"
+      class="crispr-color-picker-input"
+      [crisprColorTrigger]="open()"
+      [attr.aria-expanded]="open()"
+      [attr.aria-controls]="open() ? panelId : null"
+      [formControlName]="config().controlName"
+      [placeholder]="config().placeholder ?? ''"
+      [value]="displayName()"
+      (keydown)="onTriggerKeydown($event)"
+    />
+    @if (currentHex()) {
+    <span matSuffix class="crispr-color-picker-hex">{{ currentHex() }}</span>
+    }
+    <svg
+      matSuffix
+      class="crispr-color-picker-arrow"
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M7 10l5 5 5-5z" />
+    </svg>
+    @if (config().fieldSuffix) {<span matSuffix>{{ config().fieldSuffix }}</span>}
+    @if (config().info; as info) {<crispr-info matSuffix [info]="info" (click)="$event.stopPropagation()" />}
+    @if (config().hint && hintVisible()) {<mat-hint>{{ config().hint }}</mat-hint>}
+  </mat-form-field>
+
+  <ng-template
+    cdkConnectedOverlay
+    [cdkConnectedOverlayOrigin]="originRef"
+    [cdkConnectedOverlayOpen]="open()"
+    [cdkConnectedOverlayPositions]="positions"
+    [cdkConnectedOverlayViewportMargin]="8"
+    [cdkConnectedOverlayPush]="true"
+    (overlayOutsideClick)="onOutsideClick($event)"
+    (overlayKeydown)="onOverlayKeydown($event)"
+    (detach)="close()"
+  >
+    <!-- cdkTrapFocus keeps Tab inside the popover, moves focus into it on open, and gives it back to the input on close -->
+    <div
+      class="crispr-color-panel"
+      role="dialog"
+      cdkTrapFocus
+      [cdkTrapFocusAutoCapture]="true"
+      [id]="panelId"
+      [attr.aria-label]="panelLabel()"
+      [attr.data-testid]="testId() ? testId() + '-panel' : null"
+    >
+      <div
+        class="crispr-color-list"
+        role="group"
+        aria-label="Colors"
+        [style.max-height]="listMaxHeight()"
+        (keydown)="onListKeydown($event)"
+      >
+        @for (swatch of swatches(); track $index) {
+        <button
+          type="button"
+          class="crispr-color-swatch"
+          [attr.aria-pressed]="swatch.hex === currentHex()"
+          [attr.cdkFocusInitial]="swatch.hex === initialFocusHex() ? '' : null"
+          (click)="commit(swatch.hex)"
+        >
+          <span
+            class="crispr-color-swatch-circle"
+            [style.background-color]="swatch.hex"
+          >
+            @if (swatch.hex === currentHex()) {
+            <svg width="24" height="24" viewBox="0 0 24 24" [attr.fill]="swatch.ink" aria-hidden="true">
+              <path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z" />
+            </svg>
+            }
+          </span>
+          <span class="crispr-color-swatch-label">{{ swatch.label }}</span>
+        </button>
+        }
+      </div>
+    </div>
+  </ng-template>
+</crispr-field-container>

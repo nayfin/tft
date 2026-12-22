@@ -1,0 +1,149 @@
+// Colours come from the Material system tokens (--mat-sys-*), with the M3 baseline values as fallbacks for apps on
+// an M2 theme that defines none (see button-group-field.component.scss). Only tokens that mean the same in M2 and
+// M3 are used for chrome. The colors of the list and wheel are data, not theme.
+
+.crispr-color-picker-field {
+  cursor: pointer;
+}
+
+.crispr-color-picker-input {
+  cursor: pointer;
+  // a read-only input shows a caret on focus; the field is a picker, not a text box
+  caret-color: transparent;
+  text-overflow: ellipsis;
+}
+
+.crispr-color-picker-prefix {
+  display: flex;
+  align-items: center;
+  // the form field pads the prefix on the start side only
+  padding-inline: 16px 12px;
+}
+
+.crispr-color-dot {
+  box-sizing: border-box;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--mat-sys-outline-variant, rgba(0, 0, 0, 0.2));
+}
+
+// no color chosen yet
+.crispr-color-dot-empty {
+  box-shadow: none;
+  border: 2px dashed var(--mat-sys-outline, #79747e);
+}
+
+.crispr-color-picker-hex {
+  padding-inline-end: 4px;
+  font-size: var(--mat-sys-body-medium-size, 14px);
+  white-space: nowrap;
+  color: var(--mat-sys-on-surface-variant, #49454f);
+}
+
+.crispr-color-picker-arrow {
+  flex: none;
+  margin-inline-end: 12px;
+  color: var(--mat-sys-on-surface-variant, #49454f);
+  transition: transform 150ms cubic-bezier(0.2, 0, 0, 1);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.crispr-color-picker-open .crispr-color-picker-arrow {
+  transform: rotate(180deg);
+}
+
+// The popover. It is rendered in the CDK overlay, outside the field, but emulated encapsulation still applies.
+.crispr-color-panel {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 360px;
+  max-width: calc(100vw - 16px);
+  // the viewport is the limit on a short screen; the list scrolls within it first
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  border-radius: var(--mat-sys-corner-large, 16px);
+  background: var(--mat-sys-surface-container, #f3edf7);
+  color: var(--mat-sys-on-surface, #1d1b20);
+  box-shadow: var(
+    --mat-sys-level2,
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 2px 6px 2px rgba(0, 0, 0, 0.15)
+  );
+  font-family: var(--mat-sys-body-medium-font, Roboto, system-ui, sans-serif);
+  font-size: var(--mat-sys-body-medium-size, 14px);
+}
+
+// Any number of colors: four to a row, a row more for every four, and a scroll once the list is taller than its
+// max-height (bound by the template from `listMaxHeight`).
+.crispr-color-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 4px;
+  box-sizing: border-box;
+  padding: 16px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.crispr-color-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  border-radius: var(--mat-sys-corner-medium, 12px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(
+      in srgb,
+      var(--mat-sys-on-surface, #1d1b20) 8%,
+      transparent
+    );
+  }
+
+  &[aria-pressed='true'] {
+    background: var(--mat-sys-secondary-container, #e8def8);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--mat-sys-secondary, #625b71);
+    outline-offset: 2px;
+  }
+}
+
+.crispr-color-swatch-circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--mat-sys-outline-variant, rgba(0, 0, 0, 0.2));
+}
+
+// the chosen color gets a ring, on top of its container
+.crispr-color-swatch[aria-pressed='true'] .crispr-color-swatch-circle {
+  box-shadow: 0 0 0 2px var(--mat-sys-secondary-container, #e8def8),
+    0 0 0 4px var(--mat-sys-primary, #6750a4);
+}
+
+.crispr-color-swatch-label {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--mat-sys-label-small-size, 12px);
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
