@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- A `COLOR_PICKER` field (`ControlType.COLOR_PICKER`, `ColorPickerFieldConfig`): a form field that opens a popover to choose a color. The value is a `#RRGGBB` string (uppercase); other formats and alpha are not supported. `mode` (`'both'` by default, `'list'` or `'wheel'`) picks the popover's panels: `'both'` shows "Color list" and "Color wheel" tabs, the others show one panel without tabs. `colors` (`OptionsType<ColorOption>`, an array, promise, observable or function of the form group) is the list, with any number of colors: it is four wide, gains a row for every four colors and scrolls past `listMaxHeight` (default `'320px'`); without it a palette of twelve Material colors (`DEFAULT_COLOR_PALETTE`) is used. The field shows a swatch, the label of the listed color the value matches (ignoring case) or "Custom", and the hex. Picking a list color sets the value and closes the popover; the wheel (pointer or arrow keys for hue and saturation, a brightness slider, a hex input) sets it on OK, and Cancel, Escape or a click outside discard. `appearance` follows the form field appearances, and the colors follow the Material theme (`--mat-sys-*` tokens). The field is a lazy chunk like the other fields.
+- The color helpers `normalizeHex`, `isHexColor`, `hexToHsv`, `hsvToHex` and `contrastInk` (and the `Hsv` type) are exported from `@tft/crispr-forms`.
+- `@tft/crispr-forms-testing`: `testColorPickerField` (picked up by `testForm` and `testField`) and the `getColorPicker`, `getColorPickerInput`, `openColorPicker`, `getColorPickerPanel` and `selectColorPickerSwatch` helpers.
+
 ## 21.9.1
 
 ### Fixed

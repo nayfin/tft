@@ -36,7 +36,7 @@ List what is wrong with the form in one place:
 
 ## ControlType enum
 `INPUT`, `SELECT`, `TEXTAREA`, `CHECKBOX`, `RADIO`, `AUTOCOMPLETE`, `AUTOCOMPLETE_CHIPLIST`,
-`DATEPICKER`, `SLIDER`, `BUTTON`, `BUTTON_GROUP`, `HEADING`, `DIVIDER`, `FILE_UPLOAD`, `IMAGE_UPLOAD`,
+`DATEPICKER`, `SLIDER`, `BUTTON`, `BUTTON_GROUP`, `COLOR_PICKER`, `HEADING`, `DIVIDER`, `FILE_UPLOAD`, `IMAGE_UPLOAD`,
 `MAP`, `UNIT_CONVERSION`, `GROUP_LIST`, `SUB_GROUP`, `CUSTOM`
 
 ## Common field config properties (on all control fields)
@@ -122,6 +122,21 @@ List what is wrong with the form in one place:
 }
 ```
 Built on `MatButtonToggleGroup`, restyled with `mat.button-toggle-overrides` tokens and plain CSS. The label and hint read Material's form-field tokens (floated label at 0.75 scale, subscript text) and are indented 16px, so they match the form fields. `options` is `OptionsType<ButtonGroupOption>`; a function of the group returning an observable can rebuild options (e.g. badges that follow the selection), and buttons are tracked by `value` so they keep their state. Code: `src/lib/ui/button-group-field/`.
+
+### COLOR_PICKER
+```ts
+{
+  controlType: ControlType.COLOR_PICKER,
+  controlName: 'brand',
+  label: 'Brand color',
+  mode: 'both',               // 'both' (default: "Color list" and "Color wheel" tabs), 'list' or 'wheel' (that panel only, no tabs)
+  colors: [{ label: 'Sky', value: '#87CEEB' }], // OptionsType<ColorOption>: array, promise, observable or function of the group. Any number: a row per 4, scrolls past listMaxHeight. Omitted: 12 Material colors (DEFAULT_COLOR_PALETTE)
+  listMaxHeight: '320px',     // the height the list grows to before it scrolls (default '320px')
+  appearance: 'outline',      // MatFormFieldAppearance, via injectFormFieldAppearance like the other form fields
+  hint: 'Shown on the calendar',
+}
+```
+The value is a `#RRGGBB` string (uppercase; `RRGGBB` and lowercase are accepted and stored normalized). No other formats, no alpha. The trigger is a real `mat-form-field` with a read-only combobox input (`ColorTriggerAccessorDirective` keeps the hex out of the input, which shows the color's name, or "Custom") and a CDK overlay dialog with `cdkTrapFocus` (focus returns to the input on close). Picking a list color commits and closes; the wheel commits on OK and Cancel / Escape / a click outside discard. The HSV and hex math is in `src/lib/utils/functions/color.ts`. Chrome colors are `--mat-sys-*` tokens with M3 fallbacks, like the button group. jsdom has no layout, so specs stub `getClientRects` for the focus trap. Code: `src/lib/ui/color-picker-field/`.
 
 ### DATEPICKER
 ```ts

@@ -70,6 +70,10 @@ export const appNavTree: SidenavSection[] = [
             path: 'crispr-forms-demo/fields/button-group'
           },
           {
+            title: 'Color Picker Field',
+            path: 'crispr-forms-demo/fields/color-picker'
+          },
+          {
             title: 'Slider Field',
             path: 'crispr-forms-demo/fields/slider'
           },

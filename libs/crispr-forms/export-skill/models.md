@@ -353,6 +353,28 @@ interface ButtonGroupOption extends SelectOption {
 }
 ```
 
+### Color Picker Field (`ControlType.COLOR_PICKER`)
+```typescript
+interface ColorPickerFieldConfig extends CrisprControlConfig {
+  controlType: ControlType.COLOR_PICKER;
+  label?: string; // Visible label of the field and its accessible name
+  info?: Info;
+  fieldSuffix?: string;
+  placeholder?: string; // Shown while no color is chosen
+  mode?: 'both' | 'list' | 'wheel'; // 'both' shows "Color list" and "Color wheel" tabs; the others show only that panel, without tabs. Default 'both'
+  colors?: OptionsType<ColorOption>; // Any number of colors: array, promise, observable or function of the group. Omitted: DEFAULT_COLOR_PALETTE (12 Material colors)
+  listMaxHeight?: string; // Any CSS length: the height the list grows to before it scrolls. Default '320px'
+  appearance?: MatFormFieldAppearance; // Unset: MAT_FORM_FIELD_DEFAULT_OPTIONS, then 'fill'
+  color?: ThemePalette;
+}
+
+interface ColorOption extends SelectOption {
+  value: string; // '#RRGGBB' ('RRGGBB' and lowercase are accepted and stored as '#RRGGBB')
+}
+// The control's value is a '#RRGGBB' string (uppercase), or null. The field shows the label of the ColorOption whose
+// value matches (ignoring case), else "Custom".
+```
+
 ### Slider Field (`ControlType.SLIDER`)
 ```typescript
 interface SliderFieldConfig extends CrisprControlConfig {

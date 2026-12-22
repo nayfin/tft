@@ -1,0 +1,14 @@
+<mat-card>
+  <h2 class="mat-h2">
+    Color picker field
+  </h2>
+  <p>
+    A field for a color, held as a <code>#RRGGBB</code> string. Clicking it opens a popover with a list of colors and a
+    color wheel. <code>mode</code> chooses what the popover offers: <code>'both'</code> (the default) shows the
+    "Color list" and "Color wheel" tabs, <code>'list'</code> or <code>'wheel'</code> shows only that panel.
+    <code>colors</code> is the list, any number of them: it gains a row for every four colors and scrolls past
+    <code>listMaxHeight</code>. Leave it out for the default palette. The field shows the label of the listed color the
+    value matches, or "Custom". <code>appearance</code> follows the form field appearances.
+  </p>
+  <crispr-form [config]="formConfig" />
+</mat-card>
