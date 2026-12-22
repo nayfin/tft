@@ -14,6 +14,7 @@ export type { AutocompleteFieldComponent } from './autocomplete-field';
 export type { ButtonComponent } from './button';
 export type { ButtonGroupFieldComponent } from './button-group-field';
 export type { CheckboxFieldComponent } from './checkbox-field';
+export type { ColorPickerFieldComponent } from './color-picker-field';
 export type { DatepickerFieldComponent } from './datepicker-field';
 export type { DividerComponent } from './divider';
 export type { ImageUploadFieldComponent } from './image-upload-field';

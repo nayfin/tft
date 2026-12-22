@@ -14,6 +14,7 @@ import type { SliderFieldComponent } from './ui/slider-field';
 import type { DividerComponent } from './ui/divider';
 import type { ButtonComponent } from './ui/button';
 import type { ButtonGroupFieldComponent } from './ui/button-group-field';
+import type { ColorPickerFieldComponent } from './ui/color-picker-field';
 import type { UnitConversionFieldComponent } from './ui/unit-conversion-field';
 
 import type { AutocompleteChiplistFieldComponent } from './ui/autocomplete-chiplist-field';
@@ -45,6 +46,10 @@ export const FIELD_COMPONENTS = {
   buttonGroup: () =>
     import('./ui/button-group-field').then(
       ({ ButtonGroupFieldComponent }) => ButtonGroupFieldComponent
+    ),
+  colorPicker: () =>
+    import('./ui/color-picker-field').then(
+      ({ ColorPickerFieldComponent }) => ColorPickerFieldComponent
     ),
   autocomplete: () =>
     import('./ui/autocomplete-field').then(
@@ -127,6 +132,7 @@ export type CrisprControlComponentType =
   | SelectFieldComponent
   | RadioFieldComponent
   | ButtonGroupFieldComponent
+  | ColorPickerFieldComponent
   | SubGroupComponent
   | FormGroupListComponent
   | AutocompleteFieldComponent
