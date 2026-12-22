@@ -147,3 +147,146 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.crispr-color-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--mat-sys-outline-variant, #cac4d0);
+}
+
+.crispr-color-tab {
+  flex: 1;
+  height: 48px;
+  border: 0;
+  background: transparent;
+  color: var(--mat-sys-on-surface-variant, #49454f);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  // the active indicator, inside the tab so it overlaps the divider
+  box-shadow: inset 0 -3px 0 transparent;
+
+  &:hover {
+    background: color-mix(
+      in srgb,
+      var(--mat-sys-on-surface, #1d1b20) 8%,
+      transparent
+    );
+  }
+
+  &[aria-selected='true'] {
+    color: var(--mat-sys-primary, #6750a4);
+    box-shadow: inset 0 -3px 0 var(--mat-sys-primary, #6750a4);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--mat-sys-secondary, #625b71);
+    outline-offset: -3px;
+  }
+}
+
+.crispr-color-tabpanel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.crispr-color-wheel-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 24px 8px;
+}
+
+// hue around the disc, white in the middle fading to the full color at the edge; the shade darkens it
+.crispr-color-wheel {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 200px;
+  height: 200px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, #fff, rgba(255, 255, 255, 0)),
+    conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  cursor: crosshair;
+  // the pointer drags the thumb; without this a touch drag scrolls the page instead
+  touch-action: none;
+
+  &:focus-visible {
+    outline: 3px solid var(--mat-sys-secondary, #625b71);
+    outline-offset: 4px;
+  }
+}
+
+.crispr-color-wheel-shade {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #000;
+  pointer-events: none;
+}
+
+.crispr-color-wheel-thumb {
+  position: absolute;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.crispr-color-brightness {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  color: var(--mat-sys-on-surface-variant, #49454f);
+  font-size: var(--mat-sys-label-medium-size, 12px);
+}
+
+.crispr-color-brightness-slider {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.crispr-color-hex-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.crispr-color-preview {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--mat-sys-corner-medium, 12px);
+  box-shadow: inset 0 0 0 1px var(--mat-sys-outline-variant, rgba(0, 0, 0, 0.2));
+}
+
+.crispr-color-hex-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.crispr-color-hex-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  text-transform: uppercase;
+}
+
+.crispr-color-hex-error {
+  color: var(--mat-sys-error, #b3261e);
+}
+
+.crispr-color-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 16px 12px;
+}

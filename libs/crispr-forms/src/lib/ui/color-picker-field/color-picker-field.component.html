@@ -37,9 +37,8 @@
       [value]="displayName()"
       (keydown)="onTriggerKeydown($event)"
     />
-    @if (currentHex()) {
-    <span matSuffix class="crispr-color-picker-hex">{{ currentHex() }}</span>
-    }
+    <!-- the @if holds one node and no whitespace, or MatFormField can't project the suffix into its slot -->
+    @if (currentHex()) {<span matSuffix class="crispr-color-picker-hex">{{ currentHex() }}</span>}
     <svg
       matSuffix
       class="crispr-color-picker-arrow"
@@ -67,7 +66,9 @@
     (overlayKeydown)="onOverlayKeydown($event)"
     (detach)="close()"
   >
-    <!-- cdkTrapFocus keeps Tab inside the popover, moves focus into it on open, and gives it back to the input on close -->
+    <!-- cdkTrapFocus keeps Tab inside the popover, moves focus into it on open, and gives it back to the input on close.
+    Focus starts on the element marked cdkFocusInitial: the selected tab, or in a one panel mode the chosen color
+    (list) or the wheel. -->
     <div
       class="crispr-color-panel"
       role="dialog"
@@ -77,35 +78,163 @@
       [attr.aria-label]="panelLabel()"
       [attr.data-testid]="testId() ? testId() + '-panel' : null"
     >
+      @if (mode() === 'both') {
       <div
-        class="crispr-color-list"
-        role="group"
-        aria-label="Colors"
-        [style.max-height]="listMaxHeight()"
-        (keydown)="onListKeydown($event)"
+        class="crispr-color-tabs"
+        role="tablist"
+        aria-label="How to pick a color"
+        (keydown)="onTabKeydown($event)"
       >
-        @for (swatch of swatches(); track $index) {
         <button
           type="button"
-          class="crispr-color-swatch"
-          [attr.aria-pressed]="swatch.hex === currentHex()"
-          [attr.cdkFocusInitial]="swatch.hex === initialFocusHex() ? '' : null"
-          (click)="commit(swatch.hex)"
+          role="tab"
+          class="crispr-color-tab"
+          [id]="tabIds.list"
+          [attr.aria-selected]="panelShown() === 'list'"
+          [attr.aria-controls]="panelIds.list"
+          [attr.tabindex]="panelShown() === 'list' ? 0 : -1"
+          [attr.cdkFocusInitial]="panelShown() === 'list' ? '' : null"
+          (click)="selectTab('list')"
         >
-          <span
-            class="crispr-color-swatch-circle"
-            [style.background-color]="swatch.hex"
-          >
-            @if (swatch.hex === currentHex()) {
-            <svg width="24" height="24" viewBox="0 0 24 24" [attr.fill]="swatch.ink" aria-hidden="true">
-              <path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z" />
-            </svg>
-            }
-          </span>
-          <span class="crispr-color-swatch-label">{{ swatch.label }}</span>
+          Color list
         </button>
-        }
+        <button
+          type="button"
+          role="tab"
+          class="crispr-color-tab"
+          [id]="tabIds.wheel"
+          [attr.aria-selected]="panelShown() === 'wheel'"
+          [attr.aria-controls]="panelIds.wheel"
+          [attr.tabindex]="panelShown() === 'wheel' ? 0 : -1"
+          [attr.cdkFocusInitial]="panelShown() === 'wheel' ? '' : null"
+          (click)="selectTab('wheel')"
+        >
+          Color wheel
+        </button>
       </div>
+      }
+
+      @if (panelShown() === 'list') {
+      <div
+        class="crispr-color-tabpanel"
+        [id]="panelIds.list"
+        [attr.role]="mode() === 'both' ? 'tabpanel' : null"
+        [attr.aria-labelledby]="mode() === 'both' ? tabIds.list : null"
+      >
+        <div
+          class="crispr-color-list"
+          role="group"
+          aria-label="Colors"
+          [style.max-height]="listMaxHeight()"
+          (keydown)="onListKeydown($event)"
+        >
+          @for (swatch of swatches(); track $index) {
+          <button
+            type="button"
+            class="crispr-color-swatch"
+            [attr.aria-pressed]="swatch.hex === currentHex()"
+            [attr.cdkFocusInitial]="mode() !== 'both' && swatch.hex === initialFocusHex() ? '' : null"
+            (click)="commit(swatch.hex)"
+          >
+            <span
+              class="crispr-color-swatch-circle"
+              [style.background-color]="swatch.hex"
+            >
+              @if (swatch.hex === currentHex()) {
+              <svg width="24" height="24" viewBox="0 0 24 24" [attr.fill]="swatch.ink" aria-hidden="true">
+                <path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z" />
+              </svg>
+              }
+            </span>
+            <span class="crispr-color-swatch-label">{{ swatch.label }}</span>
+          </button>
+          }
+        </div>
+      </div>
+      } @else {
+      <div
+        class="crispr-color-tabpanel"
+        [id]="panelIds.wheel"
+        [attr.role]="mode() === 'both' ? 'tabpanel' : null"
+        [attr.aria-labelledby]="mode() === 'both' ? tabIds.wheel : null"
+      >
+        <div class="crispr-color-wheel-body">
+          <!-- The disc is one button: the pointer sets hue (angle) and saturation (distance from the center) and the
+          arrow keys do the same. The gradients are the color model, not the theme: hue around, white in the middle,
+          and a black layer that follows the brightness. -->
+          <button
+            type="button"
+            class="crispr-color-wheel"
+            [attr.aria-label]="wheelLabel()"
+            [attr.cdkFocusInitial]="mode() === 'wheel' ? '' : null"
+            (pointerdown)="onWheelPointerDown($event)"
+            (pointermove)="onWheelPointerMove($event)"
+            (keydown)="onWheelKeydown($event)"
+          >
+            <span class="crispr-color-wheel-shade" [style.opacity]="1 - draft().v"></span>
+            <span
+              class="crispr-color-wheel-thumb"
+              [style.left.%]="thumb().left"
+              [style.top.%]="thumb().top"
+              [style.background-color]="draftHex()"
+            ></span>
+          </button>
+
+          <div class="crispr-color-brightness">
+            <span class="crispr-color-brightness-label" aria-hidden="true">Brightness</span>
+            <mat-slider class="crispr-color-brightness-slider" min="0" max="100" step="1" [color]="config().color">
+              <input
+                matSliderThumb
+                aria-label="Brightness"
+                #brightnessThumb
+                [value]="brightness()"
+                (input)="setBrightness(brightnessThumb.valueAsNumber)"
+              />
+            </mat-slider>
+          </div>
+
+          <div class="crispr-color-hex-row">
+            <span
+              class="crispr-color-preview"
+              aria-hidden="true"
+              [style.background-color]="draftHex()"
+            ></span>
+            <mat-form-field class="crispr-color-hex-field" appearance="outline" subscriptSizing="dynamic" [color]="config().color">
+              <mat-label>Hex</mat-label>
+              <input
+                matInput
+                type="text"
+                maxlength="7"
+                spellcheck="false"
+                autocomplete="off"
+                class="crispr-color-hex-input"
+                #hexField
+                [value]="hexInputValue()"
+                [attr.aria-invalid]="!hexValid()"
+                (input)="onHexInput(hexField.value)"
+                (blur)="onHexBlur()"
+                (keydown.enter)="confirm()"
+              />
+              @if (!hexValid()) {<mat-hint class="crispr-color-hex-error" role="alert">Enter 6 hex digits, like #1565C0</mat-hint>}
+            </mat-form-field>
+          </div>
+        </div>
+
+        <div class="crispr-color-actions">
+          <button mat-button type="button" class="crispr-color-cancel" (click)="close()">Cancel</button>
+          <button
+            mat-flat-button
+            type="button"
+            class="crispr-color-ok"
+            [color]="config().color"
+            [disabled]="!hexValid()"
+            (click)="confirm()"
+          >
+            OK
+          </button>
+        </div>
+      </div>
+      }
     </div>
   </ng-template>
 </crispr-field-container>
