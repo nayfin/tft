@@ -346,6 +346,41 @@ test.describe('Color Picker Field', () => {
     });
   });
 
+  test.describe('density', () => {
+    /** The heights of the popover's tab, OK button and hex field, in the wheel tab */
+    async function popoverHeights(page: Page, testId: string) {
+      await openColorPicker(page, testId);
+      const popover = panel(page, testId);
+      await popover.getByRole('tab', { name: 'Color wheel' }).click();
+      const height = async (locator: Locator) =>
+        (await locator.boundingBox())?.height ?? Number.NaN;
+      const heights = {
+        tab: await height(popover.getByRole('tab').first()),
+        button: await height(popover.getByRole('button', { name: 'OK' })),
+        hexField: await height(popover.locator('mat-form-field')),
+      };
+      await page.keyboard.press('Escape');
+      await expect(popover).toHaveCount(0);
+      return heights;
+    }
+
+    // The form sets Material's density tokens on its own element; the popover is in the overlay, outside it
+    test('the popover is as compact as a form with a density', async ({
+      page,
+    }) => {
+      const normal = await popoverHeights(page, 'brandColor');
+      const dense = await popoverHeights(page, 'denseColor');
+
+      expect(dense.tab).toBeLessThan(normal.tab);
+      expect(dense.button).toBeLessThan(normal.button);
+      expect(dense.hexField).toBeLessThan(normal.hexField);
+    });
+
+    test('the tabs are 48px high at the default density', async ({ page }) => {
+      expect((await popoverHeights(page, 'brandColor')).tab).toBe(48);
+    });
+  });
+
   test('the outline appearance is used', async ({ page }) => {
     await expect(getColorPicker(page, 'outlineColor')).toHaveClass(
       /mat-form-field-appearance-outline/

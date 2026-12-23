@@ -2,9 +2,11 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   OnInit,
   afterNextRender,
   computed,
+  inject,
   signal,
   viewChild,
 } from '@angular/core';
@@ -106,6 +108,13 @@ export class ColorPickerFieldComponent
   );
 
   readonly open = signal(false);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /**
+   * The density of the form the field is in (its `data-density`), for the popover. The form sets Material's
+   * density tokens on its own element, and the popover is in the overlay under <body>, outside it, so it
+   * takes the density itself and its styles set the tokens under it. Read when the popover opens.
+   */
+  readonly density = signal<string | null>(null);
   /** The tab shown while `mode` is 'both'. The other modes show their one panel. */
   private readonly selectedTab = signal<ColorPickerTab>('list');
   /** The panel the popover shows */
@@ -224,6 +233,11 @@ export class ColorPickerFieldComponent
     if (!this.controlEnabled()) return;
     this.resetDraft();
     this.selectedTab.set('list');
+    this.density.set(
+      this.host.nativeElement
+        .closest('[data-density]')
+        ?.getAttribute('data-density') ?? null
+    );
     this.open.set(true);
   }
 

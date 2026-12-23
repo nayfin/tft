@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { CrisprFormComponent } from '../../form/form.component';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { of } from 'rxjs';
 import {
@@ -9,6 +10,8 @@ import {
 } from '../../utils';
 import { ColorPickerFieldComponent } from './color-picker-field.component';
 import { getControl, present, query } from '../../../test-helpers';
+
+type ColorPickerDensity = 0 | -1 | -2 | -3 | -4 | -5;
 
 describe('ColorPickerFieldComponent', () => {
   const baseConfig: ColorPickerFieldConfig = {
@@ -903,6 +906,63 @@ describe('ColorPickerFieldComponent', () => {
       await fixture.whenStable();
 
       expect(control.value).toBe('#FF1500');
+    });
+  });
+
+  describe('density', () => {
+    /** The picker in a form with the given density; the field loads lazily, so wait until it is there */
+    async function renderInForm(density?: ColorPickerDensity) {
+      const fixture = TestBed.createComponent(CrisprFormComponent);
+      fixture.componentRef.setInput('config', {
+        density,
+        fields: [
+          {
+            ...baseConfig,
+            mode: 'both',
+            controlType: ControlType.COLOR_PICKER,
+          },
+        ],
+      });
+      fixture.componentRef.setInput('form', new FormGroup({}));
+      for (let i = 0; i < 5; i++) await fixture.whenStable();
+      const input = query<HTMLInputElement>(
+        fixture.nativeElement,
+        'input.crispr-color-picker-input'
+      );
+      input.click();
+      for (let i = 0; i < 3; i++) await fixture.whenStable();
+      return fixture;
+    }
+
+    afterEach(() => {
+      document
+        .querySelectorAll('.cdk-overlay-container')
+        .forEach((c) => (c.innerHTML = ''));
+    });
+
+    // The form sets Material's density tokens on its host, which the overlay (under <body>) does not inherit from,
+    // so the popover carries the form's density itself and its styles set the tokens under it.
+    it.each([-1, -3, -5] as const)(
+      'gives the popover the form density %i',
+      async (density) => {
+        await renderInForm(density);
+
+        expect(panel()?.getAttribute('data-density')).toBe(String(density));
+      }
+    );
+
+    it('leaves the popover at the default density in a form without one', async () => {
+      await renderInForm();
+
+      expect(panel()).not.toBeNull();
+      expect(panel()?.hasAttribute('data-density')).toBe(false);
+    });
+
+    it('leaves the popover at the default density outside a form', async () => {
+      const { fixture } = await render();
+      await openPanel(fixture);
+
+      expect(panel()?.hasAttribute('data-density')).toBe(false);
     });
   });
 

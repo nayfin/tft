@@ -1,3 +1,5 @@
+@use '@angular/material' as mat;
+
 // Colours come from the Material system tokens (--mat-sys-*), with the M3 baseline values as fallbacks for apps on
 // an M2 theme that defines none (see button-group-field.component.scss). Only tokens that mean the same in M2 and
 // M3 are used for chrome. The colors of the list and wheel are data, not theme.
@@ -55,6 +57,22 @@
 
 .crispr-color-picker-open .crispr-color-picker-arrow {
   transform: rotate(180deg);
+}
+
+// Density. <crispr-form> sets Material's density tokens on its own element for a `density` in its config, and the
+// popover, in the overlay under <body>, is outside it. The component reads the form's density into the panel's
+// data-density, and these set the tokens of the components the popover uses (the hex form field, the Cancel and OK
+// buttons, the slider, the tabs) under it. They match the ones form.component.scss sets, which Material clamps
+// itself where a component has fewer steps. The mixins set custom properties, so they reach the components inside
+// the panel by inheritance and need no ::ng-deep.
+@each $density in (-1, -2, -3, -4, -5) {
+  .crispr-color-panel[data-density='#{$density}'] {
+    @include mat.form-field-density($density);
+    @include mat.button-density($density);
+    @include mat.slider-density($density);
+    // Material scopes the tab height token to `.mat-mdc-tab-header`, which the tab list carries for that reason
+    @include mat.tabs-density($density);
+  }
 }
 
 // The popover. It is rendered in the CDK overlay, outside the field, but emulated encapsulation still applies.
@@ -155,7 +173,8 @@
 
 .crispr-color-tab {
   flex: 1;
-  height: 48px;
+  // Material's tab height, which the density mixin above changes; 48px at the default density
+  height: var(--mat-tab-container-height, 48px);
   border: 0;
   background: transparent;
   color: var(--mat-sys-on-surface-variant, #49454f);

@@ -82,3 +82,16 @@ export const colorPickerFormConfig: FormConfig = {
     },
   ],
 };
+
+/** The popover follows the form's `density`: its form field, buttons, slider and tabs are as compact as the form's */
+export const colorPickerDenseFormConfig: FormConfig = {
+  density: -3,
+  fields: [
+    {
+      controlType: ControlType.COLOR_PICKER,
+      controlName: 'denseColor',
+      label: 'Compact color',
+      hint: 'The form has density -3, and so does the popover',
+    },
+  ],
+};

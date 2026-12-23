@@ -76,11 +76,12 @@
       [cdkTrapFocusAutoCapture]="true"
       [id]="panelId"
       [attr.aria-label]="panelLabel()"
+      [attr.data-density]="density()"
       [attr.data-testid]="testId() ? testId() + '-panel' : null"
     >
       @if (mode() === 'both') {
       <div
-        class="crispr-color-tabs"
+        class="crispr-color-tabs mat-mdc-tab-header"
         role="tablist"
         aria-label="How to pick a color"
         (keydown)="onTabKeydown($event)"

@@ -1,7 +1,10 @@
 import { Component } from '@angular/core';
 import { FormConfig, CrisprFormComponent } from '@tft/crispr-forms';
 import { MatCard } from '@angular/material/card';
-import { colorPickerFormConfig } from './color-picker.config';
+import {
+  colorPickerDenseFormConfig,
+  colorPickerFormConfig,
+} from './color-picker.config';
 
 @Component({
   selector: 'doc-color-picker',
@@ -10,4 +13,5 @@ import { colorPickerFormConfig } from './color-picker.config';
 })
 export class ColorPickerComponent {
   formConfig: FormConfig = colorPickerFormConfig;
+  denseFormConfig: FormConfig = colorPickerDenseFormConfig;
 }
