@@ -162,6 +162,47 @@ export function getButtonGroupHint(page: Page, testId: string): Locator {
   return page.locator(`crispr-button-group-field:has([data-testid="${testId}"]) .crispr-button-group-hint`);
 }
 
+/** Returns the `<mat-form-field>` of a color picker field, its trigger (the field itself, not its popover). */
+export function getColorPicker(page: Page, testId: string): Locator {
+  return getMatFormField(page, testId);
+}
+
+/**
+ * Returns the trigger input of a color picker field. It is read-only and its value is the chosen color's label
+ * (or "Custom"), empty while there is no color; the hex is in `.crispr-color-picker-hex` next to it.
+ */
+export function getColorPickerInput(page: Page, testId: string): Locator {
+  return getColorPicker(page, testId).locator('input.crispr-color-picker-input');
+}
+
+/**
+ * Returns the popover of a color picker field (`role="dialog"`). It is rendered in the overlay, outside the field,
+ * and only exists while it is open.
+ */
+export function getColorPickerPanel(page: Page, testId: string): Locator {
+  return page.locator(`[data-testid="${testId}-panel"]`);
+}
+
+/** Opens the popover of a color picker field by clicking its input, and waits for it to show. */
+export async function openColorPicker(page: Page, testId: string): Promise<void> {
+  await getColorPickerInput(page, testId).click();
+  await expect(getColorPickerPanel(page, testId)).toBeVisible();
+}
+
+/**
+ * Picks a color of a color picker's list by its exact label, as a user would, opening the popover first when it
+ * is closed. The popover closes on the pick. Needs `mode` `'both'` (the list tab is shown first) or `'list'`.
+ */
+export async function selectColorPickerSwatch(page: Page, testId: string, colorLabel: string): Promise<void> {
+  if (!(await getColorPickerPanel(page, testId).isVisible())) {
+    await openColorPicker(page, testId);
+  }
+  await getColorPickerPanel(page, testId)
+    .locator('button.crispr-color-swatch')
+    .filter({ has: page.locator('.crispr-color-swatch-label').getByText(colorLabel, { exact: true }) })
+    .click();
+}
+
 /** The actions over an image upload field's image, see `getImageUploadAction` */
 export type ImageUploadAction = 'edit' | 'remove' | 'undo' | 'fit' | 'crop' | 'retry';
 

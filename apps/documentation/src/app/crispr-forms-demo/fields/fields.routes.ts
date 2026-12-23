@@ -70,6 +70,13 @@ export const FIELDS_ROUTES: Routes = [
       ),
   },
   {
+    path: 'color-picker',
+    loadComponent: () =>
+      import('./color-picker/color-picker.component').then(
+        (m) => m.ColorPickerComponent
+      ),
+  },
+  {
     path: 'datepicker',
     loadComponent: () =>
       import('./datepicker/datepicker.component').then(

@@ -137,6 +137,7 @@ The following field types are supported:
 - Button
 - Button Group
 - Checkbox
+- Color Picker
 - Datepicker
 - Divider
 - File Upload
@@ -363,6 +364,30 @@ Each `InvalidField` is `{ path, label, message, errorKey, control }`: the dot pa
 
 The same logic is available as a plain function, `getInvalidFields(config, group, errorDictionary?)`, for forms you build without `<crispr-form>`.
 
+## Color Picker Field
+
+`ControlType.COLOR_PICKER` is a form field that opens a popover to choose a color. The value is a `#RRGGBB` string (uppercase). There are no other formats and no alpha.
+
+```ts
+{
+  controlType: ControlType.COLOR_PICKER,
+  controlName: 'brandColor',
+  label: 'Brand color',
+  hint: 'Shown on the calendar',
+  mode: 'both', // 'both' (default), 'list' or 'wheel'
+  colors: [
+    { label: 'Sky', value: '#87CEEB' },
+    { label: 'Mint', value: '#98FF98' },
+  ],
+}
+```
+
+- `mode` chooses what the popover offers. `'both'` shows "Color list" and "Color wheel" tabs; `'list'` or `'wheel'` shows only that panel, without tabs.
+- `colors` is the list, as many as you like: an array, promise, observable or a function of the form group, like select options (`ColorOption` is a `SelectOption` whose `value` is a hex string). The list is four colors wide, gains a row for every four colors and scrolls once it is taller than `listMaxHeight` (default `'320px'`). Leave `colors` out for a palette of twelve Material colors (`DEFAULT_COLOR_PALETTE`).
+- The field shows the color's name, its hex and a swatch. A value that matches a listed color (ignoring case) shows that color's label; any other shows "Custom".
+- Picking a list color sets the value and closes the popover. On the wheel, drag or use the arrow keys (Left and Right turn the hue, Up and Down change the saturation), set the brightness with the slider or type a hex, then choose OK; Cancel, Escape or a click outside discards the change.
+- `appearance` takes the form field appearance names, and follows the app's `MAT_FORM_FIELD_DEFAULT_OPTIONS`, then `'fill'`. Colors follow the Material theme (`--mat-sys-*` tokens).
+
 ## Recent changes
 
 The big new features of the last few releases. See [CHANGELOG.md](./CHANGELOG.md) for every change, including fixes and changes that may need code updates.
@@ -375,6 +400,7 @@ The big new features of the last few releases. See [CHANGELOG.md](./CHANGELOG.md
 - **`processingState` and `processingStateChange` on `IMAGE_UPLOAD`.** See [Image Upload Field](#image-upload-field).
 - **`compressionTimeoutMs` on `IMAGE_UPLOAD`, and `processingState` / `processingStateChange` on `<crispr-form>`.** A stalled compression fails after a timeout (default 30 s), and the form reports the state of all its image fields. See [Compression timeout](#compression-timeout) and [Following all image fields from the form](#following-all-image-fields-from-the-form).
 - **`BUTTON_GROUP` field (21.8.0).** One option or several, picked from a row or grid of buttons, with optional icons, badges and disabled options. See [Button Group Field](#button-group-field).
+- **`COLOR_PICKER` field.** A color chosen from a list of any number of colors, a color wheel, or both (`mode`), held as a `#RRGGBB` string. See [Color Picker Field](#color-picker-field).
 - **`IMAGE_UPLOAD` redesign (21.9.0).** An image you change in place, with actions over it, a `placeholderImageUrl`, an `inline` variant without the form field frame, `aspectRatio` with a baked `fit` (and `allowFitChange`), `allowCrop` and an `upload` that sets the control to the returned URL. Several defaults changed (see the **Check** items in the CHANGELOG). See [Image Upload Field](#image-upload-field).
 - **`showInvalidErrors` on `FormConfig`, the `invalidFields` signal and the `invalidSubmit` output on `<crispr-form>`.** List what is wrong when a form is submitted, with an opt-in snack bar. `submitted` is unchanged. Requires `@tft/form-validation-handler` `^21.2.0`. See [Showing what is wrong when a form is submitted](#showing-what-is-wrong-when-a-form-is-submitted).
 

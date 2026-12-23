@@ -1,0 +1,311 @@
+@use '@angular/material' as mat;
+
+// Colours come from the Material system tokens (--mat-sys-*), with the M3 baseline values as fallbacks for apps on
+// an M2 theme that defines none (see button-group-field.component.scss). Only tokens that mean the same in M2 and
+// M3 are used for chrome. The colors of the list and wheel are data, not theme.
+
+.crispr-color-picker-field {
+  cursor: pointer;
+}
+
+.crispr-color-picker-input {
+  cursor: pointer;
+  // a read-only input shows a caret on focus; the field is a picker, not a text box
+  caret-color: transparent;
+  text-overflow: ellipsis;
+}
+
+.crispr-color-picker-prefix {
+  display: flex;
+  align-items: center;
+  // the form field pads the prefix on the start side only
+  padding-inline: 16px 12px;
+}
+
+.crispr-color-dot {
+  box-sizing: border-box;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--mat-sys-outline-variant, rgba(0, 0, 0, 0.2));
+}
+
+// no color chosen yet
+.crispr-color-dot-empty {
+  box-shadow: none;
+  border: 2px dashed var(--mat-sys-outline, #79747e);
+}
+
+.crispr-color-picker-hex {
+  padding-inline-end: 4px;
+  font-size: var(--mat-sys-body-medium-size, 14px);
+  white-space: nowrap;
+  color: var(--mat-sys-on-surface-variant, #49454f);
+}
+
+.crispr-color-picker-arrow {
+  flex: none;
+  margin-inline-end: 12px;
+  color: var(--mat-sys-on-surface-variant, #49454f);
+  transition: transform 150ms cubic-bezier(0.2, 0, 0, 1);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.crispr-color-picker-open .crispr-color-picker-arrow {
+  transform: rotate(180deg);
+}
+
+// Density. <crispr-form> sets Material's density tokens on its own element for a `density` in its config, and the
+// popover, in the overlay under <body>, is outside it. The component reads the form's density into the panel's
+// data-density, and these set the tokens of the components the popover uses (the hex form field, the Cancel and OK
+// buttons, the slider, the tabs) under it. They match the ones form.component.scss sets, which Material clamps
+// itself where a component has fewer steps. The mixins set custom properties, so they reach the components inside
+// the panel by inheritance and need no ::ng-deep.
+@each $density in (-1, -2, -3, -4, -5) {
+  .crispr-color-panel[data-density='#{$density}'] {
+    @include mat.form-field-density($density);
+    @include mat.button-density($density);
+    @include mat.slider-density($density);
+    // Material scopes the tab height token to `.mat-mdc-tab-header`, which the tab list carries for that reason
+    @include mat.tabs-density($density);
+  }
+}
+
+// The popover. It is rendered in the CDK overlay, outside the field, but emulated encapsulation still applies.
+.crispr-color-panel {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 360px;
+  max-width: calc(100vw - 16px);
+  // the viewport is the limit on a short screen; the list scrolls within it first
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  border-radius: var(--mat-sys-corner-large, 16px);
+  background: var(--mat-sys-surface-container, #f3edf7);
+  color: var(--mat-sys-on-surface, #1d1b20);
+  box-shadow: var(
+    --mat-sys-level2,
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 2px 6px 2px rgba(0, 0, 0, 0.15)
+  );
+  font-family: var(--mat-sys-body-medium-font, Roboto, system-ui, sans-serif);
+  font-size: var(--mat-sys-body-medium-size, 14px);
+}
+
+// Any number of colors: four to a row, a row more for every four, and a scroll once the list is taller than its
+// max-height (bound by the template from `listMaxHeight`).
+.crispr-color-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 4px;
+  box-sizing: border-box;
+  padding: 16px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.crispr-color-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  border-radius: var(--mat-sys-corner-medium, 12px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(
+      in srgb,
+      var(--mat-sys-on-surface, #1d1b20) 8%,
+      transparent
+    );
+  }
+
+  &[aria-pressed='true'] {
+    background: var(--mat-sys-secondary-container, #e8def8);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--mat-sys-secondary, #625b71);
+    outline-offset: 2px;
+  }
+}
+
+.crispr-color-swatch-circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--mat-sys-outline-variant, rgba(0, 0, 0, 0.2));
+}
+
+// the chosen color gets a ring, on top of its container
+.crispr-color-swatch[aria-pressed='true'] .crispr-color-swatch-circle {
+  box-shadow: 0 0 0 2px var(--mat-sys-secondary-container, #e8def8),
+    0 0 0 4px var(--mat-sys-primary, #6750a4);
+}
+
+.crispr-color-swatch-label {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--mat-sys-label-small-size, 12px);
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crispr-color-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--mat-sys-outline-variant, #cac4d0);
+}
+
+.crispr-color-tab {
+  flex: 1;
+  // Material's tab height, which the density mixin above changes; 48px at the default density
+  height: var(--mat-tab-container-height, 48px);
+  border: 0;
+  background: transparent;
+  color: var(--mat-sys-on-surface-variant, #49454f);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  // the active indicator, inside the tab so it overlaps the divider
+  box-shadow: inset 0 -3px 0 transparent;
+
+  &:hover {
+    background: color-mix(
+      in srgb,
+      var(--mat-sys-on-surface, #1d1b20) 8%,
+      transparent
+    );
+  }
+
+  &[aria-selected='true'] {
+    color: var(--mat-sys-primary, #6750a4);
+    box-shadow: inset 0 -3px 0 var(--mat-sys-primary, #6750a4);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--mat-sys-secondary, #625b71);
+    outline-offset: -3px;
+  }
+}
+
+.crispr-color-tabpanel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.crispr-color-wheel-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 24px 8px;
+}
+
+// hue around the disc, white in the middle fading to the full color at the edge; the shade darkens it
+.crispr-color-wheel {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 200px;
+  height: 200px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, #fff, rgba(255, 255, 255, 0)),
+    conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  cursor: crosshair;
+  // the pointer drags the thumb; without this a touch drag scrolls the page instead
+  touch-action: none;
+
+  &:focus-visible {
+    outline: 3px solid var(--mat-sys-secondary, #625b71);
+    outline-offset: 4px;
+  }
+}
+
+.crispr-color-wheel-shade {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #000;
+  pointer-events: none;
+}
+
+.crispr-color-wheel-thumb {
+  position: absolute;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.crispr-color-brightness {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  color: var(--mat-sys-on-surface-variant, #49454f);
+  font-size: var(--mat-sys-label-medium-size, 12px);
+}
+
+.crispr-color-brightness-slider {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.crispr-color-hex-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.crispr-color-preview {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--mat-sys-corner-medium, 12px);
+  box-shadow: inset 0 0 0 1px var(--mat-sys-outline-variant, rgba(0, 0, 0, 0.2));
+}
+
+.crispr-color-hex-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.crispr-color-hex-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  text-transform: uppercase;
+}
+
+.crispr-color-hex-error {
+  color: var(--mat-sys-error, #b3261e);
+}
+
+.crispr-color-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 16px 12px;
+}

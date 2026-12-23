@@ -10,6 +10,7 @@ import type {
   HeadingConfig,
   ButtonConfig,
   ButtonGroupFieldConfig,
+  ColorPickerFieldConfig,
   DatepickerFieldConfig,
   InputFieldConfig,
   CheckboxFieldConfig,
@@ -37,6 +38,7 @@ export enum ControlType {
   BUTTON = 'button',
   BUTTON_GROUP = 'buttonGroup',
   CHECKBOX = 'checkbox',
+  COLOR_PICKER = 'colorPicker',
   CUSTOM = 'custom',
   DATEPICKER = 'datepicker',
   DIVIDER = 'divider',
@@ -152,6 +154,7 @@ export type AnyFieldConfig =
   | SelectFieldConfig
   | RadioFieldConfig
   | ButtonGroupFieldConfig
+  | ColorPickerFieldConfig
   | FormGroupListConfig
   | SubGroupConfig
   | AutocompleteFieldConfig
