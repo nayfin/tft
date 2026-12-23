@@ -6,7 +6,7 @@ This document serves as a reference for the core configuration models used by th
 ```typescript
 interface FormConfig {
   fields: AnyFieldConfig[]; // The array of controls in the form
-  classes?: string[]; // CSS classes applied to the root form element
+  classes?: string[]; // CSS classes applied to the <form> element. Use one to lay the fields out (flex row, grid); field-level `classes` size the fields in it
   errorDictionary?: ErrorDictionary; // Global error messages by validator key
   validators?: ValidatorFn[]; // Cross-field validators
   autoComplete?: string; // HTML autocomplete attribute
@@ -41,7 +41,7 @@ interface InvalidField {
 ```typescript
 interface CrisprFieldConfig {
   controlType?: ControlType; // Required on specific implementations
-  classes?: string[]; // Custom classes to apply to the field wrapper
+  classes?: string[]; // Custom classes, added to the field's host element (a direct child of the <form>) and to its inner wrapper div. Style them from a global stylesheet or ::ng-deep, since they sit inside <crispr-form>
   testId?: string; // Explicit data-testid, overrides the controlName-derived id (parent prefix still applies)
 }
 ```
@@ -55,7 +55,7 @@ interface CrisprControlConfig<M = null> extends CrisprFieldConfig {
   validators?: ValidatorFn[]; // Array of standard Angular validators
   computeValue?: (group: FormGroup) => Observable<unknown>; // Reactively compute this field's value
   disabledCallback?: (group: FormGroup) => Observable<boolean>; // Reactively disable/enable this field
-  hideDisabled?: boolean; // If true, the field disappears from the DOM when disabled
+  hideDisabled?: boolean; // If true, the field is hidden while disabled: its content is removed and its host is display: none. The control stays in the form group, disabled
   heading?: HeadingConfig; // Display a heading above this specific control
   hint?: string; // Mat-form-field hint text
 }
