@@ -174,6 +174,36 @@ Include the following types depending on what UI elements you need:
   }
   ```
 - **Datepicker footer actions**: `datepickerActions` takes a standalone component rendered in the calendar's footer. Its buttons only work if the component imports the Material directives they use: `MatDatepickerCancel` for `matDatepickerCancel` and `MatDatepickerApply` for `matDatepickerApply` (both from `@angular/material/datepicker`). Without the imports the attributes are inert and the buttons do nothing.
+- **Showing, hiding and disabling fields**: `disabledCallback` takes the form group and returns an `Observable<boolean>`: `true` disables the control, `false` enables it. By default a disabled field stays on screen, greyed out. Add `hideDisabled: true` to hide it while it is disabled, so one callback decides both. A hidden field's control stays in the form group, disabled, so its validators don't block the form. Hiding removes the field's content and sets `display: none` on its host, so it leaves no gap in a flex or grid layout.
+  ```typescript
+  { controlType: ControlType.SELECT, controlName: 'plan', label: 'Plan',
+    options: [{ label: 'Free', value: 'free' }, { label: 'Paid', value: 'paid' }] },
+  { controlType: ControlType.INPUT, controlName: 'cardNumber', label: 'Card number',
+    hideDisabled: true, // omit to grey the field out instead of hiding it
+    disabledCallback: (group) =>
+      group.get('plan')!.valueChanges.pipe(map((plan) => plan !== 'paid')) },
+  ```
+  The control is only enabled or disabled when the observable emits, and `valueChanges` doesn't emit the control's initial value. If the trigger can already hold a value when the form renders, start the stream with it: `startWith(group.get('plan')!.value)`. To react to several fields, combine them: `combineLatest([a.valueChanges, b.valueChanges]).pipe(map(([x, y]) => ...))`.
+- **Laying fields out with `classes`**: `classes` exists on `FormConfig` and on every field, and they land on different elements. Form-level `classes` go on the `<form>` element. Field-level `classes` go on the field's own host element, which is a direct child of the `<form>`, and also on the field's inner wrapper `div`. So a form class can make the form a flex row or a grid, and field classes size each field in it. Both sets of classes are inside `<crispr-form>`, so the host component's styles don't reach them: put the rules in a global stylesheet, or use `::ng-deep` under a class on `<crispr-form>`.
+  ```typescript
+  config: FormConfig = {
+    classes: ['flex-row'],
+    fields: [
+      { controlType: ControlType.INPUT, controlName: 'first', label: 'First', classes: ['grow'] },
+      { controlType: ControlType.INPUT, controlName: 'last', label: 'Last', classes: ['grow'] },
+    ],
+  };
+  ```
+  ```html
+  <crispr-form class="row-form" [config]="config" />
+  ```
+  ```scss
+  .row-form ::ng-deep {
+    .flex-row { display: flex; gap: 16px; }
+    .grow { flex: 1 1 0; min-width: 0; }
+  }
+  ```
+  A field hidden with `hideDisabled` drops out of this row and the others share its space.
 
 ## 7. Listing Invalid Fields
 Fields show their own errors once touched. To list everything that is wrong in one place:

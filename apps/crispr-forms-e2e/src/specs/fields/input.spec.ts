@@ -26,6 +26,31 @@ test.describe('Input Field', () => {
 
   testForm(inputFormConfig);
 
+  test('a suffix and an info icon stay side by side in a narrow field', async ({
+    page,
+  }) => {
+    const field = getMatFormField(page, 'numberInput');
+    // The infix wants 180px, so at this width the suffix is squeezed to its min-content width
+    await field.evaluate((el) => (el.style.width = '240px'));
+
+    const suffix = await box(
+      field.locator('.mat-mdc-form-field-icon-suffix span')
+    );
+    const icon = await box(
+      field.locator('.mat-mdc-form-field-icon-suffix crispr-info')
+    );
+    const fieldBox = await box(field);
+
+    // wrapped, the text sits above the icon and the two overlap horizontally
+    expect(suffix.x + suffix.width).toBeLessThanOrEqual(icon.x + 0.5);
+    expect(
+      Math.abs(suffix.y + suffix.height / 2 - (icon.y + icon.height / 2))
+    ).toBeLessThan(suffix.height);
+    expect(icon.x + icon.width).toBeLessThanOrEqual(
+      fieldBox.x + fieldBox.width + 0.5
+    );
+  });
+
   // Narrow enough that the demo's long hint and long required message wrap onto 2+ lines
   test.describe('long hints and errors at a narrow width', () => {
     test.beforeEach(async ({ page }) => {

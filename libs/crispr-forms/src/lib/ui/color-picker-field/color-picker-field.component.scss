@@ -1,4 +1,5 @@
 @use '@angular/material' as mat;
+@use '../field-suffix';
 
 // Colours come from the Material system tokens (--mat-sys-*), with the M3 baseline values as fallbacks for apps on
 // an M2 theme that defines none (see button-group-field.component.scss). Only tokens that mean the same in M2 and

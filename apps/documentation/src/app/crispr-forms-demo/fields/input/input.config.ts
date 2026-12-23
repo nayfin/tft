@@ -9,6 +9,7 @@ export const inputFormConfig: FormConfig = {
       'This field is required. A long error message wraps onto more lines on a narrow screen, ' +
       'and the field grows to fit it, so it never runs under the field below.',
   },
+  density: -2,
   fields: [
     {
       controlType: ControlType.INPUT,
@@ -22,6 +23,10 @@ export const inputFormConfig: FormConfig = {
       inputType: 'number',
       controlName: 'numberInput',
       valueAsNumber: true,
+      info: {
+        content: 'Some info',
+      },
+      fieldSuffix: 'days',
       min: 0,
       max: 4,
       validators: [Validators.min(0), Validators.max(4)],
