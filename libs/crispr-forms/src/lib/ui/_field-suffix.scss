@@ -1,0 +1,13 @@
+// Keeps a field's suffix text and info icon on one line.
+//
+// Material puts every [matSuffix] child inside one .mat-mdc-form-field-icon-suffix element. That element is a flex
+// item, not a flex container, so a text suffix and the info icon flow inline inside it. In a narrow field the
+// infix (width: 180px) and the suffix shrink together, the suffix down to its min-content width, and the text and
+// icon wrap onto two lines that Material's line-height: 0 then stacks on top of each other.
+//
+// The suffix keeps its full width instead, and the infix (min-width: 0 in Material) gives up the space.
+// Scoped by :host to the component that @use's this, so it never reaches other mat-form-fields in the app.
+:host ::ng-deep .mat-mdc-form-field-icon-suffix {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
