@@ -106,8 +106,8 @@ A radio can't be unselected through the UI, so `testRadioField` skips its requir
 ### Button group: required tests skip a preselected group
 `testButtonGroupField` skips its required tests when an option is already selected (an initial value). Options that are an observable, promise or function are not checked by the factory (like select and radio).
 
-### Unit conversion: required errors are not testable
-The `displayValueControl` (visible input) is separate from the `[formControlName]` that holds validators. Validation errors are never wired to the visible input, so required error tests are not possible for this field type.
+### Unit conversion: no required test
+`testUnitConversionField` does not test validation errors. The field shows its control's errors under it (`getError(page, id, 'unit-conversion')`), so a config's validators can be tested in a spec of your own.
 
 ## Field test factories
 

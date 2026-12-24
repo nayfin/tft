@@ -426,8 +426,8 @@ interface UnitConversionFieldConfig<ST = unknown, UT = unknown> extends CrisprCo
   controlType: ControlType.UNIT_CONVERSION;
   initialDisplayValueConversion: (value?: ST, displayedUnit?: UT) => number | null; // value is passed as stored (0 stays 0, missing is null); return null to leave the display empty
   storedValueConversion: (value?: string, displayedUnit?: UT) => number | null; // null for an empty display value when null and 0 differ
-  min?: number;
-  max?: number;
+  min?: number; // In the STORED unit, validates the stored value; the message shows it in the selected unit
+  max?: number; // Like min
   step?: number;
   showUnitSelect: boolean;
   selectableUnits?: (group: FormGroup) => OptionsType;

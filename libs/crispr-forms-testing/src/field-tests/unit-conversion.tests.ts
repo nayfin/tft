@@ -5,11 +5,6 @@ import { getLabel, getMatFormField } from '../helpers/form.helpers';
 /**
  * Registers Playwright tests for a UNIT_CONVERSION field config.
  * Call inside a `test.describe` block that has already navigated to the page.
- *
- * Note: required error display is not testable for this field type. The
- * `displayValueControl` (what the user types into) is separate from the
- * `[formControlName]` that holds validators, so validation errors are never
- * wired to the visible input.
  */
 export function testUnitConversionField(config: UnitConversionFieldConfig) {
   if (config.label) {

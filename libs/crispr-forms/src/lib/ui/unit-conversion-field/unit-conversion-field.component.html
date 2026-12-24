@@ -4,7 +4,8 @@
       [appearance]="appearance()">
       @if (config().label) {<mat-label>{{config().label}}</mat-label>}
       <input type="number" matInput [formControl]="displayValueControl" [placeholder]="config().placeholder ?? ''"
-        [min]="config().min ?? null" [max]="config().max ?? null" [step]="config().step" [autofocus]="config().autofocus"
+        [attr.min]="displayLimit('min')" [attr.max]="displayLimit('max')"
+        [errorStateMatcher]="errorStateMatcher()" [step]="config().step" [autofocus]="config().autofocus"
         (blur)="handleBlur()">
       @if (config().fieldSuffix) {<span matSuffix>{{config().fieldSuffix}}</span>}
       @if (config().info; as info) {<crispr-info matSuffix [info]="info" />}
@@ -23,6 +24,6 @@
       @if (config().hint && hintVisible()) {<mat-hint>{{config().hint}}</mat-hint>}
     </mat-form-field>
     }
-    <span hidden [crisprControlBridge]="controlBridge" [formControl]="storedControl()"></span>
+    <span #bridge hidden [crisprControlBridge]="controlBridge" [formControl]="storedControl()"></span>
   </div>
 </crispr-field-container>

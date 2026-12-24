@@ -19,7 +19,12 @@ export type UnitConversionFieldConfig<ST = unknown, UT = unknown> = CrisprContro
    * Return `null` for an empty display value when `null` (no measurement) and `0` mean different things.
    */
   storedValueConversion: (value?: string, displayedUnit?: UT) => number | null;
+  /**
+   * The smallest stored value, in the stored unit, whichever unit is selected. A smaller value makes the control
+   * invalid with a `min` error, whose `min` and `actual` are given in the selected unit.
+   */
   min?: number;
+  /** The largest stored value, like `min`. */
   max?: number;
   autofocus?: boolean;
   step?: number;

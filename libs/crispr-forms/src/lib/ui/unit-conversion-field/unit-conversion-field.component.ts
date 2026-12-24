@@ -5,17 +5,20 @@ import {
   ChangeDetectorRef,
   Component,
   computed,
+  ElementRef,
   inject,
   OnInit,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   ControlValueAccessor,
   FormControl,
   ReactiveFormsModule,
+  ValidatorFn,
 } from '@angular/forms';
-import { MatOptionModule } from '@angular/material/core';
+import { ErrorStateMatcher, MatOptionModule } from '@angular/material/core';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { merge, Observable } from 'rxjs';
@@ -87,7 +90,24 @@ export class UnitConversionFieldComponent
   /** The control that holds the stored value, typed for the bridge's `[formControl]` */
   readonly storedControl = computed(() => this.control() as FormControl);
 
+  /** Shows the number input as invalid when the stored control is, under the usual touched rules */
+  readonly errorStateMatcher = computed<ErrorStateMatcher>(() => {
+    // a new matcher for a change of state, so the input is checked again
+    this.controlValid();
+    this.controlTouched();
+    return {
+      isErrorState: (_, form) => {
+        const control = this.control();
+        return (
+          !!control && control.invalid && (control.touched || !!form?.submitted)
+        );
+      },
+    };
+  });
+
   private readonly changeDetector = inject(ChangeDetectorRef);
+  /** The bridge element, which the stored control's errors are shown for */
+  private readonly bridge = viewChild<ElementRef<HTMLElement>>('bridge');
   /** Whether the `value` input's first value was seen. The field is loaded from its control instead. */
   private valueInputSeen = false;
 
@@ -123,6 +143,10 @@ export class UnitConversionFieldComponent
     }
 
     const control = this.storedControl();
+    const limits = [this.limitValidator('min'), this.limitValidator('max')];
+    control.addValidators(limits);
+    this.destroyRef.onDestroy(() => control.removeValidators(limits));
+
     const loaded: unknown = control.value;
     this.showStoredValue(loaded);
     // the value is stored once on load, unless it was patched since the form was built
@@ -138,9 +162,16 @@ export class UnitConversionFieldComponent
       .subscribe(() => this.storeViewValue(this.convertDisplayValue()));
   }
 
-  /** Marks the control touched when the user leaves one of the visible inputs. */
+  /** Marks the control touched and shows its error when the user leaves one of the visible inputs. */
   handleBlur() {
     this.touchControl();
+    this.refreshError();
+  }
+
+  /** A configured limit in the selected unit, for the number input's attributes */
+  displayLimit(limit: 'min' | 'max'): number | null {
+    const bound = this.config()[limit];
+    return bound === undefined ? null : this.toDisplayValue(bound);
   }
 
   /**
@@ -176,15 +207,44 @@ export class UnitConversionFieldComponent
     );
   }
 
+  private toDisplayValue(storedValue: unknown): number | null {
+    return this.config().initialDisplayValueConversion(
+      storedValue,
+      this.selectedUnit ?? null
+    );
+  }
+
+  /** Validates the stored value against `min` or `max`, which are in the stored unit. */
+  private limitValidator(limit: 'min' | 'max'): ValidatorFn {
+    return ({ value }) => {
+      const bound = this.config()[limit];
+      if (bound === undefined || value === null || value === undefined) {
+        return null;
+      }
+      if (value === '') return null;
+      const stored = Number(value);
+      const beyond = limit === 'min' ? stored < bound : stored > bound;
+      if (!beyond || sameStoredValue(stored, bound)) return null;
+      // the message is read by the user, so it is given in the unit they see
+      return {
+        [limit]: {
+          [limit]: this.toDisplayValue(bound),
+          actual: this.toDisplayValue(stored),
+        },
+      };
+    };
+  }
+
+  /** Makes the error display, which listens for blur on the bridge element, read the control again. */
+  private refreshError() {
+    this.bridge()?.nativeElement.dispatchEvent(new Event('blur'));
+  }
+
   /** Shows a stored value in the selected unit, without storing anything. */
   private showStoredValue(storedValue: unknown) {
-    this.displayValueControl.setValue(
-      this.config().initialDisplayValueConversion(
-        storedValue,
-        this.selectedUnit ?? null
-      ),
-      { emitEvent: false }
-    );
+    this.displayValueControl.setValue(this.toDisplayValue(storedValue), {
+      emitEvent: false,
+    });
     this.changeDetector.markForCheck();
   }
 
@@ -204,5 +264,7 @@ export class UnitConversionFieldComponent
       }
     }
     this.changeDetector.markForCheck();
+    // a disabled control has no errors, and may have been disabled without an event
+    this.refreshError();
   }
 }

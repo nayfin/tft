@@ -28,6 +28,9 @@ export const unitConversionFormConfig: FormConfig = {
       controlName: 'withoutUnitSelection',
       showUnitSelect: false,
       fieldSuffix: 'feet',
+      // limits are in the stored unit: 1 to 100 feet, in meters
+      min: 0.3048,
+      max: 30.48,
       validators: [Validators.required],
       initialDisplayValueConversion: (value) =>
         value ? qty(`${value} m`).to('ft').scalar : 0,

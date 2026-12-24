@@ -1,4 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Validators } from '@angular/forms';
+import { By } from '@angular/platform-browser';
 import { Subject } from 'rxjs';
 import { CrisprFormComponent } from '../../form/form.component';
 import {
@@ -7,6 +9,7 @@ import {
   UnitConversionFieldConfig,
 } from '../../utils';
 import { getControl, query } from '../../../test-helpers';
+import { UnitConversionFieldComponent } from './unit-conversion-field.component';
 
 const METERS: Record<string, number> = { ft: 0.3048, in: 0.0254 };
 
@@ -246,6 +249,166 @@ describe('UnitConversionFieldComponent and its control', () => {
       await createForm();
 
       expect(control().pristine).toBe(true);
+    });
+  });
+
+  describe('min, max and validators', () => {
+    // limits in the stored unit: meters
+    const limited = () => ({ fields: [length({ min: 0.3048, max: 3.048 })] });
+    const messages = () =>
+      Array.from(
+        fixture.nativeElement.querySelectorAll('p.tft-control-error')
+      ).map((p) => (p as HTMLElement).textContent?.trim());
+    const outlined = () =>
+      query(fixture.nativeElement, '.number-field').classList.contains(
+        'mat-form-field-invalid'
+      );
+
+    async function blur() {
+      numberInput().dispatchEvent(new Event('blur'));
+      await settle();
+    }
+
+    it('validates the stored value against min and max', async () => {
+      await createForm(limited());
+
+      control().setValue(0.3);
+      expect(control().hasError('min')).toBe(true);
+      expect(fixture.componentInstance.form().invalid).toBe(true);
+
+      control().setValue(3.1);
+      expect(control().hasError('max')).toBe(true);
+      expect(control().hasError('min')).toBe(false);
+
+      control().setValue(1);
+      expect(control().errors).toBeNull();
+    });
+
+    it('uses the same limit in every unit, allowing for the rounding of the conversion', async () => {
+      await createForm(limited());
+      await selectUnit('inches');
+
+      await type('12');
+      expect(control().value).not.toBe(0.3048);
+      expect(control().errors).toBeNull();
+
+      await type('11.9');
+      expect(control().hasError('min')).toBe(true);
+    });
+
+    it('gives the error the limit and the value in the selected unit', async () => {
+      await createForm(limited());
+
+      await type('0.5');
+      expect(control().errors?.['min']).toEqual({ min: 1, actual: 0.5 });
+
+      await selectUnit('inches');
+      expect(control().errors?.['min'].min).toBeCloseTo(12);
+      expect(control().errors?.['min'].actual).toBeCloseTo(0.5);
+    });
+
+    it('lists a field that breaks a limit as invalid', async () => {
+      await createForm(limited());
+
+      await type('20');
+
+      expect(fixture.componentInstance.invalidFields()).toMatchObject([
+        { path: 'length', errorKey: 'max' },
+      ]);
+    });
+
+    it('has no limit error when empty', async () => {
+      await createForm(limited());
+
+      await type('');
+
+      expect(control().value).toBeNull();
+      expect(control().errors).toBeNull();
+    });
+
+    it('keeps the validators of the config', async () => {
+      await createForm({
+        fields: [length({ min: 0.3048, validators: [Validators.required] })],
+      });
+
+      await type('');
+      expect(control().errors).toEqual({ required: true });
+
+      await type('0.5');
+      expect(control().errors).toMatchObject({ min: {} });
+    });
+
+    it('removes its limit validators when the field is destroyed', async () => {
+      await createForm(limited());
+      const stored = control();
+      stored.setValue(0.1);
+      expect(stored.invalid).toBe(true);
+
+      fixture.destroy();
+      stored.updateValueAndValidity();
+
+      expect(stored.errors).toBeNull();
+    });
+
+    it('sets the converted limits as attributes of the number input, without validating it', async () => {
+      await createForm(limited());
+
+      expect(numberInput().getAttribute('min')).toBe('1');
+      expect(Number(numberInput().getAttribute('max'))).toBeCloseTo(10);
+
+      await selectUnit('inches');
+      expect(Number(numberInput().getAttribute('min'))).toBeCloseTo(12);
+
+      await type('1');
+      const field = fixture.debugElement.query(
+        By.directive(UnitConversionFieldComponent)
+      ).componentInstance as UnitConversionFieldComponent;
+      expect(field.displayValueControl.errors).toBeNull();
+    });
+
+    it('shows one message under the field once it is left, with a red outline', async () => {
+      await createForm(limited());
+
+      await type('0.5');
+      expect(messages()).toEqual([]);
+      expect(outlined()).toBe(false);
+
+      await blur();
+      expect(messages()).toEqual([
+        'The minimum allowed value is 1, actual value is 0.5',
+      ]);
+      expect(outlined()).toBe(true);
+
+      await type('2');
+      expect(messages()).toEqual([]);
+      expect(outlined()).toBe(false);
+    });
+
+    it('shows the message of a config validator on submit', async () => {
+      await createForm(
+        { fields: [length({ validators: [Validators.required] })] },
+        null
+      );
+      expect(messages()).toEqual([]);
+
+      fixture.componentInstance.triggerSubmit();
+      await settle();
+
+      expect(messages()).toEqual(['This field is required']);
+      expect(outlined()).toBe(true);
+    });
+
+    it('has no error while disabled', async () => {
+      await createForm(limited());
+      await type('0.5');
+      await blur();
+
+      control().disable({ emitEvent: false });
+      await settle();
+
+      expect(control().errors).toBeNull();
+      expect(messages()).toEqual([]);
+      expect(outlined()).toBe(false);
     });
   });
 });

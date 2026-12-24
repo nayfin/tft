@@ -11,6 +11,8 @@
 ### Fixed
 - `UNIT_CONVERSION`: disabling the control (`disable()`, a disabled form, `disabledCallback`) disables the visible number input and unit select, and enabling it restores them. Before only the stored control was disabled.
 - `UNIT_CONVERSION`: a value set on the control after the field has rendered (`setValue`, `patchValue`, with or without `emitEvent`, including a `[value]` patch) updates the number shown, converted to the selected unit, and is not converted back and stored again. A `[value]` change after a unit change used `initialDisplayUnit`; it now uses the selected unit. A value patched before the field rendered is shown and kept.
+- **Check:** `UNIT_CONVERSION`'s `min` and `max` are now in the **stored** unit and validate the stored value, the same limit for every selectable unit. They used to be in display units and only set on the number input, so convert existing limits (for example `min: 1` for one foot stored in meters becomes `min: 0.3048`). A value outside them makes the control invalid with a `min` or `max` error, so it is in `invalidFields` and the snack bar; the error's `min` / `max` and `actual` are converted to the selected unit with `initialDisplayValueConversion`. The number input's `min` / `max` attributes get the converted limits.
+- **Check:** `UNIT_CONVERSION` shows the errors of its control (`min`, `max` and the config's `validators`, which check the stored value) under the field once it has been left or the form submitted, with the input outlined in the error color. Before they had no message.
 - **Check:** `UNIT_CONVERSION` is now marked dirty when the user types, and touched when the user leaves the number input or unit select, like other fields.
 
 ## 21.9.1

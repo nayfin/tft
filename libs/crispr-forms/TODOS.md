@@ -8,7 +8,6 @@
   - signal forms' `[formField]` reads number inputs natively (even with a bound `[type]`), which would make crispr-forms' `valueAsNumber` flag and its duplicated number `<input>` unnecessary
 - file-upload and image-upload `writeValue` are no-ops, so `form.reset()` / `patchValue(null)` leave the old file or preview on screen; implement them
 - map element tests
-- enable triggering blur on unit-conversion field and trigger validators
 - autocomplete new chip form should use cdk overlay setting to achieve styling
 - convert to signal forms 
 - map field binds the legacy `map-marker` with `TftMapMarker`s typed as `google.maps.marker.AdvancedMarkerElementOptions`; at the next major, migrate to `map-advanced-marker` (or retype `TftMapMarker` to `google.maps.MarkerOptions`)
