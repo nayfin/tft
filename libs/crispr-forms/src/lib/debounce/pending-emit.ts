@@ -45,7 +45,8 @@ export class PendingEmit {
 
   /** The time to wait for, or 0 when the control is not debounced. */
   waitFor(control: AbstractControl): number {
-    if (control.updateOn === 'blur') return 0;
+    // 'blur' and 'submit' already hold the value back, through Angular's own pipeline
+    if (control.updateOn !== 'change') return 0;
     return this.fieldDebounceTime() ?? this.context?.debounceTime() ?? 0;
   }
 

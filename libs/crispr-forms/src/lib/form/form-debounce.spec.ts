@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Validators } from '@angular/forms';
+import { FormGroup, Validators } from '@angular/forms';
 import { ControlType, FormConfig, InputFieldConfig } from '../utils';
 import { CrisprFormComponent } from './form.component';
 import { getControl, query } from '../../test-helpers';
@@ -323,6 +323,33 @@ describe('CrisprFormComponent debounceTime', () => {
     wait(50);
     expect(emitted).toEqual(['a']);
   });
+
+  it.each(['INPUT', 'UNIT_CONVERSION'])(
+    'gives way to updateOn submit of a form group passed in, for %s',
+    async (kind) => {
+      fixture = TestBed.createComponent(CrisprFormComponent);
+      fixture.componentRef.setInput(
+        'form',
+        new FormGroup({}, { updateOn: 'submit' })
+      );
+      fixture.componentRef.setInput('config', {
+        debounceTime: 400,
+        fields: fields[kind],
+      });
+      document.body.appendChild(fixture.nativeElement);
+      await settle();
+      jest.useFakeTimers();
+      const stored = control().value;
+
+      type('123');
+      leave();
+      wait(1000);
+      expect(control().value).toBe(stored);
+
+      fixture.componentInstance.triggerSubmit();
+      expect(control().value).toBe(kind === 'INPUT' ? '123' : 123);
+    }
+  );
 
   it('gives way to updateOn blur', async () => {
     await createForm({

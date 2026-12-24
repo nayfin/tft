@@ -307,6 +307,40 @@ describe('UnitConversionFieldComponent and its control', () => {
       expect(control().errors?.['min'].actual).toBeCloseTo(0.5);
     });
 
+    it('rounds the float noise of the conversion out of the error and the attributes', async () => {
+      await createForm(limited());
+      await selectUnit('inches');
+
+      await type('11.9');
+
+      expect(control().errors?.['min']).toEqual({ min: 12, actual: 11.9 });
+      expect(numberInput().getAttribute('min')).toBe('12');
+      expect(numberInput().getAttribute('max')).toBe('120');
+    });
+
+    it('swaps the attributes when the conversion decreases', async () => {
+      await createForm(
+        {
+          fields: [
+            length({
+              min: 2,
+              max: 4,
+              initialDisplayValueConversion: (stored) =>
+                stored == null ? null : 100 / Number(stored),
+              storedValueConversion: (display) =>
+                display == null || display === ''
+                  ? null
+                  : 100 / Number(display),
+            }),
+          ],
+        },
+        { length: 2.5 }
+      );
+
+      expect(numberInput().getAttribute('min')).toBe('25');
+      expect(numberInput().getAttribute('max')).toBe('50');
+    });
+
     it('lists a field that breaks a limit as invalid', async () => {
       await createForm(limited());
 
@@ -338,16 +372,31 @@ describe('UnitConversionFieldComponent and its control', () => {
       expect(control().errors).toMatchObject({ min: {} });
     });
 
-    it('removes its limit validators when the field is destroyed', async () => {
+    it('keeps its limits on a control that outlives the field', async () => {
       await createForm(limited());
       const stored = control();
-      stored.setValue(0.1);
-      expect(stored.invalid).toBe(true);
 
       fixture.destroy();
-      stored.updateValueAndValidity();
+      stored.setValue(0.1);
+
+      expect(stored.hasError('min')).toBe(true);
+      stored.setValue(1);
+      expect(stored.errors).toBeNull();
+    });
+
+    it('does not stack limit validators when a field is rendered again on its control', async () => {
+      await createForm(limited());
+      const stored = control();
+      const second = TestBed.createComponent(UnitConversionFieldComponent);
+      // a looser limit, so one left over from the first field would show
+      second.componentRef.setInput('config', length({ min: 0.1 }));
+      second.componentRef.setInput('group', fixture.componentInstance.form());
+      await second.whenStable();
+
+      stored.setValue(0.2);
 
       expect(stored.errors).toBeNull();
+      second.destroy();
     });
 
     it('sets the converted limits as attributes of the number input, without validating it', async () => {

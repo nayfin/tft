@@ -32,10 +32,13 @@ export const unitConversionFormConfig: FormConfig = {
       min: 0.3048,
       max: 30.48,
       validators: [Validators.required],
+      // a missing value stays missing: 0 would be below the minimum
       initialDisplayValueConversion: (value) =>
-        value ? qty(`${value} m`).to('ft').scalar : 0,
+        value == null ? null : qty(`${value} m`).to('ft').scalar,
       storedValueConversion: (value) =>
-        qty(`${value} ft`).to('m').scalar,
+        value == null || value === ''
+          ? null
+          : qty(`${value} ft`).to('m').scalar,
     },
     {
       controlType: ControlType.BUTTON,

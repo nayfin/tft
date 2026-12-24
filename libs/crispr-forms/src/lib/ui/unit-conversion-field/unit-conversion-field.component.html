@@ -14,7 +14,7 @@
     @if (config().showUnitSelect) {
     <mat-form-field [color]="config().color" [appearance]="appearance()" [formGroup]="group()" class="unit-field">
       @if (config().label) {<mat-label>{{config().label}}</mat-label>}
-      <mat-select #selectField [formControl]="unitSelectControl" (blur)="handleBlur()">
+      <mat-select #selectField [formControl]="unitSelectControl" (blur)="selectField.panelOpen || handleBlur()">
         @for (option of unitOptions$ | async; track option) {
         <mat-option [value]="option.value">
           <crispr-option [option]="option" />

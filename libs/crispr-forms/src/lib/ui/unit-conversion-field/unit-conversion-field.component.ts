@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
+  AbstractControl,
   ControlValueAccessor,
   FormControl,
   ReactiveFormsModule,
@@ -45,6 +46,8 @@ import {
 
 const defaultConfig: Partial<UnitConversionFieldConfig> = {};
 
+type Limit = 'min' | 'max';
+
 /** Whether two stored values are the same one, allowing for the rounding of a unit conversion */
 function sameStoredValue(a: unknown, b: unknown): boolean {
   if (typeof a === 'number' && typeof b === 'number') {
@@ -54,6 +57,44 @@ function sameStoredValue(a: unknown, b: unknown): boolean {
     );
   }
   return (a ?? null) === (b ?? null);
+}
+
+/** Drops the float noise of a unit conversion from a number that is shown, such as 12.000000000000002 */
+function roundForDisplay(value: number | null): number | null {
+  return typeof value === 'number' ? Number(value.toPrecision(12)) : value;
+}
+
+/** The limit validators on each control, so a field rendered again replaces them */
+const limitValidators = new WeakMap<AbstractControl, ValidatorFn[]>();
+
+/**
+ * Validates the stored value against `min` or `max`, which are in the stored unit. It stays on the control after the
+ * field is gone, so it refers to the config and the unit, not to the field.
+ */
+function limitValidator(
+  config: UnitConversionFieldConfig,
+  unitSelectControl: FormControl,
+  limit: Limit
+): ValidatorFn {
+  return ({ value }) => {
+    const bound = config[limit];
+    if (bound === undefined || value === null || value === undefined) {
+      return null;
+    }
+    if (value === '') return null;
+    const stored = Number(value);
+    const beyond = limit === 'min' ? stored < bound : stored > bound;
+    if (!beyond || sameStoredValue(stored, bound)) return null;
+    // the message is read by the user, so it is given in the unit they see
+    const unit = config.showUnitSelect ? unitSelectControl.value : null;
+    const toDisplay = (storedValue: number) =>
+      roundForDisplay(
+        config.initialDisplayValueConversion(storedValue, unit ?? null)
+      );
+    return {
+      [limit]: { [limit]: toDisplay(bound), actual: toDisplay(stored) },
+    };
+  };
 }
 
 @Component({
@@ -158,9 +199,13 @@ export class UnitConversionFieldComponent
     }
 
     const control = this.storedControl();
-    const limits = [this.limitValidator('min'), this.limitValidator('max')];
+    // left on the control when the field is destroyed: a form that is kept still has its limits
+    control.removeValidators(limitValidators.get(control) ?? []);
+    const limits = (['min', 'max'] as const).map((limit) =>
+      limitValidator(config, this.unitSelectControl, limit)
+    );
+    limitValidators.set(control, limits);
     control.addValidators(limits);
-    this.destroyRef.onDestroy(() => control.removeValidators(limits));
 
     const loaded: unknown = control.value;
     this.showStoredValue(loaded);
@@ -175,10 +220,7 @@ export class UnitConversionFieldComponent
     // choosing a unit is not typing, so it is stored at once
     this.unitSelectControl.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
-        this.pending.cancel();
-        this.storeViewValue(this.convertDisplayValue());
-      });
+      .subscribe(() => this.handleUnitChosen());
   }
 
   /** Marks the control touched and shows its error when the user leaves one of the visible inputs. */
@@ -189,9 +231,16 @@ export class UnitConversionFieldComponent
   }
 
   /** A configured limit in the selected unit, for the number input's attributes */
-  displayLimit(limit: 'min' | 'max'): number | null {
-    const bound = this.config()[limit];
-    return bound === undefined ? null : this.toDisplayValue(bound);
+  displayLimit(limit: Limit): number | null {
+    const [min, max] = (['min', 'max'] as const).map((key) => {
+      const bound = this.config()[key];
+      return bound === undefined
+        ? null
+        : roundForDisplay(this.toDisplayValue(bound));
+    });
+    // a conversion that decreases turns the smallest stored value into the largest number shown
+    const reversed = min !== null && max !== null && min > max;
+    return (limit === 'min') === reversed ? max : min;
   }
 
   /**
@@ -226,6 +275,19 @@ export class UnitConversionFieldComponent
     this.refreshControlState();
   }
 
+  /** A chosen unit is not held back by `updateOn: 'blur'`, like other picked values. */
+  private handleUnitChosen() {
+    this.pending.cancel();
+    const control = this.storedControl();
+    const value = this.convertDisplayValue();
+    if (control.updateOn !== 'blur') {
+      this.storeViewValue(value);
+      return;
+    }
+    control.markAsDirty();
+    control.setValue(value, { emitModelToViewChange: false });
+  }
+
   private get selectedUnit(): unknown {
     return this.config().showUnitSelect
       ? this.unitSelectControl.value
@@ -245,27 +307,6 @@ export class UnitConversionFieldComponent
       storedValue,
       this.selectedUnit ?? null
     );
-  }
-
-  /** Validates the stored value against `min` or `max`, which are in the stored unit. */
-  private limitValidator(limit: 'min' | 'max'): ValidatorFn {
-    return ({ value }) => {
-      const bound = this.config()[limit];
-      if (bound === undefined || value === null || value === undefined) {
-        return null;
-      }
-      if (value === '') return null;
-      const stored = Number(value);
-      const beyond = limit === 'min' ? stored < bound : stored > bound;
-      if (!beyond || sameStoredValue(stored, bound)) return null;
-      // the message is read by the user, so it is given in the unit they see
-      return {
-        [limit]: {
-          [limit]: this.toDisplayValue(bound),
-          actual: this.toDisplayValue(stored),
-        },
-      };
-    };
   }
 
   /** Makes the error display, which listens for blur on the bridge element, read the control again. */

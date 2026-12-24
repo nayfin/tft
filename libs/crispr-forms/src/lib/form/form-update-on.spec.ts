@@ -220,6 +220,63 @@ describe('CrisprFormComponent updateOn', () => {
     }
   );
 
+  describe('UNIT_CONVERSION with a unit select', () => {
+    const config: FormConfig = {
+      updateOn: 'blur',
+      fields: [
+        {
+          controlType: ControlType.UNIT_CONVERSION,
+          controlName: 'length',
+          label: 'Length',
+          showUnitSelect: true,
+          initialDisplayUnit: 1,
+          selectableUnits: () => [
+            { label: 'one', value: 1 },
+            { label: 'ten', value: 10 },
+          ],
+          initialDisplayValueConversion: (stored, unit) =>
+            stored == null ? null : Number(stored) / Number(unit),
+          storedValueConversion: (display, unit) =>
+            display == null || display === ''
+              ? null
+              : Number(display) * Number(unit),
+        },
+      ],
+    };
+    const select = () =>
+      query<HTMLElement>(fixture.nativeElement, 'mat-select');
+
+    async function openAndBlur() {
+      query(fixture.nativeElement, '.mat-mdc-select-trigger').click();
+      await settle();
+      // a browser moves the focus to the option that is clicked
+      select().dispatchEvent(new FocusEvent('blur'));
+    }
+
+    async function chooseTen() {
+      Array.from(document.querySelectorAll<HTMLElement>('mat-option'))
+        .find((option) => option.textContent?.trim() === 'ten')
+        ?.click();
+      await settle();
+    }
+
+    it('stores a chosen unit at once, once, without touching the control', async () => {
+      await createForm(config, { length: 2 });
+
+      await openAndBlur();
+      await chooseTen();
+
+      expect(form().value).toEqual({ length: 20 });
+      expect(emitted).toEqual([{ length: 20 }]);
+      expect(getControl(form(), 'length').dirty).toBe(true);
+      expect(getControl(form(), 'length').touched).toBe(false);
+
+      select().dispatchEvent(new FocusEvent('blur'));
+      expect(getControl(form(), 'length').touched).toBe(true);
+      expect(emitted).toEqual([{ length: 20 }]);
+    });
+  });
+
   describe('UNIT_CONVERSION', () => {
     const config: FormConfig = {
       updateOn: 'blur',
