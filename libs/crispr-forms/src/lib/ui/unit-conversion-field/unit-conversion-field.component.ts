@@ -21,7 +21,7 @@ import {
 import { ErrorStateMatcher, MatOptionModule } from '@angular/material/core';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { merge, Observable } from 'rxjs';
+import { Observable } from 'rxjs';
 import { OptionComponent } from '../option';
 import {
   ControlErrorContainerDirective,
@@ -38,6 +38,10 @@ import {
 import { CrisprControlComponent } from '../../utils/abstracts/crispr-control.abstract';
 import { injectFormFieldAppearance } from '../form-field-appearance';
 import { ControlBridgeDirective } from './control-bridge.directive';
+import {
+  injectPendingEmit,
+  refreshErrorMessage,
+} from '../../debounce/pending-emit';
 
 const defaultConfig: Partial<UnitConversionFieldConfig> = {};
 
@@ -108,6 +112,13 @@ export class UnitConversionFieldComponent
   private readonly changeDetector = inject(ChangeDetectorRef);
   /** The bridge element, which the stored control's errors are shown for */
   private readonly bridge = viewChild<ElementRef<HTMLElement>>('bridge');
+  /** The error display of the stored control, on the bridge element */
+  private readonly errorDisplay = viewChild('bridge', {
+    read: ControlErrorsDirective,
+  });
+  private readonly pending = injectPendingEmit(
+    () => this.config().debounceTime
+  );
   /** Whether the `value` input's first value was seen. The field is loaded from its control instead. */
   private valueInputSeen = false;
 
@@ -118,7 +129,11 @@ export class UnitConversionFieldComponent
 
   /** What the bridge passes between the stored control and the visible inputs */
   readonly controlBridge: Required<ControlValueAccessor> = {
-    writeValue: (value) => this.showUnlessRepresented(value),
+    writeValue: (value) => {
+      // a value set by code takes the place of the one that was waiting
+      this.pending.cancel();
+      this.showUnlessRepresented(value);
+    },
     registerOnChange: (fn) => (this.storeViewValue = fn),
     registerOnTouched: (fn) => (this.touchControl = fn),
     setDisabledState: (isDisabled) => this.setDisabled(isDisabled),
@@ -154,16 +169,21 @@ export class UnitConversionFieldComponent
       control.setValue(this.convertDisplayValue());
     }
 
-    merge(
-      this.displayValueControl.valueChanges,
-      this.unitSelectControl.valueChanges
-    )
+    this.displayValueControl.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.storeViewValue(this.convertDisplayValue()));
+      .subscribe(() => this.handleTyped());
+    // choosing a unit is not typing, so it is stored at once
+    this.unitSelectControl.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.pending.cancel();
+        this.storeViewValue(this.convertDisplayValue());
+      });
   }
 
   /** Marks the control touched and shows its error when the user leaves one of the visible inputs. */
   handleBlur() {
+    this.pending.flush();
     this.touchControl();
     this.refreshError();
   }
@@ -191,6 +211,19 @@ export class UnitConversionFieldComponent
       this.showUnlessRepresented(value);
       this.control()?.setValue(this.convertDisplayValue());
     });
+  }
+
+  /** Stores what was typed, after the debounce time when the field has one. */
+  private handleTyped() {
+    const control = this.storedControl();
+    const value = this.convertDisplayValue();
+    if (!this.pending.waitFor(control)) {
+      this.storeViewValue(value);
+      return;
+    }
+    this.pending.hold(control, value);
+    refreshErrorMessage(this.errorDisplay());
+    this.refreshControlState();
   }
 
   private get selectedUnit(): unknown {
@@ -256,6 +289,7 @@ export class UnitConversionFieldComponent
   }
 
   private setDisabled(isDisabled: boolean) {
+    if (isDisabled) this.pending.cancel();
     for (const control of [this.displayValueControl, this.unitSelectControl]) {
       if (isDisabled) {
         control.disable({ emitEvent: false });

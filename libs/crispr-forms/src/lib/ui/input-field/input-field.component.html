@@ -8,7 +8,7 @@
          the element is duplicated rather than binding [type] (which falls back to string values). -->
     @if (config().inputType === 'number' && config().valueAsNumber) {
       <input type="number" matInput [placeholder]="config().placeholder ?? ''"
-        [formControlName]="config().controlName" [min]="config().min ?? null" [max]="config().max ?? null"
+        [formControlName]="config().controlName" [crisprDebouncedInput]="config().debounceTime" (held)="refreshControlState()" [min]="config().min ?? null" [max]="config().max ?? null"
         [step]="config().step" [autofocus]="config().autofocus" [autocomplete]="config().autoComplete">
     } @else if (config().pattern; as pattern) {
       <!-- The <input> is duplicated so [pattern] is bound only when a pattern is configured.
@@ -19,14 +19,14 @@
            as a patternMismatch (:invalid), even though Angular's own validator ignores ''.
            Keep this <input> in sync with the one in the @else branch below. -->
       <input [type]="config().inputType ?? 'text'" matInput [placeholder]="config().placeholder ?? ''"
-        [formControlName]="config().controlName" [min]="config().min" [max]="config().max"
+        [formControlName]="config().controlName" [crisprDebouncedInput]="config().debounceTime" (held)="refreshControlState()" [min]="config().min" [max]="config().max"
         [maxlength]="config().maxLength ?? null" [step]="config().step" [autofocus]="config().autofocus"
         [pattern]="pattern" [spellcheck]="config().spellcheck" [autocomplete]="config().autoComplete"
         [autocapitalize]="config().autoCapitalize">
     } @else {
       <!-- Same as the <input> above, without [pattern]; keep the two in sync. -->
       <input [type]="config().inputType ?? 'text'" matInput [placeholder]="config().placeholder ?? ''"
-        [formControlName]="config().controlName" [min]="config().min" [max]="config().max"
+        [formControlName]="config().controlName" [crisprDebouncedInput]="config().debounceTime" (held)="refreshControlState()" [min]="config().min" [max]="config().max"
         [maxlength]="config().maxLength ?? null" [step]="config().step" [autofocus]="config().autofocus"
         [spellcheck]="config().spellcheck" [autocomplete]="config().autoComplete"
         [autocapitalize]="config().autoCapitalize">

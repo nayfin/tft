@@ -161,6 +161,10 @@ Include the following types depending on what UI elements you need:
   ```typescript
   config: FormConfig = { updateOn: 'blur', fields: [{ controlType: ControlType.INPUT, controlName: 'name', label: 'Name' }] };
   ```
+- **Debounce**: set `debounceTime` (ms) on `FormConfig`, or on an `INPUT`, `TEXTAREA` or `UNIT_CONVERSION` field (the field wins, `0` turns it off), to get one `valueChanges` per edit instead of one per keystroke. The control has the value and is validated while the user types; it emits after the pause, on blur or on submit. `updateOn: 'blur'` takes precedence.
+  ```typescript
+  config: FormConfig = { debounceTime: 400, fields: [{ controlType: ControlType.INPUT, controlName: 'name', label: 'Name' }] };
+  ```
 - **Density**: Set `density` on `FormConfig` to apply Angular Material's density scale to all fields at once. Valid values are `0` (default) through `-5` (most compact). Changing `density` at runtime re-renders the form at the new density — useful for user-controlled compact/spacious toggles:
   ```typescript
   config: FormConfig = { density: -2, fields: [...] };

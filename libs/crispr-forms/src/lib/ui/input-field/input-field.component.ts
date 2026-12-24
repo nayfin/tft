@@ -14,6 +14,7 @@ import { InputFieldConfig } from '../../utils';
 import { MatIconModule } from '@angular/material/icon';
 import { CrisprControlComponent } from '../../utils/abstracts/crispr-control.abstract';
 import { injectFormFieldAppearance } from '../form-field-appearance';
+import { DebouncedInputDirective } from '../../debounce/debounced-input.directive';
 
 @Component({
   selector: 'crispr-input-field',
@@ -29,6 +30,7 @@ import { injectFormFieldAppearance } from '../form-field-appearance';
     ControlErrorContainerDirective,
     ControlErrorsDirective,
     MatIconModule,
+    DebouncedInputDirective,
   ],
 })
 export class InputFieldComponent

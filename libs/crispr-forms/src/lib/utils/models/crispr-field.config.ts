@@ -144,6 +144,12 @@ export interface FormConfig<C = AnyFieldConfig> extends AbstractGroupConfig<C> {
    */
   updateOn?: UpdateOn;
   /**
+   * How long typing has to pause, in ms, before an `INPUT`, `TEXTAREA` or `UNIT_CONVERSION` field emits the value.
+   * The control has the value and is validated on every keystroke. Leaving the input and submitting emit at once.
+   * A field's own `debounceTime` wins; `updateOn: 'blur'` wins over both.
+   */
+  debounceTime?: number;
+  /**
    * Angular Material density scale applied to all form fields.
    * 0 = default size, -5 = most compact.
    */

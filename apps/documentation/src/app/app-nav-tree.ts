@@ -140,6 +140,11 @@ export const appNavTree: SidenavSection[] = [
             description: `Helpful Validators`,
             path: 'crispr-forms-demo/features/validators'
           },
+          {
+            title: 'Update Strategy',
+            description: `Debounce a field or update it on blur`,
+            path: 'crispr-forms-demo/features/update-strategy'
+          },
         ]
       },
     ]

@@ -27,6 +27,8 @@ export type UnitConversionFieldConfig<ST = unknown, UT = unknown> = CrisprContro
   /** The largest stored value, like `min`. */
   max?: number;
   autofocus?: boolean;
+  /** How long typing has to pause, in ms, before the value is emitted. Overrides the form's; 0 turns it off. */
+  debounceTime?: number;
   step?: number;
 
 } & ({

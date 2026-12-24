@@ -19,6 +19,7 @@ config: FormConfig = {
   autoComplete: 'off',
   validators: [],          // form-level validators
   updateOn: 'change',      // or 'blur', for every field without its own `updateOn`
+  debounceTime: 400,       // ms, for INPUT, TEXTAREA and UNIT_CONVERSION; see `src/lib/debounce/`
   errorDictionary: {},     // override error messages
   classes: [],             // CSS classes on form element
   showInvalidErrors: true, // opt in: snack bar listing the invalid fields on an invalid submit (or an InvalidErrorsConfig)

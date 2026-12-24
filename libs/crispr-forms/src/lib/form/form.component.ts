@@ -49,6 +49,7 @@ import {
   getProcessingState,
   toGroupValue,
 } from '../utils';
+import { CrisprFormContext } from '../debounce/pending-emit';
 import { InvalidFieldsSnackBarComponent } from './invalid-fields-snack-bar/invalid-fields-snack-bar.component';
 
 const DEFAULT_INVALID_ERRORS_DURATION = 8000;
@@ -89,6 +90,7 @@ function updatesOnBlur(control: AbstractControl): boolean {
   templateUrl: 'form.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
+  providers: [CrisprFormContext],
   host: {
     '[attr.data-density]': 'config().density ?? null',
   },
@@ -108,6 +110,8 @@ export class CrisprFormComponent implements OnInit {
   config = input.required<FormConfig>();
   form = input<FormGroup>(new FormGroup({}));
   value = input<ControlGroupValue | null>(null);
+
+  private readonly context = inject(CrisprFormContext);
 
   submitted = output<FormGroup>();
   /**
@@ -192,6 +196,7 @@ export class CrisprFormComponent implements OnInit {
     viewChild.required<ElementRef<HTMLButtonElement>>('submitTrigger');
 
   ngOnInit() {
+    this.context.debounceTime = () => this.config().debounceTime;
     // build out the form, note that we pass in the form as the third argument and the function modifies it
     buildFormGroupFromConfig(this.config(), this.value(), this.form());
     // the form was built before the events subscription may have started, so make sure invalidFields sees it
@@ -200,6 +205,7 @@ export class CrisprFormComponent implements OnInit {
 
   handleSubmit() {
     this.commitFocusedInput();
+    this.context.flush();
     this.form().markAllAsTouched();
     this.submitted.emit(this.form());
     if (this.form().invalid) {

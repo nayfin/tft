@@ -13,6 +13,7 @@ import { InfoComponent } from '../info';
 import { TextareaFieldConfig } from '../../utils';
 import { CrisprControlComponent } from '../../utils/abstracts/crispr-control.abstract';
 import { injectFormFieldAppearance } from '../form-field-appearance';
+import { DebouncedInputDirective } from '../../debounce/debounced-input.directive';
 
 const defaultConfig: Partial<TextareaFieldConfig> = { rows: 5 };
 
@@ -29,6 +30,7 @@ const defaultConfig: Partial<TextareaFieldConfig> = { rows: 5 };
     MatInputModule,
     ControlErrorContainerDirective,
     ControlErrorsDirective,
+    DebouncedInputDirective,
   ],
   standalone: true,
 })

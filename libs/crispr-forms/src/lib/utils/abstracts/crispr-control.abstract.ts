@@ -90,11 +90,12 @@ export class CrisprControlComponent<C extends CrisprControlConfig>
     }
     control.events
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.controlEventCount.update((count) => count + 1));
+      .subscribe(() => this.refreshControlState());
     control.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((value: ControlValue) => {
-        this.valueChanges.emit(value);
+        // a debounced value is emitted as the field is destroyed, when its output is already gone
+        if (!this.destroyRef.destroyed) this.valueChanges.emit(value);
       });
     // Computed fields derive their value from sibling controls, which only exist once the whole form has
     // rendered, so re-run validation (and valueChanges) after the first render to compute initial values.
@@ -104,6 +105,11 @@ export class CrisprControlComponent<C extends CrisprControlConfig>
       },
       { injector: this.injector }
     );
+  }
+
+  /** Re-reads the control's state, for a change that came without a control event. */
+  refreshControlState() {
+    this.controlEventCount.update((count) => count + 1);
   }
 
   setControlValue(value: ControlValue) {

@@ -10,6 +10,7 @@ interface FormConfig {
   errorDictionary?: ErrorDictionary; // Global error messages by validator key
   validators?: ValidatorFn[]; // Cross-field validators
   updateOn?: 'change' | 'blur'; // updateOn of every field that sets none. Default 'change'
+  debounceTime?: number; // ms; debounce of every INPUT, TEXTAREA and UNIT_CONVERSION field that sets none
   autoComplete?: string; // HTML autocomplete attribute
   density?: 0 | -1 | -2 | -3 | -4 | -5; // Angular Material density scale; 0 = default, -5 = most compact
   showInvalidErrors?: boolean | InvalidErrorsConfig; // Opt in to a snack bar listing the invalid fields on an invalid submit. true = defaults. Off by default
@@ -94,6 +95,7 @@ interface InputFieldConfig extends CrisprControlConfig, FieldDescriptors, MatFie
   maxLength?: number;
   step?: number;
   pattern?: string;
+  debounceTime?: number; // ms; emit valueChanges once typing pauses. Validates on each keystroke. 0 = off
 }
 ```
 
@@ -398,6 +400,7 @@ interface SliderFieldConfig extends CrisprControlConfig {
 interface TextareaFieldConfig extends CrisprControlConfig, FieldDescriptors, MatFieldProperties {
   controlType: ControlType.TEXTAREA;
   rows?: number;
+  debounceTime?: number; // ms; like InputFieldConfig
 }
 ```
 
@@ -430,6 +433,7 @@ interface UnitConversionFieldConfig<ST = unknown, UT = unknown> extends CrisprCo
   storedValueConversion: (value?: string, displayedUnit?: UT) => number | null; // null for an empty display value when null and 0 differ
   min?: number; // In the STORED unit, validates the stored value; the message shows it in the selected unit
   max?: number; // Like min
+  debounceTime?: number; // ms; like InputFieldConfig
   step?: number;
   showUnitSelect: boolean;
   selectableUnits?: (group: FormGroup) => OptionsType;

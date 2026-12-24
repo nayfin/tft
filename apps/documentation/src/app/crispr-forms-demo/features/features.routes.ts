@@ -23,6 +23,13 @@ export const FEATURES_ROUTES: Routes = [
       ),
   },
   {
+    path: 'update-strategy',
+    loadComponent: () =>
+      import('./update-strategy/update-strategy.component').then(
+        (m) => m.UpdateStrategyComponent
+      ),
+  },
+  {
     path: 'color',
     loadComponent: () =>
       import('./color/color.component').then((m) => m.ColorComponent),
