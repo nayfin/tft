@@ -20,6 +20,7 @@ import {
 } from '@angular/core/rxjs-interop';
 import {
   ReactiveFormsModule,
+  AbstractControl,
   FormGroup,
   StatusChangeEvent,
 } from '@angular/forms';
@@ -71,6 +72,17 @@ function sameInvalidFields(a: InvalidField[], b: InvalidField[]): boolean {
   );
 }
 
+/** Whether the control, or any control under it, updates on blur */
+function updatesOnBlur(control: AbstractControl): boolean {
+  return (
+    control.updateOn === 'blur' ||
+    ('controls' in control &&
+      Object.values(control.controls as Record<string, AbstractControl>).some(
+        updatesOnBlur
+      ))
+  );
+}
+
 @Component({
   selector: 'crispr-form',
   styleUrls: ['form.component.scss'],
@@ -91,6 +103,7 @@ function sameInvalidFields(a: InvalidField[], b: InvalidField[]): boolean {
 })
 export class CrisprFormComponent implements OnInit {
   private readonly snackBar = inject(MatSnackBar);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   config = input.required<FormConfig>();
   form = input<FormGroup>(new FormGroup({}));
@@ -186,6 +199,7 @@ export class CrisprFormComponent implements OnInit {
   }
 
   handleSubmit() {
+    this.commitFocusedInput();
     this.form().markAllAsTouched();
     this.submitted.emit(this.form());
     if (this.form().invalid) {
@@ -194,6 +208,18 @@ export class CrisprFormComponent implements OnInit {
       const invalidFields = this.invalidFields();
       this.invalidSubmit.emit(invalidFields);
       this.openInvalidErrors(invalidFields);
+    }
+  }
+
+  /**
+   * A control with `updateOn: 'blur'` gets its value when its input is left. Angular does not do that for a submit,
+   * such as with the Enter key, so the focused input is told it was left before the form is read.
+   */
+  private commitFocusedInput() {
+    const host = this.host.nativeElement;
+    const focused = host.ownerDocument.activeElement;
+    if (focused && host.contains(focused) && updatesOnBlur(this.form())) {
+      focused.dispatchEvent(new FocusEvent('blur'));
     }
   }
 

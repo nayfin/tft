@@ -18,6 +18,7 @@ Add `CrisprFormComponent` to your component's `imports` (standalone). `CrisprFor
 config: FormConfig = {
   autoComplete: 'off',
   validators: [],          // form-level validators
+  updateOn: 'change',      // or 'blur', for every field without its own `updateOn`
   errorDictionary: {},     // override error messages
   classes: [],             // CSS classes on form element
   showInvalidErrors: true, // opt in: snack bar listing the invalid fields on an invalid submit (or an InvalidErrorsConfig)

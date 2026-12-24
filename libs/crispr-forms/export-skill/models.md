@@ -9,6 +9,7 @@ interface FormConfig {
   classes?: string[]; // CSS classes applied to the <form> element. Use one to lay the fields out (flex row, grid); field-level `classes` size the fields in it
   errorDictionary?: ErrorDictionary; // Global error messages by validator key
   validators?: ValidatorFn[]; // Cross-field validators
+  updateOn?: 'change' | 'blur'; // updateOn of every field that sets none. Default 'change'
   autoComplete?: string; // HTML autocomplete attribute
   density?: 0 | -1 | -2 | -3 | -4 | -5; // Angular Material density scale; 0 = default, -5 = most compact
   showInvalidErrors?: boolean | InvalidErrorsConfig; // Opt in to a snack bar listing the invalid fields on an invalid submit. true = defaults. Off by default
@@ -53,6 +54,7 @@ interface CrisprControlConfig<M = null> extends CrisprFieldConfig {
   controlName: string; // The property name in the resulting FormGroup value
   controlType: ControlType;
   validators?: ValidatorFn[]; // Array of standard Angular validators
+  updateOn?: 'change' | 'blur'; // 'blur': the control gets the value when the input is left or the form submitted. Wins over FormConfig.updateOn
   computeValue?: (group: FormGroup) => Observable<unknown>; // Reactively compute this field's value
   disabledCallback?: (group: FormGroup) => Observable<boolean>; // Reactively disable/enable this field
   hideDisabled?: boolean; // If true, the field is hidden while disabled: its content is removed and its host is display: none. The control stays in the form group, disabled

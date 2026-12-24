@@ -157,6 +157,10 @@ Include the following types depending on what UI elements you need:
 - **Computed Values**: You can use `computeFieldConfig` or `computeValue` to create reactive fields that change their state (e.g., disabled, different options) based on other field values.
 - **Validation**: Pass standard Angular `Validators` arrays into the `validators` property of any field. Error messages will be automatically handled if `@tft/form-validation-handler` is set up properly.
 - **Custom Components**: You are not limited to the pre-built components. You can define custom field types and register them within the library's `field-component-map.const.ts` pattern. A field component receives `config` and `group` as required inputs.
+- **Update strategy**: set `updateOn: 'blur'` on `FormConfig` or on a field (the field wins) so the control gets what the user enters when the input is left, or the form submitted, instead of on every keystroke (`'change'`, the default). Useful when `valueChanges` saves to a backend. Values a field sets itself (autocomplete and chiplist selections, color picker, uploads, map, `computeValue`) are not held back.
+  ```typescript
+  config: FormConfig = { updateOn: 'blur', fields: [{ controlType: ControlType.INPUT, controlName: 'name', label: 'Name' }] };
+  ```
 - **Density**: Set `density` on `FormConfig` to apply Angular Material's density scale to all fields at once. Valid values are `0` (default) through `-5` (most compact). Changing `density` at runtime re-renders the form at the new density — useful for user-controlled compact/spacious toggles:
   ```typescript
   config: FormConfig = { density: -2, fields: [...] };
