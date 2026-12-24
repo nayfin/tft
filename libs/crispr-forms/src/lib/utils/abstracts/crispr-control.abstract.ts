@@ -99,12 +99,14 @@ export class CrisprControlComponent<C extends CrisprControlConfig>
       });
     // Computed fields derive their value from sibling controls, which only exist once the whole form has
     // rendered, so re-run validation (and valueChanges) after the first render to compute initial values.
-    afterNextRender(
-      () => {
-        this.control()?.updateValueAndValidity();
-      },
-      { injector: this.injector }
-    );
+    afterNextRender(() => this.validateAfterRender(), {
+      injector: this.injector,
+    });
+  }
+
+  /** Validates the control once the form has rendered, and emits its value. */
+  protected validateAfterRender() {
+    this.control()?.updateValueAndValidity();
   }
 
   /** Re-reads the control's state, for a change that came without a control event. */

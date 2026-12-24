@@ -207,12 +207,8 @@ export class UnitConversionFieldComponent
     limitValidators.set(control, limits);
     control.addValidators(limits);
 
-    const loaded: unknown = control.value;
-    this.showStoredValue(loaded);
-    // the value is stored once on load, unless it was patched since the form was built
-    if (sameStoredValue(loaded, this.value())) {
-      control.setValue(this.convertDisplayValue());
-    }
+    // only shown: the control keeps the value it was loaded with until the user changes it
+    this.showStoredValue(control.value);
 
     this.displayValueControl.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -221,6 +217,14 @@ export class UnitConversionFieldComponent
     this.unitSelectControl.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.handleUnitChosen());
+  }
+
+  /** Validates the loaded value without emitting it: loading is not a change. */
+  protected override validateAfterRender() {
+    const control = this.storedControl();
+    control.updateValueAndValidity({ emitEvent: false });
+    // setting the errors it has reports the status, here and in the groups around it, without a value change
+    control.setErrors(control.errors);
   }
 
   /** Marks the control touched and shows its error when the user leaves one of the visible inputs. */

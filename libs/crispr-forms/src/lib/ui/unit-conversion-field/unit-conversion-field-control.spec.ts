@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Validators } from '@angular/forms';
+import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { Subject } from 'rxjs';
 import { CrisprFormComponent } from '../../form/form.component';
@@ -271,6 +271,112 @@ describe('UnitConversionFieldComponent and its control', () => {
       await createForm();
 
       expect(control().pristine).toBe(true);
+    });
+  });
+
+  describe('the loaded value', () => {
+    // neither conversion round-trips: a load write would change both values
+    const rounding = (name: string) =>
+      length({
+        controlName: name,
+        initialDisplayValueConversion: (stored) =>
+          stored == null ? null : Math.round(Number(stored)),
+        storedValueConversion: (display) => Number(display),
+      });
+    /** Subscribes to the form, its output and the named controls before the fields render */
+    const record = (emitted: unknown[], paths: string[]) => () => {
+      const component = fixture.componentInstance;
+      component.valueChanges.subscribe((v) => emitted.push(['output', v]));
+      component.form().valueChanges.subscribe((v) => emitted.push(['form', v]));
+      paths.forEach((path) =>
+        getControl(component.form(), path).valueChanges.subscribe((v) =>
+          emitted.push([path, v])
+        )
+      );
+    };
+
+    it('is kept, and nothing is emitted', async () => {
+      const emitted: unknown[] = [];
+      await createForm(
+        { fields: [rounding('length'), rounding('depth')] },
+        { length: 5.4 },
+        record(emitted, ['length', 'depth'])
+      );
+
+      const form = fixture.componentInstance.form();
+      expect(fixture.nativeElement.querySelectorAll('input').length).toBe(2);
+      expect(form.getRawValue()).toEqual({ length: 5.4, depth: null });
+      expect(emitted).toEqual([]);
+      expect(form.pristine).toBe(true);
+    });
+
+    it('is kept in a sub group, without an emission of its control', async () => {
+      const emitted: unknown[] = [];
+      await createForm(
+        {
+          fields: [
+            {
+              controlName: 'box',
+              controlType: ControlType.SUB_GROUP,
+              fields: [rounding('height')],
+            },
+          ],
+        },
+        null,
+        () =>
+          getControl(
+            fixture.componentInstance.form(),
+            'box.height'
+          ).valueChanges.subscribe((v) => emitted.push(v))
+      );
+      // the sub group's fields load after the sub group does
+      await settle();
+
+      expect(numberInput().value).toBe('');
+      expect(fixture.componentInstance.form().getRawValue()).toEqual({
+        box: { height: null },
+      });
+      expect(emitted).toEqual([]);
+    });
+
+    it('is kept without any emission by the field itself', async () => {
+      const group = new FormGroup({ length: new FormControl(5.4) });
+      const field = TestBed.createComponent(UnitConversionFieldComponent);
+      field.componentRef.setInput('config', rounding('length'));
+      field.componentRef.setInput('group', group);
+      field.componentRef.setInput('value', 5.4);
+      const emitted: unknown[] = [];
+      group.valueChanges.subscribe((v) => emitted.push(v));
+      getControl(group, 'length').valueChanges.subscribe((v) =>
+        emitted.push(v)
+      );
+      field.componentInstance.valueChanges.subscribe((v) => emitted.push(v));
+
+      await field.whenStable();
+
+      expect(group.getRawValue()).toEqual({ length: 5.4 });
+      expect(emitted).toEqual([]);
+    });
+
+    it('is validated, and the status reported', async () => {
+      const statuses: unknown[] = [];
+      await createForm({ fields: [length({ max: 1 })] }, { length: 2 }, () =>
+        fixture.componentInstance
+          .form()
+          .statusChanges.subscribe((s) => statuses.push(s))
+      );
+
+      expect(control().value).toBe(2);
+      expect(control().hasError('max')).toBe(true);
+      expect(fixture.componentInstance.form().invalid).toBe(true);
+      expect(statuses.at(-1)).toBe('INVALID');
+      expect(fixture.componentInstance.invalidFields()).toMatchObject([
+        { path: 'length', errorKey: 'max' },
+      ]);
+      const field = fixture.debugElement.query(
+        By.directive(UnitConversionFieldComponent)
+      ).componentInstance as UnitConversionFieldComponent;
+      expect(field.controlValid()).toBe(false);
     });
   });
 
