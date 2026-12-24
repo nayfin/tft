@@ -207,12 +207,8 @@ export class UnitConversionFieldComponent
     limitValidators.set(control, limits);
     control.addValidators(limits);
 
-    const loaded: unknown = control.value;
-    this.showStoredValue(loaded);
-    // the value is stored once on load, unless it was patched since the form was built
-    if (sameStoredValue(loaded, this.value())) {
-      control.setValue(this.convertDisplayValue());
-    }
+    // only shown: the control keeps the value it was loaded with until the user changes it
+    this.showStoredValue(control.value);
 
     this.displayValueControl.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))

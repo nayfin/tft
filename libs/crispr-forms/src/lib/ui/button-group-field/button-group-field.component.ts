@@ -4,12 +4,20 @@ import {
   OnInit,
   ChangeDetectionStrategy,
   computed,
+  afterRenderEffect,
+  untracked,
+  viewChild,
+  viewChildren,
 } from '@angular/core';
 import { AsyncPipe } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
 
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import {
+  MatButtonToggle,
+  MatButtonToggleGroup,
+  MatButtonToggleModule,
+} from '@angular/material/button-toggle';
 import { MatIconModule } from '@angular/material/icon';
 import {
   ControlErrorContainerDirective,
@@ -92,6 +100,36 @@ export class ButtonGroupFieldComponent
     const value: unknown = this.controlValue();
     return new Set<unknown>(Array.isArray(value) ? value : []);
   });
+
+  private readonly toggleGroup = viewChild(MatButtonToggleGroup);
+  private readonly toggles = viewChildren(MatButtonToggle);
+
+  /** The last value picked in the group, and the control's value right after the pick */
+  private lastPick: { value: unknown; over: unknown } | undefined;
+
+  /**
+   * Material selects the toggles that render after the value was written in option order, and emits them in that order
+   * on the next pick. Writing the value again after they render restores its order. Writing to the group emits nothing.
+   */
+  private readonly restoreValueOrder = afterRenderEffect(() => {
+    this.toggles();
+    untracked(() => {
+      const group = this.toggleGroup();
+      const controlValue: unknown = this.control()?.value;
+      // a pick the control holds back (`updateOn: 'submit'`) stands until the control's value changes
+      const value =
+        this.lastPick && this.lastPick.over === controlValue
+          ? this.lastPick.value
+          : controlValue;
+      if (group && this.multiple() && Array.isArray(value)) {
+        group.writeValue(value);
+      }
+    });
+  });
+
+  handlePick(value: unknown) {
+    this.lastPick = { value, over: this.control()?.value };
+  }
 
   override ngOnInit() {
     super.ngOnInit();

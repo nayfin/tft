@@ -18,9 +18,11 @@ export const unitConversionFormConfig: FormConfig = {
         { value: 'yd', label: 'yard' },
       ],
       initialDisplayValueConversion: (value, displayedUnit) =>
-        value ? qty(`${value} m`).to(displayedUnit).scalar : 0,
+        value == null ? null : qty(`${value} m`).to(displayedUnit).scalar,
       storedValueConversion: (value, displayedUnit) =>
-        qty(`${value} ${displayedUnit}`).to('m').scalar,
+        value == null || value === ''
+          ? null
+          : qty(`${value} ${displayedUnit}`).to('m').scalar,
     },
     {
       controlType: ControlType.UNIT_CONVERSION,

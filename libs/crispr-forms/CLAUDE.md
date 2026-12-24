@@ -164,11 +164,12 @@ Requires: `date-fns`, `@angular/material-date-fns-adapter`, and `MAT_DATE_LOCALE
   selectableUnits: () => [{ value: 'ft', label: 'feet' }, { value: 'in', label: 'inch' }],
   // stored value -> number shown in the input. Receives the stored value unchanged (0 stays 0, missing is null).
   initialDisplayValueConversion: (stored, unit) => (stored == null ? null : toDisplay(stored, unit)),
-  // number typed in the input -> value stored on the control. Runs on every change, and once on load.
+  // number typed in the input -> value stored on the control. Runs on every change by the user, not on load.
   storedValueConversion: (display, unit) => (display === '' || display == null ? null : toStored(display, unit)),
 }
 ```
-The user types in the display unit and the control holds the converted stored value. Both conversions may return `null`: return `null` for an empty input when `null` (no measurement) and `0` mean different things, and the field stays `null` on load so a `required` field starts invalid. Returning `0` for an empty field makes `required` pass on load.
+The user types in the display unit and the control holds the converted stored value. Both conversions may return `null`: return `null` for an empty input when `null` (no measurement) and `0` mean different things.
+Loading never writes the control: it keeps exactly the loaded value (or `null`, so a `required` field starts invalid) until the user edits the number or picks a unit. On load it is validated and emitted unchanged, like other fields.
 `validators`, `min` and `max` are on the control, so they check the **stored** value (`min` / `max` are in the stored unit). Their messages show under the field with the usual touched rules; a `min` / `max` error's numbers are converted to the selected unit.
 The visible inputs follow the control (value and disabled state) through an invisible bridge element (`control-bridge.directive.ts`).
 

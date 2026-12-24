@@ -15,7 +15,8 @@ export type UnitConversionFieldConfig<ST = unknown, UT = unknown> = CrisprContro
    */
   initialDisplayValueConversion: (value?: ST, displayedUnit?: UT) => number | null;
   /**
-   * The function to convert the display value into the stored value as the display value changes.
+   * The function to convert the display value into the stored value as the user changes the number or the unit.
+   * It does not write on load: the control keeps the value it was loaded with.
    * Return `null` for an empty display value when `null` (no measurement) and `0` mean different things.
    */
   storedValueConversion: (value?: string, displayedUnit?: UT) => number | null;

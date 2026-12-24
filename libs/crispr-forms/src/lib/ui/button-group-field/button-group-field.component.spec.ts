@@ -1,6 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup } from '@angular/forms';
-import { of } from 'rxjs';
+import { MatButtonToggleGroup } from '@angular/material/button-toggle';
+import { By } from '@angular/platform-browser';
+import { BehaviorSubject, of, Subject } from 'rxjs';
 import {
   MAT_FORM_FIELD_DEFAULT_OPTIONS,
   MatFormFieldAppearance,
@@ -53,6 +55,12 @@ describe('ButtonGroupFieldComponent', () => {
     f.nativeElement as HTMLElement;
   const toggleGroup = (f: ComponentFixture<ButtonGroupFieldComponent>) =>
     query(el(f), 'mat-button-toggle-group');
+  const toggleGroupInstance = (
+    f: ComponentFixture<ButtonGroupFieldComponent>
+  ) =>
+    f.debugElement
+      .query(By.directive(MatButtonToggleGroup))
+      .injector.get(MatButtonToggleGroup);
   const buttons = (f: ComponentFixture<ButtonGroupFieldComponent>) =>
     Array.from(
       el(f).querySelectorAll<HTMLButtonElement>(
@@ -124,6 +132,114 @@ describe('ButtonGroupFieldComponent', () => {
       await click(fixture, 'Low');
       expect(control.value).toEqual(['high']);
     });
+  });
+
+  describe('order of a loaded multiple value', () => {
+    /** Renders with a loaded value, recording what the control emits from the start */
+    async function load(
+      value: string[],
+      source: ButtonGroupFieldConfig['options'] = options
+    ) {
+      const fixture = TestBed.createComponent(ButtonGroupFieldComponent);
+      const control = new FormControl<unknown>(value);
+      const emitted: unknown[] = [];
+      control.valueChanges.subscribe((v) => emitted.push(v));
+      fixture.componentRef.setInput('config', {
+        ...baseConfig,
+        multiple: true,
+        options: source,
+      });
+      fixture.componentRef.setInput('group', new FormGroup({ field: control }));
+      await fixture.whenStable();
+      return { fixture, control, emitted };
+    }
+
+    it('keeps it when one is picked', async () => {
+      const { fixture, control } = await load(['high', 'low']);
+
+      await click(fixture, 'Medium');
+
+      expect(control.value).toEqual(['high', 'low', 'medium']);
+    });
+
+    it('keeps it when one is unpicked', async () => {
+      const { fixture, control } = await load(['high', 'medium', 'low']);
+
+      await click(fixture, 'Medium');
+
+      expect(control.value).toEqual(['high', 'low']);
+    });
+
+    it('neither emits, dirties nor touches the control on load', async () => {
+      const { control, emitted } = await load(['high', 'low']);
+
+      // the field's own validation after the first render
+      expect(emitted).toEqual([['high', 'low']]);
+      expect(control.value).toEqual(['high', 'low']);
+      expect(control.pristine).toBe(true);
+      expect(control.untouched).toBe(true);
+    });
+
+    it('keeps it with options that arrive later', async () => {
+      const options$ = new Subject<ButtonGroupOption[]>();
+      const { fixture, control, emitted } = await load(
+        ['high', 'low'],
+        options$
+      );
+
+      options$.next(options);
+      await fixture.whenStable();
+      expect(emitted.length).toBe(1);
+      expect(control.pristine).toBe(true);
+      await click(fixture, 'Medium');
+
+      expect(control.value).toEqual(['high', 'low', 'medium']);
+    });
+
+    it('keeps it when an option is added to those shown', async () => {
+      const options$ = new BehaviorSubject(options.slice(0, 2));
+      const { fixture, control } = await load(['high', 'low'], options$);
+
+      options$.next(options);
+      await fixture.whenStable();
+      await click(fixture, 'Medium');
+
+      expect(control.value).toEqual(['high', 'low', 'medium']);
+    });
+
+    // a toggle click also reports the touch, so 'blur' commits it at once; 'submit' holds the pick back
+    it.each(['blur', 'submit'] as const)(
+      "keeps the order picked under updateOn: '%s' when the options change",
+      async (updateOn) => {
+        const options$ = new BehaviorSubject(options.slice(0, 2));
+        const fixture = TestBed.createComponent(ButtonGroupFieldComponent);
+        const control = new FormControl<unknown>(['low', 'medium'], {
+          updateOn,
+        });
+        fixture.componentRef.setInput('config', {
+          ...baseConfig,
+          multiple: true,
+          options: options$,
+        });
+        fixture.componentRef.setInput(
+          'group',
+          new FormGroup({ field: control })
+        );
+        await fixture.whenStable();
+
+        await click(fixture, 'Low');
+        await click(fixture, 'Low');
+        expect(control.value).toEqual(
+          updateOn === 'blur' ? ['medium', 'low'] : ['low', 'medium']
+        );
+        options$.next(options);
+        await fixture.whenStable();
+        await click(fixture, 'High');
+
+        const picked = ['medium', 'low', 'high'];
+        expect(toggleGroupInstance(fixture).value as unknown).toEqual(picked);
+      }
+    );
   });
 
   describe('selection indicator', () => {

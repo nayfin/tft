@@ -430,7 +430,7 @@ interface MapFieldConfig extends CrisprControlConfig, FieldDescriptors, MatField
 interface UnitConversionFieldConfig<ST = unknown, UT = unknown> extends CrisprControlConfig, FieldDescriptors, MatFieldProperties {
   controlType: ControlType.UNIT_CONVERSION;
   initialDisplayValueConversion: (value?: ST, displayedUnit?: UT) => number | null; // value is passed as stored (0 stays 0, missing is null); return null to leave the display empty
-  storedValueConversion: (value?: string, displayedUnit?: UT) => number | null; // null for an empty display value when null and 0 differ
+  storedValueConversion: (value?: string, displayedUnit?: UT) => number | null; // runs on the user's changes, never on load; null for an empty display value when null and 0 differ
   min?: number; // In the STORED unit, validates the stored value; the message shows it in the selected unit
   max?: number; // Like min
   debounceTime?: number; // ms; like InputFieldConfig

@@ -33,6 +33,7 @@
       [attr.aria-describedby]="config().hint ? hintId : null"
       [attr.data-testid]="testId()"
       [formControl]="buttonGroupControl()"
+      (change)="handlePick($event.value)"
     >
       @for (option of options$ | async; track option.value) {
       <mat-button-toggle [value]="option.value" [disabled]="option.disabled">
