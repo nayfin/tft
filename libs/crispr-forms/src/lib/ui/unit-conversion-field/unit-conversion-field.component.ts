@@ -1,13 +1,24 @@
 /* eslint-disable @nx/enforce-module-boundaries */
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  computed,
+  inject,
+  OnInit,
+  untracked,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ReactiveFormsModule, FormControl } from '@angular/forms';
+import {
+  ControlValueAccessor,
+  FormControl,
+  ReactiveFormsModule,
+} from '@angular/forms';
 import { MatOptionModule } from '@angular/material/core';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { combineLatest, Observable } from 'rxjs';
-import { startWith } from 'rxjs/operators';
+import { merge, Observable } from 'rxjs';
 import { OptionComponent } from '../option';
 import {
   ControlErrorContainerDirective,
@@ -23,13 +34,20 @@ import {
 } from '../../utils';
 import { CrisprControlComponent } from '../../utils/abstracts/crispr-control.abstract';
 import { injectFormFieldAppearance } from '../form-field-appearance';
+import { ControlBridgeDirective } from './control-bridge.directive';
 
 const defaultConfig: Partial<UnitConversionFieldConfig> = {};
 
-/** The display value, as the config's `storedValueConversion` declares it */
-type DisplayValue = Parameters<
-  UnitConversionFieldConfig['storedValueConversion']
->[0];
+/** Whether two stored values are the same one, allowing for the rounding of a unit conversion */
+function sameStoredValue(a: unknown, b: unknown): boolean {
+  if (typeof a === 'number' && typeof b === 'number') {
+    return (
+      Object.is(a, b) ||
+      Math.abs(a - b) <= 1e-12 * Math.max(Math.abs(a), Math.abs(b))
+    );
+  }
+  return (a ?? null) === (b ?? null);
+}
 
 @Component({
   // eslint-disable-next-line @angular-eslint/component-selector
@@ -48,6 +66,7 @@ type DisplayValue = Parameters<
     MatOptionModule,
     ControlErrorContainerDirective,
     ControlErrorsDirective,
+    ControlBridgeDirective,
   ],
   standalone: true,
 })
@@ -65,19 +84,29 @@ export class UnitConversionFieldComponent
   unitSelectControl = new FormControl();
   /** The units to choose from. Only set (in ngOnInit) when the config has `showUnitSelect`. */
   unitOptions$: Observable<SelectOption[]> | undefined;
+  /** The control that holds the stored value, typed for the bridge's `[formControl]` */
+  readonly storedControl = computed(() => this.control() as FormControl);
+
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  /** Whether the `value` input's first value was seen. The field is loaded from its control instead. */
+  private valueInputSeen = false;
+
+  /** Stores what the user entered. Angular's registered callback applies the control's `updateOn`. */
+  private storeViewValue: (value: unknown) => void = (value) =>
+    this.control()?.setValue(value);
+  private touchControl: () => void = () => this.control()?.markAsTouched();
+
+  /** What the bridge passes between the stored control and the visible inputs */
+  readonly controlBridge: Required<ControlValueAccessor> = {
+    writeValue: (value) => this.showUnlessRepresented(value),
+    registerOnChange: (fn) => (this.storeViewValue = fn),
+    registerOnTouched: (fn) => (this.touchControl = fn),
+    setDisabledState: (isDisabled) => this.setDisabled(isDisabled),
+  };
 
   override ngOnInit() {
     const config = this.config();
     super.ngOnInit();
-    // TODO: Validators need work. validation is tricky because the input needs to be validated against but the validator will compare against the controls value
-    // this.displayValueControl.setValidators(this.config.validators);
-
-    const displayValue$ = this.displayValueControl.valueChanges.pipe(
-      startWith(this.displayValueControl.value)
-    );
-    // setup all required pieces when showing a field for selecting units
-    let values$: Observable<[DisplayValue] | [DisplayValue, unknown]> =
-      combineLatest([displayValue$]);
     if (config.showUnitSelect === true) {
       const group = this.group();
       const selectableUnits = config.selectableUnits;
@@ -90,45 +119,90 @@ export class UnitConversionFieldComponent
           : selectableUnits,
         group
       );
-      values$ = combineLatest([
-        displayValue$,
-        this.unitSelectControl.valueChanges.pipe(
-          startWith(config.initialDisplayUnit || null)
-        ),
-      ]);
       this.unitSelectControl.setValue(config.initialDisplayUnit || null);
     }
 
-    values$
+    const control = this.storedControl();
+    const loaded: unknown = control.value;
+    this.showStoredValue(loaded);
+    // the value is stored once on load, unless it was patched since the form was built
+    if (sameStoredValue(loaded, this.value())) {
+      control.setValue(this.convertDisplayValue());
+    }
+
+    merge(
+      this.displayValueControl.valueChanges,
+      this.unitSelectControl.valueChanges
+    )
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(([displayValue, unitValue]) => {
-        const computedValue = this.config().storedValueConversion(
-          displayValue,
-          unitValue
-        );
-        this.control()?.setValue(computedValue);
-      });
+      .subscribe(() => this.storeViewValue(this.convertDisplayValue()));
   }
 
-  setInitialDisplayValue(storedValue: unknown, unit: unknown) {
-    const initialDisplayValue = this.config().initialDisplayValueConversion(
-      storedValue,
-      unit
-    );
-    this.displayValueControl.setValue(initialDisplayValue);
+  /** Marks the control touched when the user leaves one of the visible inputs. */
+  handleBlur() {
+    this.touchControl();
   }
 
   /**
-   * We override the 'setControlValue' we inherited from crisprControlMixin and add our custom logic,
-   * This function gets called onInit because were object oriented. it's so great, so great that I'm
-   * typing a paragraph to explain what the hell is going on...
-   * @param value the initial value for the control passed down from the form components input
+   * We override the 'setControlValue' we inherited from crisprControlMixin and add our custom logic.
+   * It is called when the `value` input changes. The first value is not used: the field is loaded from its control,
+   * which was built with it and may have been patched since.
+   * @param value the value passed down from the form components input
    */
   override setControlValue(value: ControlValue) {
-    const config = this.config();
-    const initialUnitValue = config.showUnitSelect
-      ? config?.initialDisplayUnit
-      : null;
-    this.setInitialDisplayValue(value, initialUnitValue);
+    // read so the effect that calls this keeps tracking it
+    this.config();
+    if (!this.valueInputSeen) {
+      this.valueInputSeen = true;
+      return;
+    }
+    untracked(() => {
+      this.showUnlessRepresented(value);
+      this.control()?.setValue(this.convertDisplayValue());
+    });
+  }
+
+  private get selectedUnit(): unknown {
+    return this.config().showUnitSelect
+      ? this.unitSelectControl.value
+      : undefined;
+  }
+
+  /** The stored value the visible inputs stand for */
+  private convertDisplayValue(): unknown {
+    return this.config().storedValueConversion(
+      this.displayValueControl.value,
+      this.selectedUnit
+    );
+  }
+
+  /** Shows a stored value in the selected unit, without storing anything. */
+  private showStoredValue(storedValue: unknown) {
+    this.displayValueControl.setValue(
+      this.config().initialDisplayValueConversion(
+        storedValue,
+        this.selectedUnit ?? null
+      ),
+      { emitEvent: false }
+    );
+    this.changeDetector.markForCheck();
+  }
+
+  /** Shows a stored value, leaving the typed text alone when it already stands for that value. */
+  private showUnlessRepresented(storedValue: unknown) {
+    if (!sameStoredValue(this.convertDisplayValue(), storedValue)) {
+      this.showStoredValue(storedValue);
+    }
+  }
+
+  private setDisabled(isDisabled: boolean) {
+    for (const control of [this.displayValueControl, this.unitSelectControl]) {
+      if (isDisabled) {
+        control.disable({ emitEvent: false });
+      } else {
+        control.enable({ emitEvent: false });
+      }
+    }
+    this.changeDetector.markForCheck();
   }
 }

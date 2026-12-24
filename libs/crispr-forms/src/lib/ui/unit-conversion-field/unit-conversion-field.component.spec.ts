@@ -124,8 +124,9 @@ describe('UnitConversionFieldComponent', () => {
     const setup = async (initialValue: number | null) => {
       fixture = TestBed.createComponent(UnitConversionFieldComponent);
       component = fixture.componentInstance;
+      // as the form builds it: with the field's value
       group = new FormGroup({
-        field: new FormControl(null, Validators.required),
+        field: new FormControl(initialValue, Validators.required),
       });
       const nullableConfig: UnitConversionFieldConfig = {
         ...config,

@@ -8,6 +8,11 @@
 - The color helpers `normalizeHex`, `isHexColor`, `hexToHsv`, `hsvToHex` and `contrastInk` (and the `Hsv` type) are exported from `@tft/crispr-forms`.
 - `@tft/crispr-forms-testing`: `testColorPickerField` (picked up by `testForm` and `testField`) and the `getColorPicker`, `getColorPickerInput`, `openColorPicker`, `getColorPickerPanel` and `selectColorPickerSwatch` helpers.
 
+### Fixed
+- `UNIT_CONVERSION`: disabling the control (`disable()`, a disabled form, `disabledCallback`) disables the visible number input and unit select, and enabling it restores them. Before only the stored control was disabled.
+- `UNIT_CONVERSION`: a value set on the control after the field has rendered (`setValue`, `patchValue`, with or without `emitEvent`, including a `[value]` patch) updates the number shown, converted to the selected unit, and is not converted back and stored again. A `[value]` change after a unit change used `initialDisplayUnit`; it now uses the selected unit. A value patched before the field rendered is shown and kept.
+- **Check:** `UNIT_CONVERSION` is now marked dirty when the user types, and touched when the user leaves the number input or unit select, like other fields.
+
 ## 21.9.1
 
 ### Fixed
