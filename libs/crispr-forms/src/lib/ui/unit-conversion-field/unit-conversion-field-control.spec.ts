@@ -211,6 +211,28 @@ describe('UnitConversionFieldComponent and its control', () => {
       expect(control().value).toBeCloseTo(0.0254 * 24);
     });
 
+    it('stores a changed value input as given, where the conversion rounds', async () => {
+      await createForm({
+        fields: [
+          length({
+            initialDisplayValueConversion: (stored) =>
+              stored == null ? null : Math.round(Number(stored)),
+            storedValueConversion: (display) =>
+              display == null ? null : Number(display),
+          }),
+        ],
+      });
+      const emitted: unknown[] = [];
+      control().valueChanges.subscribe((value) => emitted.push(value));
+
+      fixture.componentRef.setInput('value', { length: 5.4 });
+      await settle();
+
+      expect(numberInput().value).toBe('5');
+      expect(control().value).toBe(5.4);
+      expect(emitted).toEqual([5.4]);
+    });
+
     it('keeps and shows a value patched before the field rendered', async () => {
       await createForm(undefined, { length: 0.3048 }, () =>
         fixture.componentInstance.form().patchValue({ length: 0.9144 })

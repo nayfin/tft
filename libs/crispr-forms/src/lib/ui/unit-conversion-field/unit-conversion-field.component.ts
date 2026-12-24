@@ -256,10 +256,9 @@ export class UnitConversionFieldComponent
       this.valueInputSeen = true;
       return;
     }
-    untracked(() => {
-      this.showUnlessRepresented(value);
-      this.control()?.setValue(this.convertDisplayValue());
-    });
+    // stored as given: converting it to display units and back would change it where the conversion rounds.
+    // The bridge's writeValue shows it.
+    untracked(() => this.control()?.setValue(value));
   }
 
   /** Stores what was typed, after the debounce time when the field has one. */
