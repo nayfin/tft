@@ -3,7 +3,8 @@
     [formGroup]="group()">
     @if (config().label) {<mat-label>{{config().label}}</mat-label>}
     <textarea [rows]="config().rows" matInput [placeholder]="config().placeholder ?? ''"
-      [formControlName]="config().controlName">
+      [formControlName]="config().controlName" [crisprDebouncedInput]="config().debounceTime"
+      (held)="refreshControlState()">
     </textarea>
     @if (config().info; as info) {<crispr-info [info]="info" />}
     @if (config().fieldSuffix) {<span matSuffix>{{config().fieldSuffix}}</span>}

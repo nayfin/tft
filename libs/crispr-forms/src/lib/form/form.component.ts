@@ -20,6 +20,7 @@ import {
 } from '@angular/core/rxjs-interop';
 import {
   ReactiveFormsModule,
+  AbstractControl,
   FormGroup,
   StatusChangeEvent,
 } from '@angular/forms';
@@ -48,6 +49,7 @@ import {
   getProcessingState,
   toGroupValue,
 } from '../utils';
+import { CrisprFormContext } from '../debounce/pending-emit';
 import { InvalidFieldsSnackBarComponent } from './invalid-fields-snack-bar/invalid-fields-snack-bar.component';
 
 const DEFAULT_INVALID_ERRORS_DURATION = 8000;
@@ -71,12 +73,24 @@ function sameInvalidFields(a: InvalidField[], b: InvalidField[]): boolean {
   );
 }
 
+/** Whether the control, or any control under it, updates on blur */
+function updatesOnBlur(control: AbstractControl): boolean {
+  return (
+    control.updateOn === 'blur' ||
+    ('controls' in control &&
+      Object.values(control.controls as Record<string, AbstractControl>).some(
+        updatesOnBlur
+      ))
+  );
+}
+
 @Component({
   selector: 'crispr-form',
   styleUrls: ['form.component.scss'],
   templateUrl: 'form.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
+  providers: [CrisprFormContext],
   host: {
     '[attr.data-density]': 'config().density ?? null',
   },
@@ -91,10 +105,13 @@ function sameInvalidFields(a: InvalidField[], b: InvalidField[]): boolean {
 })
 export class CrisprFormComponent implements OnInit {
   private readonly snackBar = inject(MatSnackBar);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   config = input.required<FormConfig>();
   form = input<FormGroup>(new FormGroup({}));
   value = input<ControlGroupValue | null>(null);
+
+  private readonly context = inject(CrisprFormContext);
 
   submitted = output<FormGroup>();
   /**
@@ -179,6 +196,7 @@ export class CrisprFormComponent implements OnInit {
     viewChild.required<ElementRef<HTMLButtonElement>>('submitTrigger');
 
   ngOnInit() {
+    this.context.debounceTime = () => this.config().debounceTime;
     // build out the form, note that we pass in the form as the third argument and the function modifies it
     buildFormGroupFromConfig(this.config(), this.value(), this.form());
     // the form was built before the events subscription may have started, so make sure invalidFields sees it
@@ -186,6 +204,8 @@ export class CrisprFormComponent implements OnInit {
   }
 
   handleSubmit() {
+    this.commitFocusedInput();
+    this.context.flush();
     this.form().markAllAsTouched();
     this.submitted.emit(this.form());
     if (this.form().invalid) {
@@ -194,6 +214,18 @@ export class CrisprFormComponent implements OnInit {
       const invalidFields = this.invalidFields();
       this.invalidSubmit.emit(invalidFields);
       this.openInvalidErrors(invalidFields);
+    }
+  }
+
+  /**
+   * A control with `updateOn: 'blur'` gets its value when its input is left. Angular does not do that for a submit,
+   * such as with the Enter key, so the focused input is told it was left before the form is read.
+   */
+  private commitFocusedInput() {
+    const host = this.host.nativeElement;
+    const focused = host.ownerDocument.activeElement;
+    if (focused && host.contains(focused) && updatesOnBlur(this.form())) {
+      focused.dispatchEvent(new FocusEvent('blur'));
     }
   }
 

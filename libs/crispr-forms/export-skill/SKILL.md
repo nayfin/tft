@@ -99,7 +99,7 @@ Include the following types depending on what UI elements you need:
 - `SUB_GROUP` / `GROUP_LIST`: For nested `FormGroup`s and `FormArray`s.
 - `BUTTON`: Submit or regular buttons.
 - `MAP`: Map selection. Markers from `markers` need a `position`; markers without one are skipped, with a console warning in dev mode.
-- `UNIT_CONVERSION`: Measurements. The user types in a display unit and the control holds the converted stored value. `storedValueConversion` and `initialDisplayValueConversion` may return `null`, and `initialDisplayValueConversion` receives the stored value unchanged (a stored `0` arrives as `0`, a missing value as `null`). Return `null` from both for an empty field where `null` and `0` mean different things, so it stays `null` on load and a `required` field starts invalid.
+- `UNIT_CONVERSION`: Measurements. The user types in a display unit and the control holds the converted stored value. `storedValueConversion` and `initialDisplayValueConversion` may return `null`, and `initialDisplayValueConversion` receives the stored value unchanged (a stored `0` arrives as `0`, a missing value as `null`). Return `null` from both for an empty field where `null` and `0` mean different things, so it stays `null` on load and a `required` field starts invalid. The visible inputs follow the control: disabling it (including `disabledCallback`) disables them, and `setValue` / `patchValue` updates the number shown in the selected unit without storing it again. `validators`, `min` and `max` check the stored value (`min` / `max` are in the stored unit, e.g. `min: 0.3048` for one foot stored in meters) and show their message under the field, with the limit converted to the selected unit.
 
 ## 5. Creating New Chips via Inline Sub-Form (`createChip`)
 
@@ -157,6 +157,14 @@ Include the following types depending on what UI elements you need:
 - **Computed Values**: You can use `computeFieldConfig` or `computeValue` to create reactive fields that change their state (e.g., disabled, different options) based on other field values.
 - **Validation**: Pass standard Angular `Validators` arrays into the `validators` property of any field. Error messages will be automatically handled if `@tft/form-validation-handler` is set up properly.
 - **Custom Components**: You are not limited to the pre-built components. You can define custom field types and register them within the library's `field-component-map.const.ts` pattern. A field component receives `config` and `group` as required inputs.
+- **Update strategy**: set `updateOn: 'blur'` on `FormConfig` or on a field (the field wins) so the control gets what the user enters when the input is left, or the form submitted, instead of on every keystroke (`'change'`, the default). Useful when `valueChanges` saves to a backend. Values a field sets itself (autocomplete and chiplist selections, color picker, uploads, map, `computeValue`) are not held back.
+  ```typescript
+  config: FormConfig = { updateOn: 'blur', fields: [{ controlType: ControlType.INPUT, controlName: 'name', label: 'Name' }] };
+  ```
+- **Debounce**: set `debounceTime` (ms) on `FormConfig`, or on an `INPUT`, `TEXTAREA` or `UNIT_CONVERSION` field (the field wins, `0` turns it off), to get one `valueChanges` per edit instead of one per keystroke. The control has the value and is validated while the user types; it emits after the pause, on blur or on submit. `updateOn: 'blur'` takes precedence.
+  ```typescript
+  config: FormConfig = { debounceTime: 400, fields: [{ controlType: ControlType.INPUT, controlName: 'name', label: 'Name' }] };
+  ```
 - **Density**: Set `density` on `FormConfig` to apply Angular Material's density scale to all fields at once. Valid values are `0` (default) through `-5` (most compact). Changing `density` at runtime re-renders the form at the new density — useful for user-controlled compact/spacious toggles:
   ```typescript
   config: FormConfig = { density: -2, fields: [...] };

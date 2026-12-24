@@ -76,6 +76,9 @@ export interface CrisprFieldConfig {
  * A utility type that returns the keys of a type if one is passed otherwise return string type
  */
 type RestrictedControlName<M> = M extends null ? string : keyof M;
+/** When what the user enters reaches the control */
+export type UpdateOn = 'change' | 'blur';
+
 /**
  * The base interface for all control configs
  */
@@ -83,6 +86,13 @@ export interface CrisprControlConfig<M = null> extends CrisprFieldConfig {
   controlName: RestrictedControlName<M>;
   controlType: ControlType;
   validators?: ValidatorFn[];
+  /**
+   * When what the user enters reaches the control: on each change, or when the input is left (or the form
+   * submitted). Overrides the form's `updateOn`. Angular's `updateOn` of the control.
+   * Values the field sets itself, such as a picked option of an autocomplete, are not held back.
+   * @default 'change'
+   */
+  updateOn?: UpdateOn;
   computeValue?: (group: FormGroup) => Observable<unknown>;
   disabledCallback?: (group: FormGroup) => Observable<boolean>;
   /**
@@ -128,6 +138,17 @@ export interface FormConfig<C = AnyFieldConfig> extends AbstractGroupConfig<C> {
   /** @deprecated use autoComplete */
   autocomplete?: string;
   validators?: ValidatorFn[];
+  /**
+   * The `updateOn` of every field that does not set its own.
+   * @default 'change'
+   */
+  updateOn?: UpdateOn;
+  /**
+   * How long typing has to pause, in ms, before an `INPUT`, `TEXTAREA` or `UNIT_CONVERSION` field emits the value.
+   * The control has the value and is validated on every keystroke. Leaving the input and submitting emit at once.
+   * A field's own `debounceTime` wins; `updateOn: 'blur'` wins over both.
+   */
+  debounceTime?: number;
   /**
    * Angular Material density scale applied to all form fields.
    * 0 = default size, -5 = most compact.

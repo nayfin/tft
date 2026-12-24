@@ -9,6 +9,8 @@ interface FormConfig {
   classes?: string[]; // CSS classes applied to the <form> element. Use one to lay the fields out (flex row, grid); field-level `classes` size the fields in it
   errorDictionary?: ErrorDictionary; // Global error messages by validator key
   validators?: ValidatorFn[]; // Cross-field validators
+  updateOn?: 'change' | 'blur'; // updateOn of every field that sets none. Default 'change'
+  debounceTime?: number; // ms; debounce of every INPUT, TEXTAREA and UNIT_CONVERSION field that sets none
   autoComplete?: string; // HTML autocomplete attribute
   density?: 0 | -1 | -2 | -3 | -4 | -5; // Angular Material density scale; 0 = default, -5 = most compact
   showInvalidErrors?: boolean | InvalidErrorsConfig; // Opt in to a snack bar listing the invalid fields on an invalid submit. true = defaults. Off by default
@@ -53,6 +55,7 @@ interface CrisprControlConfig<M = null> extends CrisprFieldConfig {
   controlName: string; // The property name in the resulting FormGroup value
   controlType: ControlType;
   validators?: ValidatorFn[]; // Array of standard Angular validators
+  updateOn?: 'change' | 'blur'; // 'blur': the control gets the value when the input is left or the form submitted. Wins over FormConfig.updateOn
   computeValue?: (group: FormGroup) => Observable<unknown>; // Reactively compute this field's value
   disabledCallback?: (group: FormGroup) => Observable<boolean>; // Reactively disable/enable this field
   hideDisabled?: boolean; // If true, the field is hidden while disabled: its content is removed and its host is display: none. The control stays in the form group, disabled
@@ -92,6 +95,7 @@ interface InputFieldConfig extends CrisprControlConfig, FieldDescriptors, MatFie
   maxLength?: number;
   step?: number;
   pattern?: string;
+  debounceTime?: number; // ms; emit valueChanges once typing pauses. Validates on each keystroke. 0 = off
 }
 ```
 
@@ -396,6 +400,7 @@ interface SliderFieldConfig extends CrisprControlConfig {
 interface TextareaFieldConfig extends CrisprControlConfig, FieldDescriptors, MatFieldProperties {
   controlType: ControlType.TEXTAREA;
   rows?: number;
+  debounceTime?: number; // ms; like InputFieldConfig
 }
 ```
 
@@ -426,8 +431,9 @@ interface UnitConversionFieldConfig<ST = unknown, UT = unknown> extends CrisprCo
   controlType: ControlType.UNIT_CONVERSION;
   initialDisplayValueConversion: (value?: ST, displayedUnit?: UT) => number | null; // value is passed as stored (0 stays 0, missing is null); return null to leave the display empty
   storedValueConversion: (value?: string, displayedUnit?: UT) => number | null; // null for an empty display value when null and 0 differ
-  min?: number;
-  max?: number;
+  min?: number; // In the STORED unit, validates the stored value; the message shows it in the selected unit
+  max?: number; // Like min
+  debounceTime?: number; // ms; like InputFieldConfig
   step?: number;
   showUnitSelect: boolean;
   selectableUnits?: (group: FormGroup) => OptionsType;

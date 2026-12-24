@@ -4,9 +4,9 @@
   width: 40%;
   margin-left: 16px;
 }
-:host{
+:host {
   ::ng-deep {
-    .field-container {
+    .unit-conversion-row {
       display: flex;
     }
   }

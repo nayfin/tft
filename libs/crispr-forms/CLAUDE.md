@@ -18,6 +18,8 @@ Add `CrisprFormComponent` to your component's `imports` (standalone). `CrisprFor
 config: FormConfig = {
   autoComplete: 'off',
   validators: [],          // form-level validators
+  updateOn: 'change',      // or 'blur', for every field without its own `updateOn`
+  debounceTime: 400,       // ms, for INPUT, TEXTAREA and UNIT_CONVERSION; see `src/lib/debounce/`
   errorDictionary: {},     // override error messages
   classes: [],             // CSS classes on form element
   showInvalidErrors: true, // opt in: snack bar listing the invalid fields on an invalid submit (or an InvalidErrorsConfig)
@@ -167,7 +169,8 @@ Requires: `date-fns`, `@angular/material-date-fns-adapter`, and `MAT_DATE_LOCALE
 }
 ```
 The user types in the display unit and the control holds the converted stored value. Both conversions may return `null`: return `null` for an empty input when `null` (no measurement) and `0` mean different things, and the field stays `null` on load so a `required` field starts invalid. Returning `0` for an empty field makes `required` pass on load.
-Validators are on the control, not the visible input, so a required error never shows on the field. See `libs/crispr-forms-testing/CLAUDE.md`.
+`validators`, `min` and `max` are on the control, so they check the **stored** value (`min` / `max` are in the stored unit). Their messages show under the field with the usual touched rules; a `min` / `max` error's numbers are converted to the selected unit.
+The visible inputs follow the control (value and disabled state) through an invisible bridge element (`control-bridge.directive.ts`).
 
 ### HEADING / DIVIDER
 ```ts

@@ -17,6 +17,8 @@ export interface InputFieldConfig extends CrisprControlConfig,
   step?: number;
   pattern?: string;
   autofocus?: boolean;
+  /** How long typing has to pause, in ms, before the value is emitted. Overrides the form's; 0 turns it off. */
+  debounceTime?: number;
   spellcheck?: boolean;
   autoComplete?: string;
   autoCapitalize?: 'off' | 'on';
