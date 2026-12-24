@@ -104,28 +104,32 @@ export class ButtonGroupFieldComponent
   private readonly toggleGroup = viewChild(MatButtonToggleGroup);
   private readonly toggles = viewChildren(MatButtonToggle);
 
+  /** The last value picked in the group, and the control's value right after the pick */
+  private lastPick: { value: unknown; over: unknown } | undefined;
+
   /**
    * Material selects the toggles that render after the value was written in option order, and emits them in that order
    * on the next pick. Writing the value again after they render restores its order. Writing to the group emits nothing.
    */
   private readonly restoreValueOrder = afterRenderEffect(() => {
-    const toggles = this.toggles();
+    this.toggles();
     untracked(() => {
       const group = this.toggleGroup();
-      const value: unknown = this.control()?.value;
-      if (!group || !this.multiple() || !Array.isArray(value)) return;
-      const rendered = toggles.map((toggle) => toggle.value);
-      const expected = value.filter((v) => rendered.includes(v));
-      const selected = group.value as unknown[];
-      // only the order: a selection the control does not have yet (`updateOn: 'blur'`) is left as it is
-      if (
-        expected.length === selected.length &&
-        expected.every((v) => selected.includes(v))
-      ) {
+      const controlValue: unknown = this.control()?.value;
+      // a pick the control holds back (`updateOn: 'submit'`) stands until the control's value changes
+      const value =
+        this.lastPick && this.lastPick.over === controlValue
+          ? this.lastPick.value
+          : controlValue;
+      if (group && this.multiple() && Array.isArray(value)) {
         group.writeValue(value);
       }
     });
   });
+
+  handlePick(value: unknown) {
+    this.lastPick = { value, over: this.control()?.value };
+  }
 
   override ngOnInit() {
     super.ngOnInit();
