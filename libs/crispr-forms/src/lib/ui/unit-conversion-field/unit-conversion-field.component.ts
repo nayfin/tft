@@ -219,14 +219,6 @@ export class UnitConversionFieldComponent
       .subscribe(() => this.handleUnitChosen());
   }
 
-  /** Validates the loaded value without emitting it: loading is not a change. */
-  protected override validateAfterRender() {
-    const control = this.storedControl();
-    control.updateValueAndValidity({ emitEvent: false });
-    // setting the errors it has reports the status, here and in the groups around it, without a value change
-    control.setErrors(control.errors);
-  }
-
   /** Marks the control touched and shows its error when the user leaves one of the visible inputs. */
   handleBlur() {
     this.pending.flush();

@@ -169,7 +169,7 @@ Requires: `date-fns`, `@angular/material-date-fns-adapter`, and `MAT_DATE_LOCALE
 }
 ```
 The user types in the display unit and the control holds the converted stored value. Both conversions may return `null`: return `null` for an empty input when `null` (no measurement) and `0` mean different things.
-Loading never writes the control: it keeps exactly the loaded value (or `null`, so a `required` field starts invalid) until the user edits the number or picks a unit. It is validated without a `valueChanges`.
+Loading never writes the control: it keeps exactly the loaded value (or `null`, so a `required` field starts invalid) until the user edits the number or picks a unit. On load it is validated and emitted unchanged, like other fields.
 `validators`, `min` and `max` are on the control, so they check the **stored** value (`min` / `max` are in the stored unit). Their messages show under the field with the usual touched rules; a `min` / `max` error's numbers are converted to the selected unit.
 The visible inputs follow the control (value and disabled state) through an invisible bridge element (`control-bridge.directive.ts`).
 

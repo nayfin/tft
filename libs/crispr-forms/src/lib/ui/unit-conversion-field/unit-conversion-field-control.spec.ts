@@ -295,7 +295,7 @@ describe('UnitConversionFieldComponent and its control', () => {
       );
     };
 
-    it('is kept, and nothing is emitted', async () => {
+    it('is kept, and emitted unchanged like that of other fields', async () => {
       const emitted: unknown[] = [];
       await createForm(
         { fields: [rounding('length'), rounding('depth')] },
@@ -306,11 +306,15 @@ describe('UnitConversionFieldComponent and its control', () => {
       const form = fixture.componentInstance.form();
       expect(fixture.nativeElement.querySelectorAll('input').length).toBe(2);
       expect(form.getRawValue()).toEqual({ length: 5.4, depth: null });
-      expect(emitted).toEqual([]);
+      expect(emitted).toContainEqual(['length', 5.4]);
+      expect(emitted).toContainEqual(['depth', null]);
+      const loaded = { length: 5.4, depth: null };
+      expect(emitted).toContainEqual(['form', loaded]);
+      expect(emitted).toContainEqual(['output', loaded]);
       expect(form.pristine).toBe(true);
     });
 
-    it('is kept in a sub group, without an emission of its control', async () => {
+    it('is kept in a sub group', async () => {
       const emitted: unknown[] = [];
       await createForm(
         {
@@ -336,10 +340,10 @@ describe('UnitConversionFieldComponent and its control', () => {
       expect(fixture.componentInstance.form().getRawValue()).toEqual({
         box: { height: null },
       });
-      expect(emitted).toEqual([]);
+      expect(emitted).toEqual([null]);
     });
 
-    it('is kept without any emission by the field itself', async () => {
+    it('is emitted unchanged by the field itself', async () => {
       const group = new FormGroup({ length: new FormControl(5.4) });
       const field = TestBed.createComponent(UnitConversionFieldComponent);
       field.componentRef.setInput('config', rounding('length'));
@@ -355,7 +359,8 @@ describe('UnitConversionFieldComponent and its control', () => {
       await field.whenStable();
 
       expect(group.getRawValue()).toEqual({ length: 5.4 });
-      expect(emitted).toEqual([]);
+      // the control, the field's output, then the group
+      expect(emitted).toEqual([5.4, 5.4, { length: 5.4 }]);
     });
 
     it('is validated, and the status reported', async () => {
