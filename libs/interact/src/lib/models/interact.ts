@@ -146,6 +146,8 @@ export interface TftResizeEvent extends TftInteractableEvent {
     width: number;
     height: number;
   }
+  /** Top left of the upright (unrotated) box, in the same unscaled units as `size` */
+  position: Point;
 }
 
 export type TftCoords= Delta & Position & Size;

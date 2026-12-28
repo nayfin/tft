@@ -2,7 +2,7 @@ import { Directive, OnInit, OnDestroy, ElementRef, output, input, effect, comput
 
 import interact from 'interactjs';
 import { InteractService } from '../services/interact.service';
-import { ResizableOptions, ResizeEvent, Interactable } from '@interactjs/types/index';
+import { ResizableOptions, ResizeEvent, Interactable, Point } from '@interactjs/types/index';
 import { Subscription } from 'rxjs';
 import { DraggableDirective } from './draggable.directive';
 import { DropzoneDirective } from './dropzone.directive';
@@ -65,9 +65,10 @@ export class ResizableDirective implements OnInit, OnDestroy {
   _interactableId: string;
 
   private activeEdges: ActiveEdges = { left: false, right: false, top: false, bottom: false };
-  // Size in viewport px during a resize. Deltas are added to it rather than to the element's measured
-  // size, because layout rounds what we write and that error would grow with every move
-  private resizingSize = { width: 0, height: 0 };
+  // Top left and size of the box in unscaled units, captured at resizestart. Deltas are added to it
+  // rather than to the element's measured size, because layout rounds what we write and that error
+  // would grow with every move
+  private box = { x: 0, y: 0, width: 0, height: 0 };
   private interactableSubscription: Subscription;
   private scrollEventsSubscription: Subscription;
 
@@ -114,22 +115,14 @@ export class ResizableDirective implements OnInit, OnDestroy {
   }
 
   resizeListener(event: ResizeEvent) {
-    const element: TftDragElement = this.el.nativeElement;
     const scale = this.scale();
     const { deltaRect } = event;
-    const deltaX = deltaRect.left / scale;
-    const deltaY = deltaRect.top / scale;
-    this.resizingSize.width += deltaRect.width;
-    this.resizingSize.height += deltaRect.height;
-    const width = this.resizingSize.width / scale;
-    const height = this.resizingSize.height / scale;
+    this.box.x += deltaRect.left / scale;
+    this.box.y += deltaRect.top / scale;
+    this.box.width += deltaRect.width / scale;
+    this.box.height += deltaRect.height / scale;
 
-    this.interactService.updateSize(
-      this._interactableId,
-      this.registryId,
-      { deltaX, deltaY, width, height },
-      this.el.nativeElement
-    );
+    this.applyBox(deltaRect.left !== 0 || deltaRect.top !== 0);
   }
 
   initiateResizeEvents(resizeConfig: Partial<Interact.OrBoolean<ResizableOptions>>, nativeElement: TftDragElement) {
@@ -147,8 +140,7 @@ export class ResizableDirective implements OnInit, OnDestroy {
     return interactable.resizable(defaultResizeConfig)
       .on('resizestart', (event: NgResizeEvent) => {
         this.activeEdges = event.edges as ActiveEdges;
-        const { width, height } = this.el.nativeElement.getBoundingClientRect();
-        this.resizingSize = { width, height };
+        this.captureBox();
         if (this.auto_scroll_dir) {
           this.subscribeToScrollEvents();
         }
@@ -177,6 +169,8 @@ export class ResizableDirective implements OnInit, OnDestroy {
     const positionInDropTarget = target && relatedTarget
       ? this.interactService.calculatePositionInElement(relatedTarget, target, scale)
       : null;
+    // When the directive applies the resize its own numbers are exact. Otherwise only the DOM knows
+    const applied = this.enableResizeDefault();
     return {
       interactEvent: event,
       resizeRef: this,
@@ -184,11 +178,59 @@ export class ResizableDirective implements OnInit, OnDestroy {
       dragOrigin: this.dropzone_dir,
       dropTarget: this.el.nativeElement.dropTarget,
       positionInDropTarget,
-      size: {
-        width: target.clientWidth / scale,
-        height: target.clientHeight / scale,
-      },
+      size: applied
+        ? { width: this.box.width, height: this.box.height }
+        : { width: target.clientWidth / scale, height: target.clientHeight / scale },
+      position: applied ? { x: this.box.x, y: this.box.y } : this.measurePosition(),
     };
+  }
+
+  private captureBox() {
+    const element: TftDragElement = this.el.nativeElement;
+    // read on every resize: a draggable on the same element moves the box in between
+    const state = this.interactService.dragRegistrySystem[this.registryId]?.[this._interactableId];
+    const size = state?.size$.value;
+    const position = state?.position$.value;
+    const rect = element.getBoundingClientRect();
+    const scale = this.scale();
+    // A position written to another element (a drag preview) says nothing about where this one is
+    const { x, y } = position?.targetElement === element ? position : this.measurePosition();
+
+    this.box = {
+      x,
+      y,
+      width: Number.isFinite(size?.width) ? size.width : rect.width / scale,
+      height: Number.isFinite(size?.height) ? size.height : rect.height / scale,
+    };
+  }
+
+  /** The element's current `left` and `top`, in the css unit they are written in */
+  private measurePosition(): Point {
+    // The computed values already allow for the offset parent's border and scroll, margins and transforms
+    const style = this._document.defaultView.getComputedStyle(this.el.nativeElement);
+    // They are in px, which is what we write unless the unit is em (see tftApplyScale)
+    const pxPerUnit =
+      this.interactService.rootConfig?.cssDimensionUnit === 'em' ? parseFloat(style.fontSize) : 1;
+    return {
+      x: (parseFloat(style.left) || 0) / pxPerUnit,
+      y: (parseFloat(style.top) || 0) / pxPerUnit,
+    };
+  }
+
+  // The position is written only once the resize moves it, so that resizing from the right or bottom
+  // leaves a box positioned by CSS alone
+  private applyBox(moved: boolean) {
+    const element: TftDragElement = this.el.nativeElement;
+    const { x, y, width, height } = this.box;
+    this.interactService.updateSize(
+      this._interactableId,
+      this.registryId,
+      { deltaX: 0, deltaY: 0, width, height },
+      element
+    );
+    if (moved) {
+      this.interactService.updatePosition(this._interactableId, this.registryId, { x, y }, element);
+    }
   }
 
   alignDimensionsWithInputs(width: number, height: number) {
@@ -210,18 +252,13 @@ export class ResizableDirective implements OnInit, OnDestroy {
       const deltaHeight = scrollTop * (this.activeEdges.top ? -1 : this.activeEdges.bottom ? 1 : 0);
       const deltaWidth = scrollLeft * (this.activeEdges.left ? -1 : this.activeEdges.right ? 1 : 0);
 
-      this.resizingSize.width += deltaWidth;
-      this.resizingSize.height += deltaHeight;
-      const width = this.resizingSize.width / scale;
-      const height = this.resizingSize.height / scale;
       const deltaX = this.activeEdges.left ? (scrollLeft / scale) : 0;
       const deltaY = this.activeEdges.top ? (scrollTop / scale) : 0;
-      this.interactService.updateSize(
-        this._interactableId,
-        this.registryId,
-        { deltaX, deltaY, width, height },
-        this.el.nativeElement as HTMLElement
-      );
+      this.box.width += deltaWidth / scale;
+      this.box.height += deltaHeight / scale;
+      this.box.x += deltaX;
+      this.box.y += deltaY;
+      this.applyBox(deltaX !== 0 || deltaY !== 0);
     });
   }
 }

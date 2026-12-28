@@ -2,7 +2,14 @@
 
 ## Unreleased
 
+### Added
+- `tftResizable`: resize events report `position`, the box's top left in the same units as `size`.
+
+### Changed (may need code updates)
+- `tftResizable`: `size` in resize events is no longer rounded and now includes the border. With `enableResizeDefault` set to `false` it is measured from the element as before.
+
 ### Fixed
+- `tftResizable`: an element positioned only by CSS `left`/`top` no longer jumps when resized from its left or top edge.
 - `tftResizable`: an element no longer slowly shrinks while an edge is dragged back and forth.
 - `tftDragRoot`: the first click after dropping an item from outside the root is no longer swallowed.
 
