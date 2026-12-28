@@ -16,9 +16,10 @@ import {
   OnInit,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import { CrisprFieldComponent } from './crispr-field.abstract';
-import { isLoadedWith, sameContent } from '../load-value';
+import { isLoadedWith, isOmitted, sameContent } from '../load-value';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Directive({
@@ -73,15 +74,21 @@ export class CrisprControlComponent<C extends CrisprControlConfig>
   );
 
   value = input<ControlValue>(null);
-  /** `value`, without the changes that only pass a copy of the same content */
-  private readonly changedValue = computed(() => this.value(), {
-    equal: sameContent,
-  });
 
   constructor() {
     super();
+    let isFirst = true;
+    let given: ControlValue;
     effect(() => {
-      this.setControlValue(this.changedValue());
+      const value = this.value();
+      const control = untracked(() => this.control());
+      // a copy of the same content is no change, and neither is an entry that is left out for a while
+      const isUnchanged =
+        sameContent(given, value) || (!!control && isOmitted(control, value));
+      if (!isFirst && isUnchanged) return;
+      isFirst = false;
+      given = value;
+      this.setControlValue(value);
     });
   }
 

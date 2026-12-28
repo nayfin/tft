@@ -4,6 +4,7 @@ import {
   ChangeDetectionStrategy,
   computed,
   signal,
+  untracked,
 } from '@angular/core';
 import { FormArray, FormGroup } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -20,6 +21,7 @@ import {
 } from '../utils';
 import { FieldContainerComponent } from '../ui/field-container';
 import { CrisprDisplayFieldDirective } from '../display-field.directive';
+import { getLoadedEntry, isLoadedWith } from '../utils/load-value';
 import { CrisprControlComponent } from '../utils/abstracts/crispr-control.abstract';
 
 const defaultConfig: Partial<FormGroupListConfig> = {
@@ -71,7 +73,9 @@ export class FormGroupListComponent
   override setControlValue(values: ControlValue[]) {
     const formArray = this.control() as FormArray<FormGroup> | null;
     if (!formArray) return;
-    if (values?.length > 0) {
+    if (isLoadedWith(formArray, values)) {
+      untracked(() => this.followLoadedItems(formArray));
+    } else if (values?.length > 0) {
       if (values.length === formArray.length) {
         this.itemValues.set(
           new Map(formArray.controls.map((item, i) => [item, values[i]]))
@@ -81,9 +85,33 @@ export class FormGroupListComponent
       formArray.clear();
       this.itemValues.set(new Map());
       values.forEach((value) => this.addGroup(value));
-    } else if (this.config().displayInitialItem && !formArray.length) {
+    }
+    if (
+      !(values?.length > 0) &&
+      this.config().displayInitialItem &&
+      !formArray.length
+    ) {
       this.addGroup();
     }
+  }
+
+  /** Takes over the items the form loaded, and keeps the selection on the same item when items before it changed. */
+  private followLoadedItems(formArray: FormArray<FormGroup>) {
+    const previous = this.itemValues();
+    const selected = this.selectedIndex();
+    if (selected !== null) {
+      const index = formArray.controls.indexOf([...previous.keys()][selected]);
+      this.selectedIndex.set(index < 0 ? null : index);
+    }
+    // an item the user added has no loaded entry
+    this.itemValues.set(
+      new Map(
+        formArray.controls.map((item) => [
+          item,
+          getLoadedEntry(item) ?? previous.get(item) ?? null,
+        ])
+      )
+    );
   }
 
   clickDelete(index: number) {

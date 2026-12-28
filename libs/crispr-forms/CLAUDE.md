@@ -13,6 +13,12 @@ Add `CrisprFormComponent` to your component's `imports` (standalone). `CrisprFor
 <crispr-form [config]="config" (submitted)="handleSubmit($event)"></crispr-form>
 ```
 
+## Loading `[value]`
+`[value]` is loaded by the form only (`src/lib/utils/load-value.ts`), when it is built and on each change. Each control remembers the entry it was last loaded with. It is written only when its entry changed since and differs from what it holds, and only written controls emit. So what the user is typing survives, and a fresh copy of the same `[value]` does not reset the form.
+- Inside a form, fields must not write `[value]` to their control. A field's `setControlValue` override is for what the control can't hold, such as the labels of options.
+- `toControlValue` converts an entry to what the control holds. A field type whose loaded value differs from its control's value needs a case there.
+- `src/lib/form/form-value-emissions.spec.ts` pins what `valueChanges` emits for each field type.
+
 ## FormConfig shape
 ```ts
 config: FormConfig = {

@@ -18,7 +18,10 @@ import {
 import { CrisprFieldDirective } from '../field.directive';
 import { CrisprControlComponent } from '../utils/abstracts/crispr-control.abstract';
 import { AutocompleteFieldComponent } from '../ui/autocomplete-field/autocomplete-field.component';
+import { AutocompleteChiplistFieldComponent } from '../ui/autocomplete-chiplist-field/autocomplete-chiplist-field.component';
 import { ImageUploadFieldComponent } from '../ui/image-upload-field/image-upload-field.component';
+import { FormGroupListComponent } from '../form-group-list/form-group-list.component';
+import { CrisprDisplayFieldComponent } from '../utils/abstracts/crispr-display-field.abstract';
 import { CrisprFormComponent } from './form.component';
 import { getControl, query } from '../../test-helpers';
 
@@ -50,6 +53,9 @@ const options = [
 
 @Component({ selector: 'crispr-plain-custom', template: '' })
 class PlainCustomComponent extends CrisprControlComponent<never> {}
+
+@Component({ selector: 'crispr-plain-display', template: '' })
+class PlainDisplayComponent extends CrisprDisplayFieldComponent {}
 
 @Component({ selector: 'crispr-transforming-custom', template: '' })
 class TransformingCustomComponent extends CrisprControlComponent<never> {
@@ -451,6 +457,174 @@ describe('CrisprFormComponent [value] changes', () => {
     expect(form().value).toEqual({ width: 5, double: 10 });
   });
 
+  it('keeps an edit when the next record has the same loaded value', async () => {
+    await createForm(
+      { fields: [input('width'), input('length')] },
+      { width: 3, length: 4 }
+    );
+    control('width').setValue(5);
+
+    await setValue({ width: 3, length: 9 });
+
+    // documented: recreate the form to show another record
+    expect(form().value).toEqual({ width: 5, length: 9 });
+  });
+
+  it('compares class instances with their isEqual method', async () => {
+    class Timestamp {
+      constructor(readonly seconds: number) {}
+      isEqual(other: Timestamp) {
+        return other.seconds === this.seconds;
+      }
+    }
+    await createForm({ fields: [input('at')] }, { at: new Timestamp(1) });
+    const saved = new Timestamp(2);
+    control('at').setValue(saved);
+    emitted = [];
+
+    // each snapshot has new instances; emitting for them would save again, without end
+    await setValue({ at: new Timestamp(2) });
+    await setValue({ at: new Timestamp(2) });
+
+    expect(control('at').value).toBe(saved);
+    expect(emitted).toEqual([]);
+  });
+
+  it('loads a value that refers to itself', async () => {
+    const make = () => {
+      const category: Record<string, unknown> = { id: 1 };
+      category['children'] = [{ parent: category }];
+      return category;
+    };
+    const category = make();
+    await createForm({ fields: [input('category')] }, { category });
+    expect(control('category').value).toBe(category);
+
+    await setValue({ category: make() });
+
+    expect(control('category').value).toBe(category);
+  });
+
+  it('holds null for an undefined entry, without emitting before the fields render', async () => {
+    fixture = TestBed.createComponent(CrisprFormComponent);
+    fixture.componentRef.setInput('config', { fields: [input('width')] });
+    fixture.componentRef.setInput('value', { width: undefined });
+    const values: unknown[] = [];
+    form().valueChanges.subscribe((v) => values.push(v));
+    document.body.appendChild(fixture.nativeElement);
+    await settle();
+
+    // the first is the control being added, the second the field that rendered
+    expect(values).toEqual([{ width: null }, { width: null }]);
+  });
+
+  describe('options', () => {
+    const config: FormConfig = {
+      fields: [
+        {
+          controlType: ControlType.AUTOCOMPLETE,
+          controlName: 'soil',
+          label: 'Soil',
+          options: () => options,
+        },
+        {
+          controlType: ControlType.AUTOCOMPLETE_CHIPLIST,
+          controlName: 'soils',
+          label: 'Soils',
+          options: () => options,
+        },
+        input('width'),
+      ],
+    };
+    const loaded = { soil: options[0], soils: [options[0]], width: 1 };
+    const text = () =>
+      query<HTMLInputElement>(
+        fixture.nativeElement,
+        '[data-testid="soil"] input[matinput]'
+      ).value;
+    const chips = () =>
+      query(fixture.nativeElement, '[data-testid="soils"]').textContent;
+
+    async function pickSandy() {
+      const soil = fixture.debugElement.query(
+        By.directive(AutocompleteFieldComponent)
+      ).componentInstance as AutocompleteFieldComponent;
+      soil.handleSelect({
+        option: { value: 'SANDY' },
+      } as MatAutocompleteSelectedEvent);
+      soil.autocompleteInputControl.setValue('Sandy');
+      const list = fixture.debugElement.query(
+        By.directive(AutocompleteChiplistFieldComponent)
+      ).componentInstance as AutocompleteChiplistFieldComponent;
+      list.chips$.next([options[1]]);
+      await settle();
+      expect(form().value).toEqual({
+        soil: 'SANDY',
+        soils: ['SANDY'],
+        width: 1,
+      });
+      emitted = [];
+    }
+
+    it('keep what the user picked when the loaded option gets a new label', async () => {
+      await createForm(config, loaded);
+      await pickSandy();
+      const renamed = { label: 'Heavy clay', value: 'CLAY' };
+
+      await setValue({ soil: renamed, soils: [renamed], width: 1 });
+
+      expect(form().value).toEqual({
+        soil: 'SANDY',
+        soils: ['SANDY'],
+        width: 1,
+      });
+      expect(text()).toBe('Sandy');
+      expect(chips()).toContain('Sandy');
+      expect(emitted).toEqual([]);
+    });
+
+    it('keep what the user picked when their entries are left out for a while', async () => {
+      await createForm(config, loaded);
+      await pickSandy();
+
+      await setValue({ width: 2 });
+      await setValue({ ...loaded, soils: [{ ...options[0] }], width: 2 });
+
+      expect(form().value).toEqual({
+        soil: 'SANDY',
+        soils: ['SANDY'],
+        width: 2,
+      });
+      expect(text()).toBe('Sandy');
+      expect(chips()).toContain('Sandy');
+    });
+
+    it('are cleared by null and shown again by the same options', async () => {
+      await createForm(config, loaded);
+
+      await setValue({ soil: null, soils: null, width: 1 });
+
+      expect(form().value).toEqual({ soil: null, soils: [], width: 1 });
+      expect(text()).toBe('');
+      expect(chips()).not.toContain('Clay');
+      // one for each cleared control
+      expect(emitted).toHaveLength(2);
+
+      await setValue(loaded);
+
+      expect(form().value).toEqual({ soil: 'CLAY', soils: ['CLAY'], width: 1 });
+      expect(text()).toBe('Clay');
+      expect(chips()).toContain('Clay');
+    });
+
+    it('can have a falsy value', async () => {
+      await createForm(config, { soil: { label: 'None', value: 0 } });
+
+      expect(control('soil').value).toBe(0);
+      expect(text()).toBe('None');
+    });
+  });
+
   it('leaves omitted entries alone and clears null ones', async () => {
     const config: FormConfig = {
       fields: [input('width'), unit('length'), unit('depth')],
@@ -668,6 +842,20 @@ describe('CrisprFormComponent [value] changes', () => {
       expect(emitted).toEqual([pets(2, 3)]);
     });
 
+    it('keeps the items the user has when the list is left out for a while', async () => {
+      await createList(sizes, pets(1, 2));
+      await click('.item-header mat-icon');
+      await click('.add');
+      control('pets.1.width').setValue(9);
+      const value = form().value;
+
+      await setList({});
+      await setList(pets(1, 2));
+
+      expect(form().value).toEqual(value);
+      expect(field('pets[1].width').value).toBe('9');
+    });
+
     it('clears the list for an empty array, with one emission', async () => {
       await createList(sizes, pets(1, 2));
 
@@ -706,14 +894,171 @@ describe('CrisprFormComponent [value] changes', () => {
       expect(field('pets[0].width').value).toBe('1');
     });
 
-    it('rebuilds the list for an array of another length', async () => {
+    it('keeps an added item that is not in [value] yet when another item changes', async () => {
+      await createList(sizes, pets(6));
+      await click('.add');
+      const added = control('pets.1');
+      control('pets.1.length').setValue(4);
+      await type('pets[1].width', '5');
+      const element = field('pets[1].width');
+      emitted = [];
+
+      await setList(pets(7));
+
+      expect(control('pets.1')).toBe(added);
+      expect(field('pets[1].width')).toBe(element);
+      expect(element.value).toBe('5');
+      expect(field('pets[0].width').value).toBe('7');
+      expect(emitted).toEqual([
+        {
+          pets: [
+            { width: 7, length: 8 },
+            { width: null, length: 4 },
+          ],
+        },
+      ]);
+    });
+
+    it('keeps the second added item when the save of the first comes back', async () => {
+      await createList(sizes, pets(6));
+      await click('.add');
+      control('pets.1').setValue({ width: 2, length: 8 });
+      await click('.add');
+      control('pets.2').setValue({ width: 3, length: 8 });
+      emitted = [];
+
+      await setList(pets(6, 2));
+
+      expect(form().value).toEqual(pets(6, 2, 3));
+      expect(emitted).toEqual([]);
+
+      // the first is now an item of [value], so it is removed with it
+      await setList(pets(6));
+
+      expect(form().value).toEqual(pets(6, 3));
+    });
+
+    it('adds an item at the end, and keeps typed text in the others', async () => {
       await createList(sizes, pets(6));
       const item = control('pets.0');
+      await type('pets[0].length', '2');
 
       await setList(pets(6, 2));
 
       expect(form().value).toEqual(pets(6, 2));
-      expect(control('pets.0')).not.toBe(item);
+      expect(control('pets.0')).toBe(item);
+      expect(field('pets[0].length').value).toBe('2');
+      expect(field('pets[1].width').value).toBe('2');
+      expect(field('pets[1].length').value).toBe('4');
+      expect(emitted[0]).toEqual(pets(6, 2));
+    });
+
+    it('keeps typed text with its item when one before it is added or removed', async () => {
+      await createList(sizes, pets(1, 2));
+      const item = control('pets.1');
+      await type('pets[1].length', '7');
+
+      await setList(pets(2));
+
+      expect(form().value).toEqual(pets(2));
+      expect(control('pets.0')).toBe(item);
+      expect(field('pets[0].length').value).toBe('7');
+      expect(emitted).toEqual([pets(2)]);
+
+      await setList(pets(9, 2));
+
+      expect(form().value).toEqual(pets(9, 2));
+      expect(control('pets.1')).toBe(item);
+      expect(field('pets[0].width').value).toBe('9');
+      expect(field('pets[1].length').value).toBe('7');
+    });
+
+    it('removes one of several equal items', async () => {
+      await createList(sizes, pets(1, 1, 1));
+
+      await setList(pets(1, 1));
+
+      expect(form().value).toEqual(pets(1, 1));
+    });
+
+    it('emits only complete lists when one item changes and another is removed', async () => {
+      await createList(sizes, pets(1, 2, 3));
+
+      await setList(pets(10, 3));
+
+      expect(form().value).toEqual(pets(10, 3));
+      expect(field('pets[0].width').value).toBe('10');
+      expect(emitted).toEqual([pets(10, 3)]);
+    });
+
+    it('keeps an added item through an empty array', async () => {
+      await createList(sizes, pets(1, 2));
+      await click('.add');
+      control('pets.2').setValue({ width: 3, length: 8 });
+
+      await setList({ pets: [] });
+
+      expect(form().value).toEqual(pets(3));
+    });
+
+    it('keeps the same item open for editing when one before it is removed', async () => {
+      const config = {
+        fields: [
+          {
+            ...list('pets', [input('width', 'blur')]),
+            displayItemComponent: PlainDisplayComponent,
+          },
+        ],
+      } as FormConfig;
+      const value = (...widths: number[]) => ({
+        pets: widths.map((width) => ({ width })),
+      });
+      await createList(config, value(1, 2, 3));
+      const component = fixture.debugElement.query(
+        By.directive(FormGroupListComponent)
+      ).componentInstance as FormGroupListComponent;
+      component.clickEditItem(1);
+
+      await setList(value(2, 3));
+      expect(component.selectedIndex()).toBe(0);
+
+      await setList(value(3));
+      expect(component.selectedIndex()).toBeNull();
+    });
+
+    it('shows the options of kept, added and moved items', async () => {
+      const config: FormConfig = {
+        fields: [
+          list('pets', [
+            {
+              controlType: ControlType.AUTOCOMPLETE_CHIPLIST,
+              controlName: 'soils',
+              label: 'Soils',
+              options: () => options,
+            },
+          ]),
+        ],
+      };
+      const value = (...picked: number[]) => ({
+        pets: picked.map((i) => ({ soils: [{ ...options[i] }] })),
+      });
+      const chips = () =>
+        Array.from(
+          (fixture.nativeElement as HTMLElement).querySelectorAll(
+            'mat-chip-row'
+          )
+        ).map((chip) => (chip.textContent?.includes('Clay') ? 0 : 1));
+      await createList(config, value(0, 1));
+      expect(chips()).toEqual([0, 1]);
+
+      await setList(value(1));
+      expect(chips()).toEqual([1]);
+
+      await setList(value(1, 0));
+      expect(chips()).toEqual([1, 0]);
+      expect(form().value).toEqual({
+        pets: [{ soils: ['SANDY'] }, { soils: ['CLAY'] }],
+      });
     });
 
     it('updates a sub group and a nested list inside an item in place', async () => {

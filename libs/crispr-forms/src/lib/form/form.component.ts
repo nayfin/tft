@@ -109,6 +109,12 @@ export class CrisprFormComponent implements OnInit {
 
   config = input.required<FormConfig>();
   form = input<FormGroup>(new FormGroup({}));
+  /**
+   * The value to load, by `controlName`. When it changes, only the controls whose entry changed are written, so the
+   * other fields keep what the user is typing. Entries are compared by content: passing a copy of the same value does
+   * not reset the form. To show another record, recreate the form. An omitted entry, or `null` for the whole value,
+   * changes nothing; `null` for an entry clears its field.
+   */
   value = input<ControlGroupValue | null>(null);
 
   private readonly context = inject(CrisprFormContext);

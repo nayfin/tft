@@ -146,7 +146,7 @@ const expected: Record<string, [number, unknown][][]> = {
     [[3, { f: [{ a: 2, c: 'SANDY', d: ['SANDY'], u: 8 }] }]],
     [
       [
-        15,
+        8,
         {
           f: [
             { a: 2, c: 'SANDY', d: ['SANDY'], u: 8 },

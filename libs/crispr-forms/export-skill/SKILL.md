@@ -25,7 +25,7 @@ ng add @angular/material
 
 Instead of writing repetitive HTML templates with reactive forms, you pass a single `FormConfig` object to the `<crispr-form>` component.
 
-- **`<crispr-form>`**: The main component. Provide it the `config` input and optionally listen to `(submitted)`.
+- **`<crispr-form>`**: The main component. Provide it the `config` input and optionally listen to `(submitted)`. Load it with `[value]` (see "Loading and Updating Values").
 - **`FormConfig`**: An object containing configuration properties (like global form settings) and a `fields` array.
 - **`FieldConfig`**: A configuration specific to an individual field, identified by its `controlType`.
 - **`ControlType`**: An enum defining the type of field (e.g., `ControlType.INPUT`, `ControlType.SELECT`).
@@ -79,6 +79,29 @@ export class DynamicFormComponent {
 }
 ```
 
+### Loading and Updating Values
+
+Pass the record to edit as `[value]`, keyed by `controlName`. It can change while the form is open, for example when a save comes back or someone else edits the record:
+
+```html
+<crispr-form [config]="config" [value]="record()" (valueChanges)="save($event)" />
+```
+
+- **Only what changed is written.** A control is written when its entry has changed since it was last loaded and differs from what the control holds. Other fields keep what the user is typing. Entries are compared by content, also in sub groups and group lists; class instances are compared with their `isEqual` method (Firestore's types have one) or else by reference. If you save on `valueChanges`, make sure a saved value that is a class instance has one, as each new instance is otherwise written and emitted again.
+- **Group list items are updated in place.** Items no longer in `[value]` are removed and new ones added. An item the user added stays while `[value]` has no item for it yet. Items have no id: if someone else adds an item while the user has an unsaved one, the incoming item takes its place, so save an added item early when several people edit the same list.
+- **A changed entry wins**, even over a field that is being typed in.
+- **An entry that is left out, or a `[value]` of `null`, changes nothing.** Pass `null` for an entry to clear that field, and `[]` to clear a group list (items the user added that were never in `[value]` stay).
+- **`valueChanges` emits** as the fields render, and then once for each control a new `[value]` changed, with the complete new value. A save that comes back unchanged emits nothing.
+- **Passing the same content again does not reset the form.** To show another record, recreate the form. Otherwise an unsaved edit stays in any field whose loaded value is the same in both records:
+
+```html
+@for (record of [selected()]; track record.id) {
+  <crispr-form [config]="config" [value]="record" />
+}
+```
+
+`form.reset(value)` on your own form group also goes back to a value, but it takes what the controls hold (option values, not options) and does not update the text of an `AUTOCOMPLETE`.
+
 ## 4. Supported Field Types (`ControlType`)
 
 > **IMPORTANT**: See the attached `models.md` file in this skill folder for the exact TypeScript interfaces of `FormConfig` and the various `FieldConfig` properties.
@@ -94,7 +117,7 @@ Include the following types depending on what UI elements you need:
 - `SLIDER`: Numeric slider.
 - `DATEPICKER`: Date selection. Set `clearable: true` to show a small text clear button next to the calendar toggle (see "Clearable Datepicker" below).
 - `FILE_UPLOAD` / `IMAGE_UPLOAD`: Upload fields. `IMAGE_UPLOAD` makes the form invalid while an image is being compressed (`imageProcessing` error), while it uploads (`imageUploading`, with `upload`, see "Uploading an Image" below) or if compression or the upload fails (`imageProcessingFailed`); use `processingStateChange` to react to `'idle' | 'processing' | 'uploading' | 'failed'` transitions and `filesChanged` to receive the final processed `File`. Selecting, clearing or resetting mid-compression cancels the superseded compression, and destroying the field mid-processing reports `'idle'` and restores validity. The processing error comes before the field's other validators, so a required image shows the processing message rather than "This field is required". `compressionTimeoutMs` (default `30000`, `0` disables) fails a stalled compression with a "took too long" message under the same `imageProcessingFailed` key. For its layout and options see "Image Upload Field" below; to follow all image fields from the form, "Image Processing State of a Form". `FILE_UPLOAD` calls `filesChanged` with the selected/dropped `FileList` once it is set as the control value.
-- `AUTOCOMPLETE` / `AUTOCOMPLETE_CHIPLIST`: Type-ahead and tag inputs. A chiplist is loaded with `SelectOption[]` (through the form's `[value]`) and its control holds the `option.value[]`. Load `null`, or reset the control or form, to clear its chips.
+- `AUTOCOMPLETE` / `AUTOCOMPLETE_CHIPLIST`: Type-ahead and tag inputs. A chiplist is loaded with `SelectOption[]` (through the form's `[value]`) and its control holds the `option.value[]`. Load `null`, or reset the control or form, to clear its chips. An autocomplete is loaded with one `SelectOption` and its control holds the `option.value`.
 - `HEADING` / `DIVIDER`: Structural and visual layout fields (not form controls).
 - `SUB_GROUP` / `GROUP_LIST`: For nested `FormGroup`s and `FormArray`s.
 - `BUTTON`: Submit or regular buttons.

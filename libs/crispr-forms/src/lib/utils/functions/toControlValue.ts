@@ -22,7 +22,7 @@ export function toControlValue(
 ): ControlValue {
   switch (fieldConfig.controlType) {
     case ControlType.AUTOCOMPLETE:
-      return value ? (value as SelectOption).value || '' : value;
+      return value ? (value as SelectOption).value ?? '' : value;
     case ControlType.AUTOCOMPLETE_CHIPLIST:
       return Array.isArray(value)
         ? value.map((option: SelectOption) => option.value)

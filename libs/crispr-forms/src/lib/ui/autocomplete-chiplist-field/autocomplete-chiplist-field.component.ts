@@ -45,6 +45,7 @@ import {
   ControlErrorsDirective,
 } from '@tft/form-validation-handler';
 import { CrisprFieldDirective } from '../../field.directive';
+import { isLoadedWith } from '../../utils/load-value';
 import { injectFormFieldAppearance } from '../form-field-appearance';
 
 const defaultConfig: Partial<AutocompleteChiplistFieldConfig> = {
@@ -164,9 +165,18 @@ export class AutocompleteChiplistFieldComponent
 
   /** Null clears the chips. Undefined means no value was given, and leaves them alone. */
   override setControlValue(value: SelectOption[] | null | undefined) {
-    const values: unknown = untracked(() => this.control()?.value);
+    const control = untracked(() => this.control());
+    const values: unknown = control?.value;
     if (value && Array.isArray(values) && holdsValuesOf(value, values)) {
       this.setChipsFromControl(value);
+    } else if (
+      value &&
+      control &&
+      isLoadedWith(control, value) &&
+      Array.isArray(values) &&
+      holdsValuesOf(this.chips$.value, values)
+    ) {
+      // the user changed the chips, which a new label for a loaded one must not replace
     } else if (value) {
       this.chips$.next(value);
     } else if (value === null && this.chips$.value.length) {
