@@ -8,7 +8,8 @@ import { DraggableDirective } from './draggable.directive';
 import { DropzoneDirective } from './dropzone.directive';
 import { DragRootDirective } from './drag-root.directive';
 import { AccountForScaleDirective } from './account-for-scale.directive';
-import { NgResizeEvent, TftResizeEvent, DEFAULT_REGISTRY_ID, TftDragElement } from '../models';
+import { NgResizeEvent, TftResizeEvent, DEFAULT_REGISTRY_ID, TftDragElement, ResizeBox } from '../models';
+import { Dimensions, EdgeSigns, edgeSigns, resizedBox, sizeGrowth, toBoxAxes } from '../utils/resize-geometry';
 import { AutoScrollDirective } from './auto-scroll.directive';
 
 interface ActiveEdges {
@@ -17,6 +18,9 @@ interface ActiveEdges {
   left: boolean;
   right: boolean;
 }
+
+// Modifiers configured as resize options of their own, which interactjs applies when `modifiers` is empty
+const PER_OPTION_MODIFIERS = ['snap', 'snapSize', 'snapEdges', 'restrict', 'restrictEdges', 'restrictSize'];
 
 /** @dynamic */
 @Directive({
@@ -50,6 +54,12 @@ export class ResizableDirective implements OnInit, OnDestroy {
   width = input<number>();
   height = input<number>();
   resizeDisabled = input(false);
+  /**
+   * Degrees clockwise that the box is turned about its center, read when a resize starts. The directive
+   * does not turn anything: rotate a wrapper inside the host, with the resize handles in it, and leave
+   * the host itself unrotated. interactjs modifiers do not apply while the box is rotated
+   */
+  rotation = input(0);
 
   resizeStart = output<TftResizeEvent>();
   resizeMove = output<TftResizeEvent>();
@@ -69,6 +79,13 @@ export class ResizableDirective implements OnInit, OnDestroy {
   // rather than to the element's measured size, because layout rounds what we write and that error
   // would grow with every move
   private box = { x: 0, y: 0, width: 0, height: 0 };
+  // Set while resizing a rotated box. The growth is what the pointer asks for since the start, kept
+  // apart from the applied size so that a pointer going past a limit and back picks up where it was
+  private rotatedResize: { start: ResizeBox; signs: EdgeSigns; growth: Dimensions } | null = null;
+  // Whether modifiers were ever set here, in which case a config without any has to clear them
+  private setsModifiers = false;
+  // A full turn is no turn; this also treats a missing rotation as none
+  private rotated = computed(() => !!(this.rotation() % 360));
   private interactableSubscription: Subscription;
   private scrollEventsSubscription: Subscription;
 
@@ -81,9 +98,11 @@ export class ResizableDirective implements OnInit, OnDestroy {
     this.dragRootEl = (this.drag_root_dir?.el?.nativeElement as HTMLElement) || this._document.body;
 
     effect(() => {
-      this.resizeConfig(); this.resizeDisabled();
+      const config = this.resizeConfig();
+      const enabled = !this.resizeDisabled();
+      const rotated = this.rotated();
       if (!this.interactable) return;
-      this.interactable.resizable({ ...this.resizeConfig(), enabled: !this.resizeDisabled() });
+      this.interactable.resizable({ ...config, ...this.modifierOptions(rotated), enabled });
     });
 
     effect(() => {
@@ -115,6 +134,11 @@ export class ResizableDirective implements OnInit, OnDestroy {
   }
 
   resizeListener(event: ResizeEvent) {
+    // interactjs works on the screen's axes, so for a rotated box only the pointer movement is of use
+    if (this.rotatedResize) {
+      this.resizeRotated(event.delta);
+      return;
+    }
     const scale = this.scale();
     const { deltaRect } = event;
     this.box.x += deltaRect.left / scale;
@@ -128,6 +152,7 @@ export class ResizableDirective implements OnInit, OnDestroy {
   initiateResizeEvents(resizeConfig: Partial<Interact.OrBoolean<ResizableOptions>>, nativeElement: TftDragElement) {
     const defaultResizeConfig = {
       ...resizeConfig,
+      ...this.modifierOptions(this.rotated()),
       enabled: !this.resizeDisabled(),
       ...(this.auto_scroll_dir && {
         autoScroll: {
@@ -202,6 +227,47 @@ export class ResizableDirective implements OnInit, OnDestroy {
       width: Number.isFinite(size?.width) ? size.width : rect.width / scale,
       height: Number.isFinite(size?.height) ? size.height : rect.height / scale,
     };
+    this.rotatedResize = this.rotated()
+      ? {
+          start: { ...this.box, rotation: this.rotation() },
+          signs: edgeSigns(this.activeEdges),
+          growth: { width: 0, height: 0 },
+        }
+      : null;
+  }
+
+  /** Grows a rotated box by a pointer movement given in viewport px on the screen's axes */
+  private resizeRotated(movement: Point) {
+    const { start, signs, growth } = this.rotatedResize;
+    const scale = this.scale();
+    const scaled = { x: movement.x / scale, y: movement.y / scale };
+    const added = sizeGrowth(toBoxAxes(scaled, start.rotation), signs);
+    growth.width += added.width;
+    growth.height += added.height;
+
+    const size = {
+      width: signs.x ? Math.max(0, start.width + growth.width) : start.width,
+      height: signs.y ? Math.max(0, start.height + growth.height) : start.height,
+    };
+    const { x, y, width, height } = resizedBox(start, size, signs);
+    // Any edge can move a rotated box, the right and bottom included
+    const moved = x !== this.box.x || y !== this.box.y;
+    this.box = { x, y, width, height };
+    this.applyBox(moved);
+  }
+
+  /** The `modifiers` to add to the resize options, none of which may apply to a rotated box */
+  private modifierOptions(rotated: boolean) {
+    const config = this.resizeConfig();
+    const options = (typeof config === 'object' ? config : {}) as ResizableOptions;
+    if (!rotated && !options.modifiers && !this.setsModifiers) return {};
+    this.setsModifiers = true;
+    if (!rotated) return { modifiers: options.modifiers ?? [] };
+
+    const disabled = PER_OPTION_MODIFIERS.filter((name) => name in options).map(
+      (name) => [name, { enabled: false }]
+    );
+    return { modifiers: [], ...Object.fromEntries(disabled) };
   }
 
   /** The element's current `left` and `top`, in the css unit they are written in */
@@ -248,6 +314,10 @@ export class ResizableDirective implements OnInit, OnDestroy {
 
   subscribeToScrollEvents() {
     this.scrollEventsSubscription = this.auto_scroll_dir.scrollDeltaObserver.subscribe(({ scrollLeft, scrollTop }) => {
+      if (this.rotatedResize) {
+        this.resizeRotated({ x: scrollLeft, y: scrollTop });
+        return;
+      }
       const scale = this.scale();
       const deltaHeight = scrollTop * (this.activeEdges.top ? -1 : this.activeEdges.bottom ? 1 : 0);
       const deltaWidth = scrollLeft * (this.activeEdges.left ? -1 : this.activeEdges.right ? 1 : 0);
