@@ -138,11 +138,80 @@ onDrop(event: TftDropEvent) {
 </div>
 ```
 
-**Key inputs:** `width`, `height`, `resizeConfig` (`ResizableOptions`), `resizeDisabled`, `position`, `enableResizeDefault`.
+**Key inputs:**
+
+| Input | Type | Default | Description |
+|---|---|---|---|
+| `width` / `height` | `number` | — | Size of the box |
+| `resizeConfig` | `ResizableOptions` | all four edges | Raw interactjs config |
+| `resizeDisabled` | `boolean` | `false` | Disables resize |
+| `position` | `string` | `'absolute'` | CSS position of the host |
+| `enableResizeDefault` | `boolean` | `true` | Apply the new size and position to the element |
+| `rotation` | `number` | `0` | Degrees clockwise that the box is turned about its center (see below) |
+| `resizeStep` | `number` | — | The resized width / height snaps to multiples of this |
+| `canResizeTo` | `(box: ResizeBox) => boolean` | — | Limits the box; the largest passing size is used |
 
 **Outputs:** `resizeStart`, `resizeMove`, `resizeInertiaStart`, `resizeEnd` — all emit `TftResizeEvent`.
 
-`TftResizeEvent` includes `size: { width, height }` and `positionInDropTarget`.
+`TftResizeEvent` includes `size: { width, height }`, `position: { x, y }` and `positionInDropTarget`. `size` and `position` are unscaled units; `size` is unrounded and includes the border. With `enableResizeDefault` set to `false` they are measured from the element instead.
+
+`ResizeBox` is `{ x, y, width, height, rotation }`: the box before rotation (`x` / `y` are its `left` / `top`) and the angle it is turned about its center. `resizeStep` and `canResizeTo` also work without rotation, and neither applies when `enableResizeDefault` is `false`.
+
+### Resizing a rotated box
+
+The directive does not turn anything. Rotate a wrapper **inside** the host, put the resize handles in the wrapper, and leave the host unrotated. The dragged edge follows the pointer along the box's own axes and the opposite edge stays in place on screen.
+
+```html
+<div tftResizable
+  [width]="160" [height]="100"
+  [rotation]="angle"
+  [canResizeTo]="insideArea"
+  [resizeConfig]="resizeConfig">
+  <div class="turned" [style.transform]="'rotate(' + angle + 'deg)'">
+    <!-- position these on the wrapper's edges; the corner has both classes -->
+    <div class="handle-right"></div>
+    <div class="handle-bottom"></div>
+    <div class="handle-bottom handle-right"></div>
+  </div>
+</div>
+```
+
+```css
+.turned { position: absolute; inset: 0; }
+```
+
+```typescript
+resizeConfig = { edges: { right: '.handle-right', bottom: '.handle-bottom' } };
+
+// Keeps the turned rectangle's corners inside a 400 x 320 offset parent
+insideArea = ({ x, y, width, height, rotation }: ResizeBox) => {
+  const radians = (rotation * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(radians));
+  const sin = Math.abs(Math.sin(radians));
+  // How far the corners reach from the center along each screen axis.
+  // For an ellipse use Math.hypot(width * cos, height * sin) / 2, and so on
+  const reachX = (width * cos + height * sin) / 2;
+  const reachY = (width * sin + height * cos) / 2;
+  const centerX = x + width / 2;
+  const centerY = y + height / 2;
+  // Rounding room, so that a box flush with an edge counts as inside
+  const slack = 1e-6;
+  return (
+    centerX - reachX >= -slack && centerX + reachX <= 400 + slack &&
+    centerY - reachY >= -slack && centerY + reachY <= 320 + slack
+  );
+};
+```
+
+**Limits:**
+
+- A rotated box needs selectors or elements for the handles in `resizeConfig.edges`. `right: true` tests the upright host box.
+- interactjs modifiers do not apply while the box is rotated, and `square` / `preserveAspectRatio` are not supported.
+- `rotation` is read when a resize starts.
+- With the `aspectRatio` modifier, the ratio is kept at a `canResizeTo` limit when dragging a single edge, not a corner.
+- A box that already fails `canResizeTo` keeps its size until the size the pointer asks for passes.
+- `canResizeTo` may be called several times per move; keep it cheap and free of side effects.
+- With CSS `min-width` / `max-width` (or the height equivalents), the event reports the directive's size, not the drawn one.
 
 ---
 
@@ -283,7 +352,8 @@ TftResizeEvent {
   dragOrigin?: DropzoneDirective;
   dropTarget?: DropzoneDirective;
   positionInDropTarget: { x, y } | null;
-  size: { width: number; height: number };
+  size: { width: number; height: number }; // unscaled units, unrounded, includes the border
+  position: { x: number; y: number };      // the box's `left` / `top`, in the same units
 }
 
 TftGestureEvent {
@@ -364,3 +434,19 @@ const scale = this.accountForScaleDir.scale;
 // AFTER
 const scale = this.accountForScaleDir.scale();
 ```
+
+---
+
+## 13. Migration: resize event `size`
+
+`TftResizeEvent.size` is no longer rounded, and it now includes the element's border (it was the rounded `clientWidth` / `clientHeight`). Round it where you need whole numbers, and remove any code that adds the border back:
+
+```typescript
+// BEFORE
+this.width = event.size.width + 2 * BORDER;
+
+// AFTER
+this.width = Math.round(event.size.width);
+```
+
+The new `position` field gives the box's `left` / `top`, so there is no need to read it from the DOM. With `enableResizeDefault` set to `false`, `size` is measured from the element as before: without the border.

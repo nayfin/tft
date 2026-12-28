@@ -181,7 +181,8 @@ export const appNavTree: SidenavSection[] = [
           {
             title: 'Resize',
             links: [
-              { title: 'Basics', path: 'interact-demo/features/resize/basics' }
+              { title: 'Basics', path: 'interact-demo/features/resize/basics' },
+              { title: 'Rotated', path: 'interact-demo/features/resize/rotated' }
             ]
           },
           {
