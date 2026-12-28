@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `tftResizable`: an element no longer slowly shrinks while an edge is dragged back and forth.
+
 ## 21.2.0
 
 Angular modernization: standalone, signals, zoneless-ready and `strictTemplates`-clean.

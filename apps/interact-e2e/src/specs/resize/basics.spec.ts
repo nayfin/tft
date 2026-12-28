@@ -85,6 +85,28 @@ test.describe('Resize basics', () => {
     expectNear(delta.height, -20);
   });
 
+  test('moving an edge back and forth does not change the size', async ({
+    page,
+  }) => {
+    const box = page.getByTestId('resize-box');
+    const before = await getBox(box);
+    const x = before.x + before.width - 3;
+    const y = before.y + before.height - 3;
+
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 0; i < 5; i++) {
+      await page.mouse.move(x + 100.5, y + 50.5, { steps: 30 });
+      await page.mouse.move(x, y, { steps: 30 });
+    }
+    await page.mouse.up();
+
+    const delta = boxDelta(before, await getBox(box));
+    // Tighter than expectNear: the drift is a fraction of a pixel per move
+    expect(Math.abs(delta.width)).toBeLessThan(0.1);
+    expect(Math.abs(delta.height)).toBeLessThan(0.1);
+  });
+
   test('an edge that is not enabled does not resize', async ({ page }) => {
     const box = page.getByTestId('resize-box');
     const before = await getBox(box);

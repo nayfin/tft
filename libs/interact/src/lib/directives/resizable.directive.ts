@@ -65,6 +65,9 @@ export class ResizableDirective implements OnInit, OnDestroy {
   _interactableId: string;
 
   private activeEdges: ActiveEdges = { left: false, right: false, top: false, bottom: false };
+  // Size in viewport px during a resize. Deltas are added to it rather than to the element's measured
+  // size, because layout rounds what we write and that error would grow with every move
+  private resizingSize = { width: 0, height: 0 };
   private interactableSubscription: Subscription;
   private scrollEventsSubscription: Subscription;
 
@@ -116,9 +119,10 @@ export class ResizableDirective implements OnInit, OnDestroy {
     const { deltaRect } = event;
     const deltaX = deltaRect.left / scale;
     const deltaY = deltaRect.top / scale;
-    const rect = element.getBoundingClientRect();
-    const width = (rect.width + deltaRect.width) / scale;
-    const height = (rect.height + deltaRect.height) / scale;
+    this.resizingSize.width += deltaRect.width;
+    this.resizingSize.height += deltaRect.height;
+    const width = this.resizingSize.width / scale;
+    const height = this.resizingSize.height / scale;
 
     this.interactService.updateSize(
       this._interactableId,
@@ -143,6 +147,8 @@ export class ResizableDirective implements OnInit, OnDestroy {
     return interactable.resizable(defaultResizeConfig)
       .on('resizestart', (event: NgResizeEvent) => {
         this.activeEdges = event.edges as ActiveEdges;
+        const { width, height } = this.el.nativeElement.getBoundingClientRect();
+        this.resizingSize = { width, height };
         if (this.auto_scroll_dir) {
           this.subscribeToScrollEvents();
         }
@@ -201,14 +207,13 @@ export class ResizableDirective implements OnInit, OnDestroy {
   subscribeToScrollEvents() {
     this.scrollEventsSubscription = this.auto_scroll_dir.scrollDeltaObserver.subscribe(({ scrollLeft, scrollTop }) => {
       const scale = this.scale();
-      const target = this.el.nativeElement as HTMLElement;
-      const { width: prevWidth, height: prevHeight } = target.getBoundingClientRect();
-
       const deltaHeight = scrollTop * (this.activeEdges.top ? -1 : this.activeEdges.bottom ? 1 : 0);
       const deltaWidth = scrollLeft * (this.activeEdges.left ? -1 : this.activeEdges.right ? 1 : 0);
 
-      const height = (prevHeight + deltaHeight) / scale;
-      const width = (prevWidth + deltaWidth) / scale;
+      this.resizingSize.width += deltaWidth;
+      this.resizingSize.height += deltaHeight;
+      const width = this.resizingSize.width / scale;
+      const height = this.resizingSize.height / scale;
       const deltaX = this.activeEdges.left ? (scrollLeft / scale) : 0;
       const deltaY = this.activeEdges.top ? (scrollTop / scale) : 0;
       this.interactService.updateSize(
