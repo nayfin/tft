@@ -31,6 +31,7 @@ import {
   DEFAULT_EMPTY_OPTIONS_MESSAGE,
 } from '../../utils';
 import { InfoComponent } from '../info';
+import { isLoadedWith } from '../../utils/load-value';
 import { injectFormFieldAppearance } from '../form-field-appearance';
 
 const defaultConfig: Partial<AutocompleteFieldConfig> = {
@@ -67,6 +68,9 @@ export class AutocompleteFieldComponent
   readonly appearance = injectFormFieldAppearance(
     () => this.config().appearance
   );
+  /** The value whose label the input shows, unless the user is typing a search */
+  private labelledValue: unknown = null;
+  private loadedOption: SelectOption | null = null;
   readonly autoInput = viewChild('autoInput', { read: MatAutocompleteTrigger });
   readonly autoInputRef =
     viewChild.required<ElementRef<HTMLInputElement>>('autoInput');
@@ -78,17 +82,23 @@ export class AutocompleteFieldComponent
       .subscribe((text: string | null) => {
         if (typeof text === 'string' && text.trim() === '') {
           this.control()?.setValue(null);
+          this.labelledValue = null;
         }
       });
   }
 
-  override setControlValue(value: SelectOption) {
+  /** The control holds the option's value; this shows its label. */
+  override setControlValue(option: SelectOption) {
     const control = this.control();
-    if (control && value) {
-      // sets the initial value on the control if one is passed
-      control.setValue(value.value || '');
-      this.autocompleteInputControl.setValue(value.label || '');
-    }
+    const isRelabelled = !!option && this.loadedOption?.value === option.value;
+    this.loadedOption = option;
+    if (!control || !option) return;
+    const value = option.value || '';
+    if (!isLoadedWith(control, option)) control.setValue(value);
+    // when the option the user picked comes back its label is shown already, and they may be searching again
+    if (this.labelledValue === value && !isRelabelled) return;
+    this.labelledValue = value;
+    this.autocompleteInputControl.setValue(option.label || '');
   }
 
   /**
@@ -119,6 +129,7 @@ export class AutocompleteFieldComponent
 
   handleSelect(event: MatAutocompleteSelectedEvent) {
     this.control()?.setValue(event.option.value);
+    this.labelledValue = event.option.value;
     this.autoInputRef().nativeElement.blur();
   }
 }

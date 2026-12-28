@@ -317,7 +317,7 @@ describe('chiplist kept in step with its form', () => {
     });
   });
 
-  it('clears chips the user added when the value is null again', async () => {
+  it('keeps chips the user added when its entry is null again', async () => {
     const fixture = createForm([tagsConfig], { tags: null });
     await settle(fixture);
     await addChip(fixture);
@@ -325,26 +325,28 @@ describe('chiplist kept in step with its form', () => {
     fixture.componentRef.setInput('value', { tags: null });
     await settle(fixture);
 
-    expect(chipTexts(fixture)).toEqual([]);
-    expect(fixture.componentInstance.form().value).toEqual({ tags: [] });
+    expect(chipTexts(fixture)).toEqual(['Cherry']);
+    expect(fixture.componentInstance.form().value).toEqual({
+      tags: ['cherry'],
+    });
   });
 
-  it('shows the loaded chips again when the same options are loaded after an edit or a reset', async () => {
+  it('keeps an edit or a reset when the same options are loaded again', async () => {
     const fixture = createForm([tagsConfig], { tags: strings });
     await settle(fixture);
     const form = fixture.componentInstance.form();
     await addChip(fixture);
 
-    fixture.componentRef.setInput('value', { tags: strings });
+    fixture.componentRef.setInput('value', { tags: [...strings] });
     await settle(fixture);
-    expect(chipTexts(fixture)).toEqual(['Apple', 'Banana']);
-    expect(form.value).toEqual({ tags: ['apple', 'banana'] });
+    expect(chipTexts(fixture)).toEqual(['Apple', 'Banana', 'Cherry']);
+    expect(form.value).toEqual({ tags: ['apple', 'banana', 'cherry'] });
 
     form.reset();
-    fixture.componentRef.setInput('value', { tags: strings });
+    fixture.componentRef.setInput('value', { tags: [...strings] });
     await settle(fixture);
-    expect(chipTexts(fixture)).toEqual(['Apple', 'Banana']);
-    expect(form.value).toEqual({ tags: ['apple', 'banana'] });
+    expect(chipTexts(fixture)).toEqual([]);
+    expect(form.value).toEqual({ tags: [] });
   });
 
   it('reports a reset once, as an empty array, on a pristine form', async () => {

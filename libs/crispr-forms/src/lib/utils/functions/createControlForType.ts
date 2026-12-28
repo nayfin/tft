@@ -1,4 +1,4 @@
-import { FormArray, FormControl, FormGroup } from "@angular/forms";
+import { AbstractControl, FormArray, FormControl, FormGroup } from "@angular/forms";
 import { AnyFieldConfig, ControlType, ControlValue, CrisprControlConfig, FormConfig, FormGroupListConfig, UpdateOn } from "../models";
 import { buildFormGroupFromConfig } from "./";
 import { toControlValue } from "./toControlValue";
@@ -11,17 +11,24 @@ import { toControlValue } from "./toControlValue";
  * @param formUpdateOn the `updateOn` of the form or sub group around the control, used when the field sets none.
  * Left undefined, the control takes the one of its parent.
  */
- export function createControlForType(controlConfig: AnyFieldConfig, value: ControlValue = null, formUpdateOn?: UpdateOn)  {
+ export function createControlForType(controlConfig: AnyFieldConfig, value: ControlValue = null, formUpdateOn?: UpdateOn): FormControl | FormGroup | FormArray {
   const updateOn = (controlConfig as CrisprControlConfig).updateOn ?? formUpdateOn;
   // build form control out based on the control type
   const control = controlConfig.controlType === ControlType.SUB_GROUP
     ? buildFormGroupFromConfig(controlConfig as FormConfig, value, new FormGroup({}, { updateOn }), updateOn)
     : controlConfig.controlType === ControlType.GROUP_LIST
-    ? new FormArray([], { validators: (controlConfig as FormGroupListConfig).validators, updateOn })
+    ? new FormArray(createItems(controlConfig as FormGroupListConfig, value), { validators: (controlConfig as FormGroupListConfig).validators, updateOn })
     : new FormControl(
       toControlValue(controlConfig, value) ?? null,
       { validators: (controlConfig as CrisprControlConfig).validators, updateOn }
     );
 
   return control;
+}
+
+/** The items of a group list, one for each entry it is loaded with */
+function createItems({ itemConfig }: FormGroupListConfig, value: ControlValue): AbstractControl[] {
+  return Array.isArray(value)
+    ? value.map((item) => createControlForType(itemConfig, item))
+    : [];
 }

@@ -61,6 +61,7 @@ import {
   ImageProcessingState,
   ImageUploadFieldConfig,
 } from '../../utils';
+import { sameContent } from '../../utils/load-value';
 import { CrisprControlComponent } from '../../utils/abstracts/crispr-control.abstract';
 import { injectFormFieldAppearance } from '../form-field-appearance';
 import { ImageCrop } from './compute-crop-geometry';
@@ -747,7 +748,7 @@ export class ImageUploadFieldComponent
     return (
       !!this.config().showResetButton &&
       !!initialValue &&
-      this.controlValue() !== initialValue
+      !sameContent(this.controlValue(), initialValue)
     );
   });
 

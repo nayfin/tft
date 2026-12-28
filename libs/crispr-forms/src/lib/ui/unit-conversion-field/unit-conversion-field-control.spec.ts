@@ -188,16 +188,16 @@ describe('UnitConversionFieldComponent and its control', () => {
       expect(numberInput().value).toBe('1.50');
     });
 
-    it('shows the value again after the value input returns to what the field was loaded with', async () => {
+    it('keeps the typed number when the same value is passed again', async () => {
       await createForm();
       await type('3');
 
-      // the field's own value input is unchanged, only the form is patched
+      // the entry did not change, so neither the form nor the field writes the control
       fixture.componentRef.setInput('value', { length: 0.3048 });
       await settle();
 
-      expect(numberInput().value).toBe('1');
-      expect(control().value).toBeCloseTo(0.3048);
+      expect(numberInput().value).toBe('3');
+      expect(control().value).toBeCloseTo(0.9144);
     });
 
     it('shows a changed value input in the selected unit and keeps the stored value', async () => {

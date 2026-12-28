@@ -47,8 +47,8 @@ import {
   buildFormGroupFromConfig,
   getInvalidFields,
   getProcessingState,
-  toGroupValue,
 } from '../utils';
+import { loadValue } from '../utils/load-value';
 import { CrisprFormContext } from '../debounce/pending-emit';
 import { InvalidFieldsSnackBarComponent } from './invalid-fields-snack-bar/invalid-fields-snack-bar.component';
 
@@ -172,15 +172,11 @@ export class CrisprFormComponent implements OnInit {
     )
   );
 
-  /** Patch form values whenever the [value] input changes without firing valueChanges. */
+  /** Loads a new [value]. Only the controls whose entry changed are written, and those emit. */
   private patchValueEffect = effect(() => {
     const value = this.value();
     untracked(() => {
-      if (value) {
-        this.form().patchValue(toGroupValue(this.config().fields, value), {
-          emitEvent: false,
-        });
-      }
+      if (value) loadValue(this.config().fields, value, this.form());
     });
   });
 
@@ -199,6 +195,8 @@ export class CrisprFormComponent implements OnInit {
     this.context.debounceTime = () => this.config().debounceTime;
     // build out the form, note that we pass in the form as the third argument and the function modifies it
     buildFormGroupFromConfig(this.config(), this.value(), this.form());
+    // the new controls hold their entries, so this only remembers those; it also reaches controls without a field
+    loadValue(this.config().fields, this.value(), this.form());
     // the form was built before the events subscription may have started, so make sure invalidFields sees it
     this.bumpFormEventCount();
   }

@@ -8,7 +8,6 @@ import {
   ElementRef,
   inject,
   OnInit,
-  untracked,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -31,7 +30,6 @@ import {
 import { FieldContainerComponent } from '../field-container';
 import { InfoComponent } from '../info';
 import {
-  ControlValue,
   observablifyOptions,
   SelectOption,
   UnitConversionFieldConfig,
@@ -160,8 +158,6 @@ export class UnitConversionFieldComponent
   private readonly pending = injectPendingEmit(
     () => this.config().debounceTime
   );
-  /** Whether the `value` input's first value was seen. The field is loaded from its control instead. */
-  private valueInputSeen = false;
 
   /** Stores what the user entered. Angular's registered callback applies the control's `updateOn`. */
   private storeViewValue: (value: unknown) => void = (value) =>
@@ -237,24 +233,6 @@ export class UnitConversionFieldComponent
     // a conversion that decreases turns the smallest stored value into the largest number shown
     const reversed = min !== null && max !== null && min > max;
     return (limit === 'min') === reversed ? max : min;
-  }
-
-  /**
-   * We override the 'setControlValue' we inherited from crisprControlMixin and add our custom logic.
-   * It is called when the `value` input changes. The first value is not used: the field is loaded from its control,
-   * which was built with it and may have been patched since.
-   * @param value the value passed down from the form components input
-   */
-  override setControlValue(value: ControlValue) {
-    // read so the effect that calls this keeps tracking it
-    this.config();
-    if (!this.valueInputSeen) {
-      this.valueInputSeen = true;
-      return;
-    }
-    // stored as given: converting it to display units and back would change it where the conversion rounds.
-    // The bridge's writeValue shows it.
-    untracked(() => this.control()?.setValue(value));
   }
 
   /** Stores what was typed, after the debounce time when the field has one. */

@@ -164,7 +164,10 @@ export class AutocompleteChiplistFieldComponent
 
   /** Null clears the chips. Undefined means no value was given, and leaves them alone. */
   override setControlValue(value: SelectOption[] | null | undefined) {
-    if (value) {
+    const values: unknown = untracked(() => this.control()?.value);
+    if (value && Array.isArray(values) && holdsValuesOf(value, values)) {
+      this.setChipsFromControl(value);
+    } else if (value) {
       this.chips$.next(value);
     } else if (value === null && this.chips$.value.length) {
       this.chips$.next([]);
