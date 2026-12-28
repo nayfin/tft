@@ -4,7 +4,7 @@ import { By } from '@angular/platform-browser';
 import interact from 'interactjs';
 import { Subject } from 'rxjs';
 import { provideInteract } from '../provide-interact';
-import { TftResizeEvent } from '../models';
+import { ResizeBox, TftResizeEvent } from '../models';
 import { AccountForScaleDirective } from './account-for-scale.directive';
 import { AutoScrollDirective } from './auto-scroll.directive';
 import { DraggableDirective } from './draggable.directive';
@@ -20,6 +20,8 @@ import { ResizableDirective } from './resizable.directive';
       [height]="height()"
       [enableResizeDefault]="applyResize()"
       [rotation]="rotation()"
+      [resizeStep]="step()"
+      [canResizeTo]="canResizeTo()"
       [resizeConfig]="resizeConfig()"
     ></div>
   </div>`,
@@ -30,6 +32,10 @@ class TestHostComponent {
   readonly height = signal<number | undefined>(undefined);
   readonly applyResize = signal(true);
   readonly rotation = signal(0);
+  readonly step = signal<number | undefined>(undefined);
+  readonly canResizeTo = signal<((box: ResizeBox) => boolean) | undefined>(
+    undefined
+  );
   readonly resizeConfig = signal<object | boolean | undefined>(undefined);
 }
 
@@ -56,11 +62,17 @@ class FakeAutoScroll {
       tftResizable
       style="left: 40px; top: 30px"
       [rotation]="rotation()"
+      [resizeStep]="step()"
+      [canResizeTo]="canResizeTo()"
     ></div>
   </div>`,
 })
 class AutoScrollHostComponent {
   readonly rotation = signal(0);
+  readonly step = signal<number | undefined>(undefined);
+  readonly canResizeTo = signal<((box: ResizeBox) => boolean) | undefined>(
+    undefined
+  );
 }
 
 type Edges = Partial<Record<'left' | 'right' | 'top' | 'bottom', boolean>>;
@@ -503,6 +515,402 @@ describe('ResizableDirective', () => {
 
       expectBox(30, 40, 220, 100);
       expect(events.end.size.width).toBeCloseTo(220);
+    });
+  });
+
+  describe('constraints', () => {
+    // Nothing like the pointer movement, so that using it for a rotated box shows
+    const DELTA_RECT = { left: 111, top: 222, width: 333, height: 444 };
+
+    // The box starts at 40, 30 and is 200 x 100. Both kinds of movement are along the screen's axes
+    const moveFlat = (edges: Edges, deltaRect: object) =>
+      fire('resizemove', edges, deltaRect);
+    const moveRotated = (edges: Edges, x: number, y: number) =>
+      fire('resizemove', edges, DELTA_RECT, { x, y });
+
+    interface Options {
+      rotation?: number;
+      scale?: number;
+      step?: number;
+      canResizeTo?: (box: ResizeBox) => boolean;
+      resizeConfig?: object;
+    }
+
+    async function createConstrained({
+      rotation = 0,
+      scale = 1,
+      step,
+      canResizeTo,
+      resizeConfig,
+    }: Options) {
+      const host = await create(TestHostComponent);
+      host.rotation.set(rotation);
+      host.scale.set(scale);
+      host.step.set(step);
+      host.canResizeTo.set(canResizeTo);
+      host.resizeConfig.set(resizeConfig);
+      await fixture.whenStable();
+      mockRect(200 * scale, 100 * scale);
+    }
+
+    const box = () => {
+      const { size, position } = events.move;
+      return [position.x, position.y, size.width, size.height];
+    };
+
+    function expectBox(expected: number[]) {
+      box().forEach((value, i) => expect(value).toBeCloseTo(expected[i], 1));
+      const { left, top, width, height } = element.style;
+      // the position stays as authored until the box moves
+      [left, top, width, height].forEach((value, i) =>
+        expect(parseFloat(value)).toBeCloseTo(expected[i], 1)
+      );
+    }
+
+    /** An area from 0, 0 that the unrotated box may not leave */
+    const inArea =
+      (right: number, bottom: number) =>
+      ({ x, y, width, height }: ResizeBox) =>
+        x >= 0 && y >= 0 && x + width <= right && y + height <= bottom;
+
+    describe.each([1, 2])('a step at scale %i', (scale) => {
+      it.each([
+        { edge: 'right', dx: 23, expected: [40, 30, 225, 100] },
+        { edge: 'left', dx: -23, expected: [15, 30, 225, 100] },
+      ])(
+        'snaps the width in unscaled units from the $edge',
+        async ({ edge, dx, expected }) => {
+          await createConstrained({ scale, step: 5 });
+          const edges = { [edge]: true };
+
+          fire('resizestart', edges);
+          moveFlat(edges, {
+            left: edge === 'left' ? dx * scale : 0,
+            width: 23 * scale,
+          });
+
+          expectBox(expected);
+        }
+      );
+
+      it.each([
+        { edge: 'right', dx: 23, expected: [15, 55, 225, 100] },
+        { edge: 'left', dx: -23, expected: [15, 5, 225, 100] },
+      ])(
+        'snaps the width of a turned box from the $edge',
+        async ({ edge, dx, expected }) => {
+          await createConstrained({ rotation: 90, scale, step: 5 });
+          const edges = { [edge]: true };
+          // at 90 degrees the box's x axis points down the screen
+          const sign = edge === 'right' ? 1 : -1;
+
+          fire('resizestart', edges);
+          moveRotated(edges, 0, dx * scale);
+
+          const [, , width, height] = expected;
+          expect(events.move.size.width).toBeCloseTo(width);
+          expect(events.move.size.height).toBe(height);
+          // the middle of the opposite edge stays at 140, -20 or 140, 180
+          expect(events.move.position.x + width / 2).toBeCloseTo(140);
+          expect(
+            events.move.position.y + height / 2 - sign * (width / 2)
+          ).toBeCloseTo(80 - sign * 100);
+        }
+      );
+    });
+
+    it('does not snap the dimension that is not dragged', async () => {
+      await createConstrained({ step: 30 });
+
+      fire('resizestart', { right: true });
+      moveFlat({ right: true }, { width: 23 });
+
+      expectBox([40, 30, 210, 100]);
+    });
+
+    it('applies the box it asked about', async () => {
+      const asked: ResizeBox[] = [];
+      await createConstrained({
+        rotation: 30,
+        step: 5,
+        canResizeTo: (proposed) => !!asked.push(proposed),
+      });
+
+      fire('resizestart', { right: true });
+      moveRotated({ right: true }, 20, 12);
+
+      const { x, y, width, height, rotation } = asked[asked.length - 1];
+      expect(rotation).toBe(30);
+      expectBox([x, y, width, height]);
+    });
+
+    it.each([
+      // half the upright width of each shape turned 30 degrees
+      {
+        shape: 'rectangle',
+        reach: (a: number, b: number) =>
+          a * Math.cos(Math.PI / 6) + b * Math.sin(Math.PI / 6),
+      },
+      {
+        shape: 'ellipse',
+        reach: (a: number, b: number) =>
+          Math.hypot(a * Math.cos(Math.PI / 6), b * Math.sin(Math.PI / 6)),
+      },
+    ])('stops a turned $shape at the edge of an area', async ({ reach }) => {
+      const right = ({ x, width, height }: ResizeBox) =>
+        x + width / 2 + reach(width / 2, height / 2);
+      await createConstrained({
+        rotation: 30,
+        canResizeTo: (proposed) => right(proposed) <= 300,
+      });
+
+      fire('resizestart', { right: true });
+      moveRotated({ right: true }, 500, 0);
+
+      const { size, position } = events.move;
+      expect(size.width).toBeGreaterThan(200);
+      expect(size.height).toBe(100);
+      expect(right({ ...position, ...size, rotation: 30 })).toBeCloseTo(300, 1);
+    });
+
+    it('gives the last step inside a limit', async () => {
+      await createConstrained({ step: 40, canResizeTo: inArea(335, 500) });
+
+      fire('resizestart', { right: true });
+      moveFlat({ right: true }, { width: 500 });
+
+      expectBox([40, 30, 280, 100]);
+    });
+
+    it.each([
+      { edge: 'right', sign: 1, expected: [40, 30, 260, 100] },
+      { edge: 'left', sign: -1, expected: [0, 30, 240, 100] },
+    ])(
+      're-tracks a pointer coming back from past a limit on the $edge',
+      async ({ edge, sign, expected }) => {
+        await createConstrained({ canResizeTo: inArea(300, 500) });
+        const edges = { [edge]: true };
+        const by = (width: number) => ({
+          left: sign < 0 ? -width : 0,
+          width,
+        });
+
+        fire('resizestart', edges);
+        moveFlat(edges, by(100));
+        expectBox(expected);
+        moveFlat(edges, by(-70));
+
+        // 200 + 100 - 70, not the limit - 70
+        expectBox([sign < 0 ? 10 : 40, 30, 230, 100]);
+      }
+    );
+
+    it('re-tracks a turned box after a limit', async () => {
+      await createConstrained({
+        rotation: 180,
+        canResizeTo: ({ width }) => width <= 250,
+      });
+      const edges = { right: true };
+
+      fire('resizestart', edges);
+      moveRotated(edges, -100, 0);
+      expect(events.move.size.width).toBeCloseTo(250, 1);
+      moveRotated(edges, 70, 0);
+
+      expect(events.move.size.width).toBeCloseTo(230);
+    });
+
+    it('lets a corner slide along a wall', async () => {
+      await createConstrained({ canResizeTo: inArea(300, 500) });
+      const edges = { right: true, bottom: true };
+
+      fire('resizestart', edges);
+      moveFlat(edges, { width: 100, height: 20 });
+      moveFlat(edges, { width: 10, height: 30 });
+
+      expectBox([40, 30, 260, 150]);
+    });
+
+    it('keeps the size of a box that fails at the start until a size passes', async () => {
+      await createConstrained({ canResizeTo: inArea(200, 500) });
+      const edges = { right: true };
+
+      fire('resizestart', edges);
+      moveFlat(edges, { width: -20 });
+      expect(box()).toEqual([40, 30, 200, 100]);
+      moveFlat(edges, { width: -30 });
+
+      expectBox([40, 30, 150, 100]);
+    });
+
+    it('snaps what the interactjs modifiers let through', async () => {
+      await createConstrained({
+        step: 5,
+        resizeConfig: {
+          modifiers: [interact.modifiers.restrictSize({ max: 'parent' })],
+        },
+      });
+      const edges = { right: true };
+
+      fire('resizestart', edges);
+      // the pointer went further, but this is all the modifiers allow
+      fire('resizemove', edges, { width: 13 }, { x: 90, y: 0 });
+
+      expectBox([40, 30, 215, 100]);
+    });
+
+    // The deltaRect of interactjs's aspectRatio: the linked edge moves too but is not in `edges`
+    it.each([
+      {
+        edge: 'right',
+        deltaRect: { width: 200, height: 100 },
+        expected: [40, 30, 260, 130],
+      },
+      {
+        edge: 'bottom',
+        deltaRect: { width: 200, height: 100 },
+        expected: [40, 30, 260, 130],
+      },
+      {
+        edge: 'left',
+        deltaRect: { left: -200, top: -100, width: 200, height: 100 },
+        expected: [0, 10, 240, 120],
+      },
+      {
+        edge: 'top',
+        deltaRect: { left: -200, top: -100, width: 200, height: 100 },
+        expected: [0, 10, 240, 120],
+      },
+    ])(
+      'keeps the ratio of linked dimensions at a wall from the $edge',
+      async ({ edge, deltaRect, expected }) => {
+        await createConstrained({ canResizeTo: inArea(300, 500) });
+        const edges = { [edge]: true };
+
+        fire('resizestart', edges);
+        moveFlat(edges, deltaRect);
+
+        expectBox(expected);
+      }
+    );
+
+    it('keeps the link when the pointer comes back to the start size', async () => {
+      await createConstrained({ canResizeTo: inArea(500, 500) });
+      const edges = { right: true };
+
+      fire('resizestart', edges);
+      moveFlat(edges, { width: 20, height: 20 });
+      moveFlat(edges, { width: -20, height: -20 });
+
+      expectBox([40, 30, 200, 100]);
+    });
+
+    it('keeps the linked side when the step leaves the start size', async () => {
+      await createConstrained({ step: 30 });
+      const edges = { left: true };
+      const expectAnchored = () => {
+        const { size, position } = events.move;
+        expect(position.x + size.width).toBeCloseTo(240);
+        expect(position.y + size.height).toBeCloseTo(130);
+      };
+
+      fire('resizestart', edges);
+      moveFlat(edges, { left: -20, top: -20, width: 20, height: 20 });
+      expectAnchored();
+      moveFlat(edges, { left: 20, top: 20, width: -20, height: -20 });
+
+      expectAnchored();
+      expect(events.move.size).toEqual({ width: 210, height: 105 });
+    });
+
+    it('takes up the ratio after a first move without a change', async () => {
+      await createConstrained({ step: 30 });
+      const edges = { right: true };
+
+      fire('resizestart', edges);
+      moveFlat(edges, {});
+      moveFlat(edges, { width: 6, height: 3 });
+
+      expectBox([40, 30, 210, 105]);
+    });
+
+    it('does not carry the link into the next resize', async () => {
+      const host = await create(TestHostComponent);
+      host.canResizeTo.set(inArea(500, 500));
+      await fixture.whenStable();
+      const edges = { right: true };
+      fire('resizestart', edges);
+      moveFlat(edges, { width: 20, height: 20 });
+      fire('resizeend', edges);
+
+      host.step.set(25);
+      await fixture.whenStable();
+      fire('resizestart', edges);
+      moveFlat(edges, { width: 10 });
+
+      expectBox([40, 30, 225, 120]);
+    });
+
+    it('steps the dragged one of linked dimensions', async () => {
+      await createConstrained({ step: 30 });
+      const edges = { right: true };
+
+      fire('resizestart', edges);
+      moveFlat(edges, { width: 20, height: 10 });
+
+      expectBox([40, 30, 210, 105]);
+    });
+
+    it.each([0, 90])(
+      'constrains auto scrolling at %i degrees',
+      async (rotation) => {
+        const host = await create(AutoScrollHostComponent);
+        host.rotation.set(rotation);
+        host.step.set(5);
+        host.canResizeTo.set(({ width }) => width <= 220);
+        await fixture.whenStable();
+        const scroll = directive.auto_scroll_dir
+          .scrollDeltaObserver as unknown as Subject<object>;
+        const along = (by: number) =>
+          scroll.next(
+            rotation
+              ? { scrollLeft: 0, scrollTop: by }
+              : { scrollLeft: by, scrollTop: 0 }
+          );
+
+        fire('resizestart', { right: true });
+        along(13);
+        expect(parseFloat(element.style.width)).toBeCloseTo(215);
+        along(50);
+        expect(parseFloat(element.style.width)).toBeCloseTo(220);
+        along(-55);
+        fire('resizeend', { right: true });
+
+        expect(events.end.size.width).toBeCloseTo(210);
+      }
+    );
+
+    it('leaves the box alone when neither is set', async () => {
+      await createConstrained({});
+      const edges = { right: true };
+
+      fire('resizestart', edges);
+      // a linked change and a fraction, which the constrained path would rebuild
+      moveFlat(edges, { width: 0.1, height: 0.2, top: -0.2 });
+
+      expect(box()).toEqual([40, 29.8, 200.1, 100.2]);
+    });
+
+    it('reports the constrained box when the resize ends', async () => {
+      await createConstrained({ canResizeTo: inArea(300, 500) });
+      const edges = { right: true };
+
+      fire('resizestart', edges);
+      moveFlat(edges, { width: 500 });
+      fire('resizeend', edges);
+
+      expect(events.end.size).toEqual(events.move.size);
+      expect(events.end.size.width).toBeCloseTo(260, 1);
     });
   });
 

@@ -24,6 +24,11 @@ export interface SizeConstraint {
   /** The size the pointer is asking for */
   target: Dimensions;
   signs: EdgeSigns;
+  /**
+   * The dimension that follows the other, dragged one in the target's ratio. Its sign says which
+   * side it grows from
+   */
+  linked?: keyof Dimensions;
   step?: number;
   canResizeTo?: (box: ResizeBox) => boolean;
 }
@@ -90,15 +95,34 @@ export function constrainSize({
   last,
   target,
   signs,
+  linked,
   step,
   canResizeTo,
 }: SizeConstraint): Dimensions {
+  const passes = (size: Dimensions) =>
+    !canResizeTo || canResizeTo(resizedBox(start, size, signs));
+
+  // Constrained apart, linked dimensions would lose their ratio: a circle would flatten on a wall
+  if (linked) {
+    const dragged = linked === 'width' ? 'height' : 'width';
+    const ratio = target[dragged] ? target[linked] / target[dragged] : 0;
+    const sizeAt = (value: number): Dimensions =>
+      value === target[dragged]
+        ? target
+        : { ...target, [dragged]: value, [linked]: value * ratio };
+    const wanted = snap(target[dragged], step);
+    // Also when the dragged value is the last one: the other may not be in ratio with it yet
+    if (passes(sizeAt(wanted))) return sizeAt(wanted);
+    const reached = furthestPassing(last[dragged], wanted, step, (value) =>
+      passes(sizeAt(value))
+    );
+    return reached === last[dragged] ? last : sizeAt(reached);
+  }
+
   const wanted = {
     width: signs.x ? snap(target.width, step) : last.width,
     height: signs.y ? snap(target.height, step) : last.height,
   };
-  const passes = (size: Dimensions) =>
-    !canResizeTo || canResizeTo(resizedBox(start, size, signs));
 
   if (passes(wanted)) return wanted;
 

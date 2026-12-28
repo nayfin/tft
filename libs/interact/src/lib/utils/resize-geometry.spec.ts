@@ -297,6 +297,51 @@ describe('resize geometry', () => {
       ).toEqual({ width: 200, height: 60 });
     });
 
+    describe('linked dimensions', () => {
+      const circle = box({ width: 60, height: 60 });
+      const options = { linked: 'height' as const };
+
+      it('returns the target when nothing constrains it', () => {
+        const target = { width: 70.1, height: 70.1 };
+
+        expect(constrain(circle, target, options)).toBe(target);
+      });
+
+      it('stays in ratio at a limit', () => {
+        const { width, height } = constrain(
+          circle,
+          { width: 500, height: 500 },
+          { ...options, canResizeTo: rectangleInArea }
+        );
+
+        // the area's height stops it first, at 300 - 80
+        expect(width).toBeCloseTo(220, 1);
+        expect(height).toBe(width);
+      });
+
+      it('applies the step to the dragged dimension only', () => {
+        expect(
+          constrain(
+            box({ width: 60, height: 30 }),
+            { width: 72, height: 36 },
+            { ...options, step: 5 }
+          )
+        ).toEqual({ width: 70, height: 35 });
+      });
+
+      it('keeps the last size when nothing further passes', () => {
+        const last = { width: 60, height: 60 };
+
+        expect(
+          constrain(
+            circle,
+            { width: 70, height: 70 },
+            { ...options, last, canResizeTo: () => false }
+          )
+        ).toBe(last);
+      });
+    });
+
     describe('when the start box already fails the check', () => {
       const outside = box({ width: 350 });
       const options = { signs: RIGHT, canResizeTo: rectangleInArea };

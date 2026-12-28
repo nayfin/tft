@@ -9,7 +9,7 @@ import { DropzoneDirective } from './dropzone.directive';
 import { DragRootDirective } from './drag-root.directive';
 import { AccountForScaleDirective } from './account-for-scale.directive';
 import { NgResizeEvent, TftResizeEvent, DEFAULT_REGISTRY_ID, TftDragElement, ResizeBox } from '../models';
-import { Dimensions, EdgeSigns, edgeSigns, resizedBox, sizeGrowth, toBoxAxes } from '../utils/resize-geometry';
+import { Dimensions, EdgeSigns, constrainSize, edgeSigns, resizedBox, sizeGrowth, toBoxAxes } from '../utils/resize-geometry';
 import { AutoScrollDirective } from './auto-scroll.directive';
 
 interface ActiveEdges {
@@ -60,6 +60,22 @@ export class ResizableDirective implements OnInit, OnDestroy {
    * the host itself unrotated. interactjs modifiers do not apply while the box is rotated
    */
   rotation = input(0);
+  /**
+   * The width and height being resized snap to the nearest multiple of this, in unscaled units. It is
+   * the size that snaps, not the movement: 123 with a step of 5 becomes 125. Off when undefined or 0.
+   * Does not apply when `enableResizeDefault` is false
+   */
+  resizeStep = input<number>();
+  /**
+   * Called with a proposed box in unscaled units. When it returns false the largest size toward the
+   * pointer that passes is used instead. If the box fails already when the resize starts, its size
+   * stays until the size the pointer asks for passes. It may be called several times per move, so keep
+   * it cheap and free of side effects. Not called when `enableResizeDefault` is false.
+   *
+   * With interactjs's `aspectRatio` modifier, dragging a single edge keeps the ratio within this limit.
+   * Dragging a corner does not: each dimension is limited on its own
+   */
+  canResizeTo = input<(box: ResizeBox) => boolean>();
 
   resizeStart = output<TftResizeEvent>();
   resizeMove = output<TftResizeEvent>();
@@ -79,9 +95,16 @@ export class ResizableDirective implements OnInit, OnDestroy {
   // rather than to the element's measured size, because layout rounds what we write and that error
   // would grow with every move
   private box = { x: 0, y: 0, width: 0, height: 0 };
-  // Set while resizing a rotated box. The growth is what the pointer asks for since the start, kept
-  // apart from the applied size so that a pointer going past a limit and back picks up where it was
-  private rotatedResize: { start: ResizeBox; signs: EdgeSigns; growth: Dimensions } | null = null;
+  // The box and dragged edges at resizestart
+  private start: ResizeBox;
+  private signs: EdgeSigns;
+  // The dimension that follows the dragged one, once a resize has shown that there is one
+  private linked: keyof Dimensions | undefined;
+  // What the pointer asks for, kept apart from what the constraints let through so that a pointer going
+  // past a limit and back picks up where it was. Unrotated it is a box built from interactjs's deltaRect,
+  // rotated it is the growth since the start
+  private unconstrained = { x: 0, y: 0, width: 0, height: 0 };
+  private rotatedGrowth: Dimensions | null = null;
   // Whether modifiers were ever set here, in which case a config without any has to clear them
   private setsModifiers = false;
   // A full turn is no turn; this also treats a missing rotation as none
@@ -135,18 +158,18 @@ export class ResizableDirective implements OnInit, OnDestroy {
 
   resizeListener(event: ResizeEvent) {
     // interactjs works on the screen's axes, so for a rotated box only the pointer movement is of use
-    if (this.rotatedResize) {
+    if (this.rotatedGrowth) {
       this.resizeRotated(event.delta);
       return;
     }
     const scale = this.scale();
     const { deltaRect } = event;
-    this.box.x += deltaRect.left / scale;
-    this.box.y += deltaRect.top / scale;
-    this.box.width += deltaRect.width / scale;
-    this.box.height += deltaRect.height / scale;
+    this.unconstrained.x += deltaRect.left / scale;
+    this.unconstrained.y += deltaRect.top / scale;
+    this.unconstrained.width += deltaRect.width / scale;
+    this.unconstrained.height += deltaRect.height / scale;
 
-    this.applyBox(deltaRect.left !== 0 || deltaRect.top !== 0);
+    this.resizeUnrotated();
   }
 
   initiateResizeEvents(resizeConfig: Partial<Interact.OrBoolean<ResizableOptions>>, nativeElement: TftDragElement) {
@@ -227,29 +250,69 @@ export class ResizableDirective implements OnInit, OnDestroy {
       width: Number.isFinite(size?.width) ? size.width : rect.width / scale,
       height: Number.isFinite(size?.height) ? size.height : rect.height / scale,
     };
-    this.rotatedResize = this.rotated()
-      ? {
-          start: { ...this.box, rotation: this.rotation() },
-          signs: edgeSigns(this.activeEdges),
-          growth: { width: 0, height: 0 },
-        }
-      : null;
+    const rotated = this.rotated();
+    this.start = { ...this.box, rotation: rotated ? this.rotation() : 0 };
+    this.signs = edgeSigns(this.activeEdges);
+    this.linked = undefined;
+    this.unconstrained = { ...this.box };
+    this.rotatedGrowth = rotated ? { width: 0, height: 0 } : null;
   }
 
   /** Grows a rotated box by a pointer movement given in viewport px on the screen's axes */
   private resizeRotated(movement: Point) {
-    const { start, signs, growth } = this.rotatedResize;
+    const { start, signs, rotatedGrowth: growth } = this;
     const scale = this.scale();
     const scaled = { x: movement.x / scale, y: movement.y / scale };
     const added = sizeGrowth(toBoxAxes(scaled, start.rotation), signs);
     growth.width += added.width;
     growth.height += added.height;
 
-    const size = {
-      width: signs.x ? Math.max(0, start.width + growth.width) : start.width,
-      height: signs.y ? Math.max(0, start.height + growth.height) : start.height,
-    };
-    const { x, y, width, height } = resizedBox(start, size, signs);
+    const target = { width: start.width + growth.width, height: start.height + growth.height };
+    this.setBox(resizedBox(start, this.constrain(target, signs), signs));
+  }
+
+  /** Applies the box built from deltaRect, as far as the constraints allow */
+  private resizeUnrotated() {
+    const { start, unconstrained: target } = this;
+    if (!this.resizeStep() && !this.canResizeTo()) {
+      this.setBox(target);
+      return;
+    }
+    this.detectLink();
+    const size = this.constrain(target, this.signs, this.linked);
+    const unchanged = size.width === target.width && size.height === target.height;
+    this.setBox(unchanged ? target : resizedBox(start, size, this.signs));
+  }
+
+  /**
+   * interactjs's aspectRatio changes the other dimension too, without adding its edge to event.edges.
+   * The link and its side are kept once seen: a pointer back at the start size shows neither
+   */
+  private detectLink() {
+    const { start, signs, unconstrained: target } = this;
+    if (this.linked) return;
+    if (!signs.y && target.height !== start.height) {
+      this.linked = 'height';
+      this.signs = { ...signs, y: target.y !== start.y ? -1 : 1 };
+    } else if (!signs.x && target.width !== start.width) {
+      this.linked = 'width';
+      this.signs = { ...signs, x: target.x !== start.x ? -1 : 1 };
+    }
+  }
+
+  private constrain(target: Dimensions, signs: EdgeSigns, linked?: keyof Dimensions) {
+    return constrainSize({
+      start: this.start,
+      last: this.box,
+      target,
+      signs,
+      linked,
+      step: this.resizeStep(),
+      canResizeTo: this.canResizeTo(),
+    });
+  }
+
+  private setBox({ x, y, width, height }: { x: number; y: number; width: number; height: number }) {
     // Any edge can move a rotated box, the right and bottom included
     const moved = x !== this.box.x || y !== this.box.y;
     this.box = { x, y, width, height };
@@ -314,7 +377,7 @@ export class ResizableDirective implements OnInit, OnDestroy {
 
   subscribeToScrollEvents() {
     this.scrollEventsSubscription = this.auto_scroll_dir.scrollDeltaObserver.subscribe(({ scrollLeft, scrollTop }) => {
-      if (this.rotatedResize) {
+      if (this.rotatedGrowth) {
         this.resizeRotated({ x: scrollLeft, y: scrollTop });
         return;
       }
@@ -324,11 +387,11 @@ export class ResizableDirective implements OnInit, OnDestroy {
 
       const deltaX = this.activeEdges.left ? (scrollLeft / scale) : 0;
       const deltaY = this.activeEdges.top ? (scrollTop / scale) : 0;
-      this.box.width += deltaWidth / scale;
-      this.box.height += deltaHeight / scale;
-      this.box.x += deltaX;
-      this.box.y += deltaY;
-      this.applyBox(deltaX !== 0 || deltaY !== 0);
+      this.unconstrained.width += deltaWidth / scale;
+      this.unconstrained.height += deltaHeight / scale;
+      this.unconstrained.x += deltaX;
+      this.unconstrained.y += deltaY;
+      this.resizeUnrotated();
     });
   }
 }
