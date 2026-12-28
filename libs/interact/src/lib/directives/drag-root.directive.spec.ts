@@ -43,4 +43,24 @@ describe('DragRootDirective', () => {
     element.click();
     expect(listener).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['pointerdown', 'keydown'])('should not swallow a click that follows a %s', (press) => {
+    const element: HTMLElement = fixture.debugElement.query(
+      By.directive(DragRootDirective)
+    ).nativeElement;
+    const listener = jest.fn();
+    element.addEventListener('click', listener);
+
+    // The drag produced no click of its own, so the next one is the user's
+    directive.suppressNextClick();
+    // A child that keeps the press to itself must not hide it from the root
+    const child = element.appendChild(document.createElement('button'));
+    child.addEventListener(press, (event) => event.stopPropagation());
+    const pressEvent = new Event(press, { bubbles: true, cancelable: true });
+    child.dispatchEvent(pressEvent);
+    expect(pressEvent.defaultPrevented).toBe(false);
+
+    child.click();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
 });
