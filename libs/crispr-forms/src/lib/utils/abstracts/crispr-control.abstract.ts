@@ -16,8 +16,10 @@ import {
   OnInit,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import { CrisprFieldComponent } from './crispr-field.abstract';
+import { isLoadedWith, isOmitted, sameContent } from '../load-value';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Directive({
@@ -75,8 +77,18 @@ export class CrisprControlComponent<C extends CrisprControlConfig>
 
   constructor() {
     super();
+    let isFirst = true;
+    let given: ControlValue;
     effect(() => {
-      this.setControlValue(this.value());
+      const value = this.value();
+      const control = untracked(() => this.control());
+      // a copy of the same content is no change, and neither is an entry that is left out for a while
+      const isUnchanged =
+        sameContent(given, value) || (!!control && isOmitted(control, value));
+      if (!isFirst && isUnchanged) return;
+      isFirst = false;
+      given = value;
+      this.setControlValue(value);
     });
   }
 
@@ -112,12 +124,22 @@ export class CrisprControlComponent<C extends CrisprControlConfig>
     this.controlEventCount.update((count) => count + 1);
   }
 
+  /**
+   * Called with the `value` input when the field loads and when its content changes. In a `<crispr-form>` the form has
+   * loaded that value into the control, so this only writes one the form did not: a field used without a form, or an
+   * override that passes on a value of its own.
+   */
   setControlValue(value: ControlValue) {
     // read the control only for a value, as before, so the effect that calls this tracks the same signals.
     // Only null and undefined mean "no value": false, 0 and '' are values an option or input can hold.
     if (value === null || value === undefined) return;
     const control = this.control();
-    if (control && this.config().controlType !== ControlType.SUB_GROUP) {
+    if (
+      control &&
+      this.config().controlType !== ControlType.SUB_GROUP &&
+      !isLoadedWith(control, value) &&
+      !sameContent(control.value, value)
+    ) {
       control.setValue(value);
     }
   }

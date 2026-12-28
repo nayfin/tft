@@ -4,6 +4,7 @@ import {
   ChangeDetectionStrategy,
   computed,
   signal,
+  untracked,
 } from '@angular/core';
 import { FormArray, FormGroup } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -20,6 +21,7 @@ import {
 } from '../utils';
 import { FieldContainerComponent } from '../ui/field-container';
 import { CrisprDisplayFieldDirective } from '../display-field.directive';
+import { getLoadedEntry, isLoadedWith } from '../utils/load-value';
 import { CrisprControlComponent } from '../utils/abstracts/crispr-control.abstract';
 
 const defaultConfig: Partial<FormGroupListConfig> = {
@@ -67,21 +69,49 @@ export class FormGroupListComponent
     // TODO: this is required to ngFor of controls in template, must be a better way
   }
 
+  /** Gives each item's fields their value. In a `<crispr-form>` the form has already built the items. */
   override setControlValue(values: ControlValue[]) {
-    const formArray = this.control() as FormArray;
-    if (formArray) {
-      if (values?.length > 0) {
-        // clear any existing values so that new values don't concatenate onto the old
-        const currentValues: [] = formArray.value;
-        if (currentValues.length) {
-          formArray.clear();
-          this.itemValues.set(new Map());
-        }
-        values.forEach((value) => this.addGroup(value));
-      } else if (this.config().displayInitialItem) {
-        this.addGroup();
+    const formArray = this.control() as FormArray<FormGroup> | null;
+    if (!formArray) return;
+    if (isLoadedWith(formArray, values)) {
+      untracked(() => this.followLoadedItems(formArray));
+    } else if (values?.length > 0) {
+      if (values.length === formArray.length) {
+        this.itemValues.set(
+          new Map(formArray.controls.map((item, i) => [item, values[i]]))
+        );
+        return;
       }
+      formArray.clear();
+      this.itemValues.set(new Map());
+      values.forEach((value) => this.addGroup(value));
     }
+    if (
+      !(values?.length > 0) &&
+      this.config().displayInitialItem &&
+      !formArray.length
+    ) {
+      this.addGroup();
+    }
+  }
+
+  /** Takes over the items the form loaded, and keeps the selection on the same item when items before it changed. */
+  private followLoadedItems(formArray: FormArray<FormGroup>) {
+    const previous = this.itemValues();
+    const selected = this.selectedIndex();
+    if (selected !== null) {
+      const index = formArray.controls.indexOf([...previous.keys()][selected]);
+      this.selectedIndex.set(index < 0 ? null : index);
+    }
+    // an item the user added has no loaded entry
+    this.itemValues.set(
+      new Map(
+        formArray.controls.map((item) => [
+          item,
+          getLoadedEntry(item) ?? previous.get(item) ?? null,
+        ])
+      )
+    );
   }
 
   clickDelete(index: number) {
