@@ -213,13 +213,10 @@ export class InteractService {
     // TODO: this calculation may not cover a lot of scenarios, keep an eye out for possible improvements
     const zoneRect = zoneElement.getBoundingClientRect();
     const dragRect = dragElement.getBoundingClientRect();
-    const position = scale
-      ? {
-      x: (dragRect.left - zoneRect.left) / scale  || 1,
-      y: (dragRect.top - zoneRect.top) / scale || 1
-      } : {
-        x: dragRect.left - zoneRect.left,
-        y: dragRect.top - zoneRect.top
+    const divisor = scale || 1;
+    const position = {
+      x: (dragRect.left - zoneRect.left) / divisor,
+      y: (dragRect.top - zoneRect.top) / divisor
     };
     // console.log({ y:position.y, drt:dragRect.top, zrt: zoneRect.top})
     return position;

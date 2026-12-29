@@ -74,6 +74,7 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
   private interactableSubscription: Subscription;
   private scrollEventsSubscription: Subscription;
 
+  private wroteZIndex = false;
   previewRef: TftDragElement;
   private previewViewRef?: EmbeddedViewRef<unknown>;
   private removePreviewTimeout?: ReturnType<typeof setTimeout>;
@@ -84,6 +85,18 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
 
   syncPosition = effect(() => {
     this.alignPositionWithInputs(this.x(), this.y());
+  });
+
+  // not a host binding: while unset that would still remove a z-index the app sets with ngStyle
+  syncZIndex = effect(() => {
+    const zIndex = this.zIndex();
+    if (zIndex != null) {
+      this.renderer.setStyle(this.el.nativeElement, 'z-index', zIndex);
+      this.wroteZIndex = true;
+    } else if (this.wroteZIndex) {
+      this.renderer.removeStyle(this.el.nativeElement, 'z-index');
+      this.wroteZIndex = false;
+    }
   });
 
   syncDragConfig = effect(() => {

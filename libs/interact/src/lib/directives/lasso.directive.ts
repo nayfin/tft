@@ -105,6 +105,8 @@ export class LassoDirective {
 
   @HostListener('pointerdown', ['$event'])
   onPointerDown(e: PointerEvent) {
+    // the click to suppress would have arrived before any new press
+    this._suppressNextClick = false;
     if (this.lassoDisabled()) return;
     if (e.target !== e.currentTarget) return; // ignore clicks on children
     this._activePointerId = e.pointerId;
@@ -126,17 +128,11 @@ export class LassoDirective {
   }
 
   @HostListener('pointerup', ['$event'])
-  @HostListener('pointercancel', ['$event'])
   onPointerUp(e: PointerEvent) {
     if (!this.isLassoing() || e.pointerId !== this._activePointerId) return;
-    this.isLassoing.set(false);
-    this._activePointerId = null;
     const s = this._startVP!;
     const c = this._currentVP!;
-    this._startVP = null;
-    this._currentVP = null;
-    this._startLocal.set(null);
-    this._currentLocal.set(null);
+    this.clearDrag();
 
     // Treat tiny drags (< 5 px) as background clicks — clear, don't commit
     if (Math.abs(c.x - s.x) < 5 && Math.abs(c.y - s.y) < 5) return;
@@ -148,6 +144,22 @@ export class LassoDirective {
       top: Math.min(s.y, c.y),
       bottom: Math.max(s.y, c.y),
     });
+  }
+
+  /** A cancelled pointer selects nothing, and no click follows it */
+  @HostListener('pointercancel', ['$event'])
+  onPointerCancel(e: PointerEvent) {
+    if (!this.isLassoing() || e.pointerId !== this._activePointerId) return;
+    this.clearDrag();
+  }
+
+  private clearDrag() {
+    this.isLassoing.set(false);
+    this._activePointerId = null;
+    this._startVP = null;
+    this._currentVP = null;
+    this._startLocal.set(null);
+    this._currentLocal.set(null);
   }
 
   /** Suppresses the click event that fires immediately after a real lasso drag ends. */

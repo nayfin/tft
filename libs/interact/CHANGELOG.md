@@ -9,6 +9,8 @@
 
 ### Changed (may need code updates)
 - `tftResizable`: `size` in resize events is no longer rounded and now includes the border. With `enableResizeDefault` set to `false` it is measured from the element as before.
+- `tftDraggable`: the `zIndex` input now takes effect.
+- `tftLasso`: a cancelled pointer no longer commits a selection.
 
 ### Fixed
 - `tftResizable`: an element positioned only by CSS `left`/`top` no longer jumps when resized from its left or top edge.
@@ -19,6 +21,9 @@
 - `tftDraggable`: a `*tftDragPreview` view is destroyed after each drag instead of piling up.
 - `tftDraggable`, `tftResizable`: destroying an element mid drag or resize removes the drag clone and stops listening for auto scrolling.
 - `tftDraggable`: with `enableDragDefault` set to `false` inside a dropzone, drag and drop events no longer throw.
+- `tftGesturable`: without a `gesturableId` it no longer overwrites the element's id, including a `tftDropzone`'s.
+- Drag, drop and resize events report a position of `0` as `0` instead of `1`.
+- `tftLasso`: the click after a cancelled or abandoned lasso is no longer swallowed.
 
 ## 21.2.0
 
