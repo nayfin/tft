@@ -1,8 +1,9 @@
-import { Directive, ElementRef, OnInit, output, input, inject, effect, signal, computed, Renderer2 } from '@angular/core';
+import { Directive, ElementRef, OnInit, OnDestroy, output, input, inject, effect, signal, computed, Renderer2 } from '@angular/core';
 import interact from 'interactjs';
 import { DropzoneOptions, Interactable } from '@interactjs/types/index';
 import { InteractService } from '../services/interact.service';
-import { NgDropEvent, TftDragElement, TftDropEvent } from '../models';
+import { InteractableRegistry, NgDropEvent, TftDragElement, TftDropEvent } from '../models';
+import { releaseInteractable } from '../utils/interactable';
 import { AccountForScaleDirective } from './account-for-scale.directive';
 
 export type PositionOption = 'relative' | 'absolute' | 'fixed' | 'static' | 'sticky' | 'unset' | 'inherit' | 'initial' | 'revert';
@@ -15,7 +16,7 @@ export type PositionOption = 'relative' | 'absolute' | 'fixed' | 'static' | 'sti
     '[style.position]': 'position()',
   },
 })
-export class DropzoneDirective implements OnInit {
+export class DropzoneDirective implements OnInit, OnDestroy {
   el = inject(ElementRef);
   private renderer = inject(Renderer2);
   private interactService = inject(InteractService);
@@ -33,6 +34,7 @@ export class DropzoneDirective implements OnInit {
   dragDrop = output<TftDropEvent>();
 
   dropzone: Interactable;
+  private registry: InteractableRegistry;
   /** The actual registered ID — may differ from the dropzoneId input if none was provided. Drives [id] host binding. */
   _registeredId = signal<string>(null);
 
@@ -41,6 +43,12 @@ export class DropzoneDirective implements OnInit {
   ngOnInit() {
     this.dropzone = this.connectDropzoneEvents(this.el.nativeElement, this.dropzoneConfig());
     this._registeredId.set(this.interactService.addRegistryToSystem(this.dropzoneId()));
+    this.registry = this.interactService.dragRegistrySystem[this._registeredId()];
+  }
+
+  ngOnDestroy() {
+    releaseInteractable(this.dropzone, this.el.nativeElement);
+    this.interactService.removeRegistry(this._registeredId(), this.registry);
   }
 
   constructor() {
@@ -79,7 +87,8 @@ export class DropzoneDirective implements OnInit {
    */
   mapDropzoneEvent(event: NgDropEvent): TftDropEvent {
     const zoneElement = event.target;
-    const dragElement = event.relatedTarget?.dragRef?.previewRef as TftDragElement;
+    // there is no preview when the draggable's `enableDragDefault` is false
+    const dragElement = (event.relatedTarget?.dragRef?.previewRef ?? event.relatedTarget) as TftDragElement;
     const scale = this.scale();
     const positionInDropTarget = zoneElement && dragElement
       ? this.interactService.calculatePositionInElement(zoneElement, dragElement, scale)

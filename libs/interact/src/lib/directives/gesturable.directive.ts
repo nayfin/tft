@@ -1,9 +1,10 @@
-import { Directive, ElementRef, OnInit, output, input, inject, effect } from '@angular/core';
+import { Directive, ElementRef, OnInit, OnDestroy, output, input, inject, effect } from '@angular/core';
 import interact from 'interactjs';
 import { DraggableOptions, GesturableOptions, Interactable, GestureEvent } from '@interactjs/types/index';
 import { Observable } from 'rxjs';
 import { TftCoords, TftGestureEvent } from '../models';
 import { DraggableDirective } from '../directives';
+import { releaseInteractable } from '../utils/interactable';
 
 /** @dynamic */
 @Directive({
@@ -15,7 +16,7 @@ import { DraggableDirective } from '../directives';
   },
 })
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export class GesturableDirective<D = any> implements OnInit {
+export class GesturableDirective<D = any> implements OnInit, OnDestroy {
   el = inject(ElementRef);
   private draggable_dir = inject(DraggableDirective, { optional: true });
 
@@ -41,6 +42,10 @@ export class GesturableDirective<D = any> implements OnInit {
   ngOnInit() {
     this.interactable = this.initiateGestureEvents(this.gestureConfig(), this.el.nativeElement);
     this.setGestureConfig();
+  }
+
+  ngOnDestroy() {
+    releaseInteractable(this.interactable, this.el.nativeElement);
   }
 
   setGestureConfig() {

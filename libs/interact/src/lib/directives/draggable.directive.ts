@@ -1,4 +1,4 @@
-import { Directive, ElementRef, input, output, OnInit, OnDestroy, effect, computed, Renderer2, ViewContainerRef, AfterViewInit, DOCUMENT, inject, contentChild } from '@angular/core';
+import { Directive, ElementRef, input, output, OnInit, OnDestroy, effect, computed, Renderer2, ViewContainerRef, AfterViewInit, DOCUMENT, inject, contentChild, EmbeddedViewRef } from '@angular/core';
 
 import interact from 'interactjs';
 import { InteractService } from '../services/interact.service';
@@ -8,6 +8,7 @@ import { DropzoneDirective } from './dropzone.directive';
 import { NgDragEvent, TftDragEvent, DEFAULT_REGISTRY_ID, TftCoords, TftDragElement } from '../models';
 import { DragPreviewDirective } from './drag-preview.directive';
 import { getRootNode } from '../utils';
+import { releaseInteractable } from '../utils/interactable';
 import { DragRootDirective } from './drag-root.directive';
 import { AccountForScaleDirective } from './account-for-scale.directive';
 import { AutoScrollDirective } from './auto-scroll.directive';
@@ -74,6 +75,8 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
   private scrollEventsSubscription: Subscription;
 
   previewRef: TftDragElement;
+  private previewViewRef?: EmbeddedViewRef<unknown>;
+  private removePreviewTimeout?: ReturnType<typeof setTimeout>;
 
   scale = computed(() =>
     this.account_for_scale_dir?.scale() || this.drag_root_dir?.account_for_scale_dir?.scale() || this.dragRoot()?.account_for_scale_dir?.scale() || 1
@@ -118,6 +121,10 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
   }
 
   ngOnDestroy() {
+    // unset() ends a running drag without firing `dragend`, so clean up what that would have
+    releaseInteractable(this.interactable, this.el.nativeElement);
+    this.scrollEventsSubscription?.unsubscribe();
+    this.removePreview();
     this.interactableSubscription.unsubscribe();
     this.interactService.destroyInteractable(this.interactableId, this.registryId);
   }
@@ -153,9 +160,10 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
   mapDragEvent(event: NgDragEvent): TftDragEvent {
     const { target, dropzone } = event;
     const dropzoneElement = dropzone?.target || target.dropTarget?.el.nativeElement;
+    const dragElement = this.previewRef ?? this.el.nativeElement;
     const scale = this.scale();
     const positionInDropTarget = target && dropzoneElement
-      ? this.interactService.calculatePositionInElement(dropzoneElement, this.previewRef, scale)
+      ? this.interactService.calculatePositionInElement(dropzoneElement, dragElement, scale)
       : null;
     return {
       interactEvent: event,
@@ -207,6 +215,8 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
     return interact(nativeElement).draggable(defaultDragConfig)
       .on('dragstart', (event: NgDragEvent) => {
         const interaction = event.interaction;
+        // the last drag's preview may still be waiting on its timeout
+        this.removePreview();
         if (this.enableDragDefault() && interaction.pointerIsDown) {
           const _previewTemplate = this._previewTemplate();
           if (_previewTemplate) {
@@ -214,6 +224,7 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
             // interact.js calls this handler outside of Angular's change detection, so render the preview's
             // bindings now instead of waiting for a CD pass that nothing would schedule without zone.js
             viewRef.detectChanges();
+            this.previewViewRef = viewRef;
             this.previewRef = getRootNode(viewRef, this._document);
           } else {
             this.previewRef = cloneElement(this.el.nativeElement);
@@ -246,7 +257,7 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
       })
       .on('dragend', (event: NgDragEvent) => {
         const mappedEvent = this.mapDragEvent(event);
-        if (!!this.dropzone_dir && this.dropzone_dir === event.target.dropTarget) {
+        if (this.enableDragDefault() && !!this.dropzone_dir && this.dropzone_dir === event.target.dropTarget) {
           const { x, y } = mappedEvent.positionInDropTarget;
           this.setPosition(x, y);
         }
@@ -258,14 +269,23 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
         if (this.auto_scroll_dir) {
           this.scrollEventsSubscription.unsubscribe();
         }
-        if (this.el.nativeElement !== this.previewRef) {
-          // interact.js fires `dragend` before `drop`, and the drop handlers read the preview element
-          // (it is the drop event's relatedTarget), so it must outlive the current event dispatch.
-          setTimeout(() => {
-            this.dragRootEl.removeChild(this.previewRef);
-          });
-        }
+        // interact.js fires `dragend` before `drop`, and the drop handlers read the preview element
+        // (it is the drop event's relatedTarget), so it must outlive the current event dispatch.
+        this.removePreviewTimeout = setTimeout(() => this.removePreview());
       });
+  }
+
+  /** Removes the drag preview, if there is one. Safe to call more than once */
+  private removePreview() {
+    clearTimeout(this.removePreviewTimeout);
+    const preview = this.previewRef;
+    if (!preview || preview === this.el.nativeElement) return;
+    // destroying the view leaves the wrapper that getRootNode makes for multi node templates
+    this.previewViewRef?.destroy();
+    this.previewViewRef = undefined;
+    // not Renderer2: with animations on, its removeChild waits for a change detection that may not come
+    preview.remove();
+    this.previewRef = this.dropzone_dir ? undefined : this.el.nativeElement;
   }
 
   subscribeToScrollEvents() {

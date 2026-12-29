@@ -13,6 +13,24 @@ Work deferred from the library audit of 2026-12-28. Notes are from reading the c
 - **Likely fix:** subtract `clientLeft` / `clientTop` and add the scroll offset. Rects are scaled by CSS transforms but these values are not, so apply them after dividing by the scale. Check em mode (`tftApplyScale`) separately: its borders may not scale.
 - **Decide first:** `positionInDropTarget` is public, so this changes reported values. Needs a CHANGELOG entry.
 
+### Reusing a dropzone id drops the old zone's state (unverified)
+
+- **Where:** `InteractService.addRegistryToSystem` replaces any registry already stored under that id.
+- **Effect:** if two dropzones share an id, even briefly while one replaces the other, draggables in the first lose their position state and later updates to them are ignored.
+
+### `dropTarget` may point at a destroyed dropzone (unverified)
+
+- **Where:** `DropzoneDirective` sets `dropTarget` on the dragged element and clears it only on `dragleave`.
+- **Effect:** if the zone is destroyed while an item is over it, `dragend` may report a zone that no longer exists.
+
+### Auto-scroll moves a draggable that opted out (from reading)
+
+- **Where:** `DraggableDirective.subscribeToScrollEvents` does not check `enableDragDefault`. The resizable had the same bug with `enableResizeDefault`, now fixed.
+
+### Checked, no fix needed: directive import order
+
+`tftResizable` reads the draggable's id in `ngOnInit`, so listing `ResizableDirective` first in `imports` looked like it could split their state. It does not: `teardown.spec.ts` covers both orders. Why the draggable always initializes first was not investigated.
+
 ## Next major version (breaking)
 
 - **Remove `InteractModule` and `forRoot()`.** Deprecated in 21.2.0; replaced by standalone imports and `provideInteract()`. Also remove its spec and the README / `SKILL.md` sections.

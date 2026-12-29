@@ -44,6 +44,13 @@ export class InteractService {
     return registryId;
   }
 
+  /** Removes a dropzone's registry, unless a new dropzone has since registered the same id */
+  removeRegistry(registryId: string, registry: InteractableRegistry) {
+    if (this.dragRegistrySystem[registryId] === registry) {
+      delete this.dragRegistrySystem[registryId];
+    }
+  }
+
   addDraggableToRegistry(customRegistryId = null, interactableId: string | null = null ) {
     const registryId = customRegistryId || DEFAULT_REGISTRY_ID;
     // if we pass an id to createInteractableId then it is used when creating the interactable
@@ -57,7 +64,8 @@ export class InteractService {
   }
 
   destroyInteractable(interactableId: string, registryId = DEFAULT_REGISTRY_ID) {
-    const interactableSystem =this.dragRegistrySystem[registryId][interactableId];
+    // a parent dropzone can be destroyed, and take its registry with it, before its children
+    const interactableSystem = this.dragRegistrySystem[registryId]?.[interactableId];
     if(interactableSystem) {
       // unsubscribe from all the subscriptions if they're subscriptions
       for (const propName in interactableSystem)  {

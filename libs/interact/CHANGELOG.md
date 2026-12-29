@@ -15,6 +15,10 @@
 - `tftResizable`: an element no longer slowly shrinks while an edge is dragged back and forth.
 - `tftResizable`: auto scrolling no longer resizes the element when `enableResizeDefault` is `false`.
 - `tftDragRoot`: the first click after dropping an item from outside the root is no longer swallowed.
+- `tftDraggable`, `tftDropzone`, `tftResizable`, `tftGesturable`: destroyed directives are unregistered from interactjs, so destroyed dropzones are no longer drop targets.
+- `tftDraggable`: a `*tftDragPreview` view is destroyed after each drag instead of piling up.
+- `tftDraggable`, `tftResizable`: destroying an element mid drag or resize removes the drag clone and stops listening for auto scrolling.
+- `tftDraggable`: with `enableDragDefault` set to `false` inside a dropzone, drag and drop events no longer throw.
 
 ## 21.2.0
 

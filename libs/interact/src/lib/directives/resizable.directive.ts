@@ -11,6 +11,7 @@ import { AccountForScaleDirective } from './account-for-scale.directive';
 import { NgResizeEvent, TftResizeEvent, DEFAULT_REGISTRY_ID, TftDragElement, ResizeBox } from '../models';
 import { Dimensions, EdgeSigns, constrainSize, edgeSigns, resizedBox, sizeGrowth, toBoxAxes } from '../utils/resize-geometry';
 import { AutoScrollDirective } from './auto-scroll.directive';
+import { releaseInteractable } from '../utils/interactable';
 
 interface ActiveEdges {
   top: boolean;
@@ -154,6 +155,8 @@ export class ResizableDirective implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    releaseInteractable(this.interactable, this.el.nativeElement);
+    this.scrollEventsSubscription?.unsubscribe();
     this.interactableSubscription.unsubscribe();
     this.interactService.destroyInteractable(this._interactableId, this.registryId);
   }
