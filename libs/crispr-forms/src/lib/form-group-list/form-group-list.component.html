@@ -26,7 +26,7 @@
     }
     <!-- Every item's fields stay rendered, hidden while the item is collapsed: they hold state their controls don't,
       such as the labels of chips, and are loaded once, with the item's own value -->
-    <div [formGroup]="itemControl" [style.display]="open ? null : 'none'">
+    <div #itemFields [formGroup]="itemControl" [style.display]="open ? null : 'none'">
       @for (field of config().itemConfig.fields; track field) {
       <ng-container crisprField [value]="itemValues().get(itemControl) | initialControlValue : field"
         [config]="field" [group]="itemControl" [testIdPrefix]="testId() + '[' + i + ']'" />
@@ -34,9 +34,9 @@
     </div>
     @if (open && onDemand()) {
     <div class="item-footer">
-      <button mat-button type="button" class="done" [attr.aria-label]="config().doneItemLabel + ' ' + itemLabel"
+      <button mat-button type="button" class="done" [attr.aria-label]="config().doneButtonLabel + ' ' + itemLabel"
         [disabled]="actionsBlocked()" disabledInteractive (click)="clickDone()">
-        {{ config().doneItemLabel }}
+        {{ config().doneButtonLabel }}
       </button>
     </div>
     }
@@ -61,11 +61,23 @@
     }
     }
   </div>
-  <div class="group-footer">
-    <button type="button" class="add" mat-raised-button [color]="config().addButtonColor"
-      [disabled]="actionsBlocked()" disabledInteractive (click)="clickAdd()">
-      {{config().addItemLabel || config().addButtonLabel}}
+  <div class="group-footer" [class.align-start]="config().addButtonAlign === 'start'">
+    @let addLabel = config().addItemLabel || config().addButtonLabel;
+    @let addIcon = config().addButtonIcon;
+    @if (config().addButtonType === 'icon' && addIcon) {
+    <button #addButton type="button" class="add" matIconButton [color]="config().addButtonColor"
+      [attr.aria-label]="addLabel" [disabled]="actionsBlocked()" disabledInteractive (click)="clickAdd()">
+      <mat-icon>{{ addIcon }}</mat-icon>
     </button>
+    } @else {
+    <button #addButton type="button" class="add" [matButton]="addButtonAppearance()" [color]="config().addButtonColor"
+      [disabled]="actionsBlocked()" disabledInteractive (click)="clickAdd()">
+      @if (addIcon) {
+      <mat-icon>{{ addIcon }}</mat-icon>
+      }
+      {{ addLabel }}
+    </button>
+    }
   </div>
 
 </crispr-field-container>

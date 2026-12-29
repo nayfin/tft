@@ -2,18 +2,25 @@ import {
   Component,
   OnInit,
   ChangeDetectionStrategy,
+  ElementRef,
+  afterEveryRender,
   computed,
   inject,
   signal,
   untracked,
+  viewChild,
+  viewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormArray, FormGroup } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
+import { FormArray, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import {
+  MatButton,
+  MatButtonAppearance,
+  MatIconButton,
+} from '@angular/material/button';
+import { MatIcon } from '@angular/material/icon';
 import { CrisprFieldDirective } from '../field.directive';
 import { InitialControlValuePipe } from '../pipes/initial-control-value.pipe';
-import { ReactiveFormsModule } from '@angular/forms';
 
 import {
   ControlErrorContainerDirective,
@@ -32,8 +39,12 @@ import { CrisprControlComponent } from '../utils/abstracts/crispr-control.abstra
 const defaultConfig: Partial<FormGroupListConfig> = {
   addButtonLabel: 'ADD ITEM',
   minListLength: 1,
-  doneItemLabel: 'Done',
+  doneButtonLabel: 'Done',
 };
+
+/** What can take focus in a field, in the order it is rendered */
+const focusable =
+  'input, textarea, select, button, a[href], [tabindex], [contenteditable="true"]';
 
 @Component({
   selector: 'crispr-form-group-list',
@@ -41,8 +52,9 @@ const defaultConfig: Partial<FormGroupListConfig> = {
   styleUrls: ['./form-group-list.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    MatButtonModule,
-    MatIconModule,
+    MatButton,
+    MatIconButton,
+    MatIcon,
     FieldContainerComponent,
     ReactiveFormsModule,
     CrisprFieldDirective,
@@ -77,6 +89,13 @@ export class FormGroupListComponent
       !!this.config().displayItemComponent
   );
 
+  /** The Material appearance for `addButtonType`. An 'icon' one without an icon is raised. */
+  protected readonly addButtonAppearance = computed<MatButtonAppearance>(() => {
+    const type = this.config().addButtonType;
+    if (type === 'flat') return 'filled';
+    return type === 'stroked' ? 'outlined' : 'elevated';
+  });
+
   /** Bumped on every event of the form array, which its items' status changes reach */
   private readonly listEventCount = signal(0);
 
@@ -89,6 +108,19 @@ export class FormGroupListComponent
 
   /** The blank item of `displayInitialItem`, until a value fills it or the user opens or closes an item */
   private initialItem: FormGroup | null = null;
+
+  private readonly addButton = viewChild<string, ElementRef<HTMLElement>>(
+    'addButton',
+    { read: ElementRef }
+  );
+  /** Each item's fields container, in item order */
+  private readonly itemContainers =
+    viewChildren<ElementRef<HTMLElement>>('itemFields');
+  private readonly fields = viewChildren(CrisprFieldDirective);
+
+  /** Where focus goes once it has rendered: an item's first field, or its row's Edit */
+  private pendingFocus: { item: FormGroup; target: 'field' | 'edit' } | null =
+    null;
 
   private readonly formDirective = inject(ControlErrorsFormDirective, {
     optional: true,
@@ -103,6 +135,11 @@ export class FormGroupListComponent
   readonly itemGroups = computed(
     () => (this.control() as FormArray<FormGroup> | null)?.controls
   );
+
+  constructor() {
+    super();
+    afterEveryRender(() => this.applyPendingFocus());
+  }
 
   override ngOnInit() {
     super.ngOnInit();
@@ -191,7 +228,9 @@ export class FormGroupListComponent
         // the form's own submit handler has run by now, so blurred and debounced values are in the controls
         if (isReplay || !this.onDemand() || this.isBlocked()) return;
         const invalid = this.itemGroups()?.find((item) => item.invalid);
-        if (invalid) this.openItem.set(invalid);
+        if (!invalid) return;
+        this.openItem.set(invalid);
+        this.pendingFocus = { item: invalid, target: 'field' };
       });
     isReplay = false;
   }
@@ -200,6 +239,8 @@ export class FormGroupListComponent
     const isOpen = this.itemGroups()?.[index] === this.openItem();
     this.deleteGroup(index);
     if (isOpen) this.openItem.set(null);
+    this.pendingFocus = null;
+    this.addButton()?.nativeElement.focus();
   }
 
   clickAdd() {
@@ -208,12 +249,15 @@ export class FormGroupListComponent
     const item = this.addGroup();
     // in 'always' mode, with no item selected the last item, the new one, is the one open for editing
     this.openItem.set(this.onDemand() ? item : null);
+    this.pendingFocus = { item, target: 'field' };
   }
 
   clickDone() {
     if (this.isBlocked()) return;
     this.initialItem = null;
+    const item = this.openItem();
     this.openItem.set(null);
+    this.pendingFocus = item && { item, target: 'edit' };
   }
 
   addGroup(value: ControlValue = null) {
@@ -241,6 +285,42 @@ export class FormGroupListComponent
   clickEditItem(index: number) {
     if (this.isBlocked()) return;
     this.initialItem = null;
-    this.openItem.set(this.itemGroups()?.[index] ?? null);
+    const item = this.itemGroups()?.[index] ?? null;
+    this.openItem.set(item);
+    this.pendingFocus = item && { item, target: 'field' };
+  }
+
+  private applyPendingFocus() {
+    const pending = this.pendingFocus;
+    if (!pending) return;
+    const index = this.itemGroups()?.indexOf(pending.item) ?? -1;
+    const container = this.itemContainers()[index]?.nativeElement;
+    if (!container) {
+      this.pendingFocus = null;
+      return;
+    }
+    if (pending.target === 'edit') {
+      this.pendingFocus = null;
+      // the closed row follows the item's hidden fields; its first button is Edit
+      container.nextElementSibling
+        ?.querySelector<HTMLElement>('.display-item-actions button')
+        ?.focus();
+      return;
+    }
+    // fields load lazily: wait for them all, so that a later field isn't taken for the first
+    const itemFields = this.fields().filter(
+      (field) => field.group() === pending.item
+    );
+    if (!itemFields.every((field) => field.isLoaded())) return;
+    this.pendingFocus = null;
+    for (const element of Array.from(
+      container.querySelectorAll<HTMLElement>(focusable)
+    )) {
+      if (element.getAttribute('tabindex') === '-1') continue;
+      element.focus();
+      // hidden and disabled elements don't take it
+      const root = element.getRootNode() as Document | ShadowRoot;
+      if (root.activeElement === element) return;
+    }
   }
 }

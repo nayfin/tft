@@ -4,6 +4,7 @@ import {
   ControlType,
   SubGroupConfig,
 } from './crispr-field.config';
+import { MatButtonType } from './button.config';
 
 // TODO: Below type would be ideal type to use for itemConfig, but there were some issues getting it to work
 // export type GroupListItemConfig = Omit<SubGroupConfig, 'controlName'> & {
@@ -28,7 +29,13 @@ export interface FormGroupListConfig extends CrisprControlConfig {
   /** 'onDemand' needs a displayItemComponent. Default 'always': today's behavior. */
   itemEditing?: 'always' | 'onDemand';
   /** Default 'Done' */
-  doneItemLabel?: string;
+  doneButtonLabel?: string;
+  /** As ButtonConfig.buttonType. Default 'raised'. 'icon' needs an addButtonIcon, else the button is raised */
+  addButtonType?: MatButtonType;
+  /** A Material icon name. No default */
+  addButtonIcon?: string;
+  /** Default 'end' */
+  addButtonAlign?: 'start' | 'end';
   /**
    * @deprecated Please use addButtonLabel, addItemLabel will be removed in the next major release
    */

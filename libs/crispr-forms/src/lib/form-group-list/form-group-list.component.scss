@@ -10,6 +10,9 @@
 .group-footer {
   display: flex;
   justify-content: flex-end;
+  &.align-start {
+    justify-content: flex-start;
+  }
   button {
     &.add {
       margin-bottom: 16px;

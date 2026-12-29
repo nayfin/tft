@@ -19,6 +19,7 @@ import {
   FormGroupListConfig,
   InputFieldConfig,
 } from '../utils';
+import { FIELD_COMPONENTS } from '../field-component-map.const';
 import { getControl, present, query } from '../../test-helpers';
 import { FormGroupListComponent } from './form-group-list.component';
 
@@ -163,11 +164,11 @@ describe('FormGroupListComponent with itemEditing onDemand', () => {
     expect(root().querySelector('.shown-name')?.textContent).toBe('edited');
   });
 
-  it('names Done with the doneItemLabel and the item label', async () => {
+  it('names Done with the doneButtonLabel and the item label', async () => {
     await create(
       [
         listConfig({
-          doneItemLabel: 'Save',
+          doneButtonLabel: 'Save',
           itemLabelBuilder: (i) => `Note ${i + 1}`,
         }),
       ],
@@ -419,6 +420,176 @@ describe('FormGroupListComponent with itemEditing onDemand', () => {
         expect(openItems()).toEqual([opened]);
       }
     );
+  });
+
+  describe('focus', () => {
+    const focused = () => document.activeElement;
+    const itemInput = (index: number) =>
+      present(
+        root().querySelectorAll<HTMLInputElement>('crispr-input-field input')[
+          index
+        ],
+        `the input of item ${index + 1}`
+      );
+
+    async function submit() {
+      fixture.componentInstance.triggerSubmit();
+      await settle();
+    }
+
+    it('leaves focus alone when loaded items render', async () => {
+      await load('a', 'b');
+
+      expect(focused()).toBe(document.body);
+    });
+
+    it('leaves focus alone for the blank initial item', async () => {
+      await create([listConfig({ displayInitialItem: true })]);
+
+      expect(focused()).toBe(document.body);
+    });
+
+    it('moves to the first field of the item opened by Edit', async () => {
+      await load('a', 'b');
+
+      await press('Edit Item 2');
+      expect(focused()).toBe(itemInput(1));
+
+      await press('Edit Item 1');
+      expect(focused()).toBe(itemInput(0));
+    });
+
+    it('moves to the first field of an added item', async () => {
+      await load('a');
+
+      await add();
+
+      expect(focused()).toBe(itemInput(1));
+    });
+
+    it('moves to the first field of the item opened by a submit', async () => {
+      await load('a', '');
+
+      await submit();
+
+      expect(focused()).toBe(itemInput(1));
+    });
+
+    it("moves to the row's Edit on Done", async () => {
+      await load('a', 'b', 'c');
+      await press('Edit Item 2');
+
+      await press('Done Item 2');
+
+      expect(focused()).toBe(button('Edit Item 2'));
+    });
+
+    it.each([
+      ['a closed item', 'Delete Item 2'],
+      ['the open item', 'Delete Item 1'],
+    ])('moves to Add after deleting %s', async (_, label) => {
+      await load('a', 'b');
+      await press('Edit Item 1');
+
+      await press(label);
+
+      expect(focused()).toBe(addButton());
+    });
+
+    it('moves to Add after a delete while Add is disabled', async () => {
+      await load('', 'b');
+      await press('Edit Item 1');
+
+      await press('Delete Item 2');
+
+      expect(isDisabled(addButton())).toBe(true);
+      expect(focused()).toBe(addButton());
+    });
+
+    describe.each([
+      ['the first field', 'subGroup'],
+      ['a field nested in the first one', 'textarea'],
+    ] as const)('when %s is still loading', (_, slow) => {
+      afterEach(() => jest.restoreAllMocks());
+
+      it('waits for it rather than taking a later field', async () => {
+        let release: () => void = () => undefined;
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        const load = FIELD_COMPONENTS[slow];
+        jest.spyOn(FIELD_COMPONENTS, slow).mockImplementation((async () => {
+          await gate;
+          return load();
+        }) as never);
+        await create([
+          listConfig({
+            itemConfig: {
+              controlType: ControlType.SUB_GROUP,
+              controlName: 'item',
+              fields: [
+                {
+                  controlType: ControlType.SUB_GROUP,
+                  controlName: 'sub',
+                  fields: [
+                    {
+                      controlType: ControlType.TEXTAREA,
+                      controlName: 'note',
+                      label: 'Note',
+                    },
+                  ],
+                },
+                nameField,
+              ],
+            },
+          }),
+        ]);
+
+        await add();
+        // the later field has rendered, but has not taken the focus
+        expect(root().querySelector('crispr-input-field input')).not.toBeNull();
+        expect(focused()).toBe(document.body);
+
+        release();
+        await settle();
+        expect(focused()).toBe(query(root(), 'textarea'));
+      });
+    });
+
+    describe("with itemEditing 'always'", () => {
+      it('leaves focus alone on load, then follows Edit and Add', async () => {
+        await create([listConfig({ itemEditing: 'always' })], {
+          items: [{ name: 'a' }, { name: 'b' }],
+        });
+        expect(focused()).toBe(document.body);
+
+        await press('Edit Item 1');
+        expect(focused()).toBe(itemInput(0));
+
+        await add();
+        expect(focused()).toBe(itemInput(2));
+
+        await press('Delete Item 3');
+        expect(focused()).toBe(addButton());
+      });
+
+      it('follows Add and Delete without a displayItemComponent', async () => {
+        await create(
+          [
+            listConfig({
+              itemEditing: 'always',
+              displayItemComponent: undefined,
+            }),
+          ],
+          { items: [{ name: 'a' }] }
+        );
+        expect(focused()).toBe(document.body);
+
+        await add();
+        expect(focused()).toBe(itemInput(1));
+
+        await press('Delete Item 1');
+        expect(focused()).toBe(addButton());
+      });
+    });
   });
 });
 

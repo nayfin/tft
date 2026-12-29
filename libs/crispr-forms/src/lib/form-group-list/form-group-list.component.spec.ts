@@ -8,8 +8,9 @@ import {
   ControlType,
   CrisprDisplayFieldComponent,
   FormGroupListConfig,
+  MatButtonType,
 } from '../utils';
-import { present } from '../../test-helpers';
+import { present, query } from '../../test-helpers';
 import { FormGroupListComponent } from './form-group-list.component';
 
 describe('FormGroupListComponent', () => {
@@ -300,6 +301,91 @@ describe('FormGroupListComponent item buttons', () => {
       'Edit Item 2',
       'Delete Item 2',
     ]);
+  });
+
+  describe('Add button', () => {
+    const addButton = () =>
+      query<HTMLButtonElement>(fixture.nativeElement, '.add');
+    const icon = () =>
+      addButton().querySelector('mat-icon')?.textContent?.trim();
+    const footer = () =>
+      query<HTMLElement>(fixture.nativeElement, '.group-footer');
+
+    it('is a raised button at the end by default, without an icon', async () => {
+      await createList();
+
+      expect(addButton().classList).toContain('mat-mdc-raised-button');
+      expect(icon()).toBeUndefined();
+      expect(footer().classList).not.toContain('align-start');
+    });
+
+    it.each<[MatButtonType, string]>([
+      ['raised', 'mat-mdc-raised-button'],
+      ['flat', 'mat-mdc-unelevated-button'],
+      ['stroked', 'mat-mdc-outlined-button'],
+    ])('takes the %s addButtonType', async (addButtonType, klass) => {
+      await createList({ addButtonType, addButtonColor: 'accent' });
+
+      expect(addButton().classList).toContain(klass);
+      expect(addButton().classList).toContain('mat-accent');
+      expect(addButton().textContent?.trim()).toBe('ADD ITEM');
+    });
+
+    it('shows the addButtonIcon beside the label', async () => {
+      await createList({ addButtonIcon: 'add' });
+
+      expect(icon()).toBe('add');
+      expect(addButton().textContent).toContain('ADD ITEM');
+      expect(addButton().getAttribute('aria-label')).toBeNull();
+    });
+
+    it('shows only the icon, named by the label, as an icon button', async () => {
+      await createList({
+        addButtonType: 'icon',
+        addButtonIcon: 'add',
+        addButtonLabel: 'Add note',
+        addButtonColor: 'accent',
+      });
+
+      expect(addButton().classList).toContain('mat-mdc-icon-button');
+      expect(addButton().classList).toContain('mat-accent');
+      expect(addButton().textContent?.trim()).toBe('add');
+      expect(addButton().getAttribute('aria-label')).toBe('Add note');
+      expect(addButton().type).toBe('button');
+    });
+
+    it('is a raised text button when an icon button has no icon', async () => {
+      await createList({ addButtonType: 'icon' });
+
+      expect(addButton().classList).toContain('mat-mdc-raised-button');
+      expect(addButton().textContent?.trim()).toBe('ADD ITEM');
+    });
+
+    it('goes to the start with addButtonAlign', async () => {
+      await createList({ addButtonAlign: 'start' });
+
+      expect(footer().classList).toContain('align-start');
+    });
+
+    it.each<[MatButtonType, string | undefined]>([
+      ['raised', undefined],
+      ['flat', 'add'],
+      ['stroked', undefined],
+      ['icon', 'add'],
+      ['icon', undefined],
+    ])(
+      'adds an item and takes focus after a delete (%s, icon %s)',
+      async (addButtonType, addButtonIcon) => {
+        await createList({ addButtonType, addButtonIcon });
+
+        addButton().click();
+        await fixture.whenStable();
+        expect(values()).toHaveLength(4);
+
+        await press('Delete Item 1');
+        expect(document.activeElement).toBe(addButton());
+      }
+    );
   });
 
   it('opens the last item when the open one is removed by deleteGroup', async () => {
