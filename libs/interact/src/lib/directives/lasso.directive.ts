@@ -1,11 +1,12 @@
 import {
   computed,
+  DestroyRef,
   Directive,
   ElementRef,
-  HostListener,
   inject,
   input,
   output,
+  Renderer2,
   signal,
 } from '@angular/core';
 
@@ -40,10 +41,15 @@ export interface LassoRect {
   host: {
     '[style.touch-action]': 'lassoDisabled() ? "auto" : "none"',
     '[style.font-size]': 'scale() + "px"',
+    '(pointerdown)': 'onPointerDown($event)',
+    '(pointerup)': 'onPointerUp($event)',
+    '(pointercancel)': 'onPointerCancel($event)',
+    '(click)': 'onClick($event)',
   },
 })
 export class LassoDirective {
-  private host = inject(ElementRef<HTMLElement>);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private renderer = inject(Renderer2);
 
   /** Scale factor applied to the host element — used to convert viewport px to container-local px. */
   scale = input(1);
@@ -67,6 +73,7 @@ export class LassoDirective {
   private _currentLocal = signal<{ x: number; y: number } | null>(null);
   private _suppressNextClick = false;
   private _activePointerId: number | null = null;
+  private _unlistenMove?: () => void;
 
   /** True while a lasso drag is in progress. */
   isLassoing = signal(false);
@@ -91,6 +98,10 @@ export class LassoDirective {
     }
   );
 
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.stopTrackingMoves());
+  }
+
   private toLocal(vpX: number, vpY: number): { x: number; y: number } {
     const rect = this.host.nativeElement.getBoundingClientRect();
     return {
@@ -103,40 +114,35 @@ export class LassoDirective {
   // Event handling
   // -------------------------------------------------------------------------
 
-  @HostListener('pointerdown', ['$event'])
   onPointerDown(e: PointerEvent) {
+    // the click to suppress would have arrived before any new press
+    this._suppressNextClick = false;
     if (this.lassoDisabled()) return;
     if (e.target !== e.currentTarget) return; // ignore clicks on children
     this._activePointerId = e.pointerId;
     this.host.nativeElement.setPointerCapture(e.pointerId); // track movement outside element bounds
     this._startVP = { x: e.clientX, y: e.clientY };
     this._currentVP = { x: e.clientX, y: e.clientY };
-    this._startLocal.set(this.toLocal(e.clientX, e.clientY));
-    this._currentLocal.set(this.toLocal(e.clientX, e.clientY));
+    const start = this.toLocal(e.clientX, e.clientY);
+    this._startLocal.set(start);
+    this._currentLocal.set(start);
     this.isLassoing.set(true);
+    this.trackMoves();
     this.lassoStart.emit();
     e.preventDefault();
   }
 
-  @HostListener('pointermove', ['$event'])
   onPointerMove(e: PointerEvent) {
     if (!this.isLassoing() || e.pointerId !== this._activePointerId) return;
     this._currentVP = { x: e.clientX, y: e.clientY };
     this._currentLocal.set(this.toLocal(e.clientX, e.clientY));
   }
 
-  @HostListener('pointerup', ['$event'])
-  @HostListener('pointercancel', ['$event'])
   onPointerUp(e: PointerEvent) {
     if (!this.isLassoing() || e.pointerId !== this._activePointerId) return;
-    this.isLassoing.set(false);
-    this._activePointerId = null;
     const s = this._startVP!;
     const c = this._currentVP!;
-    this._startVP = null;
-    this._currentVP = null;
-    this._startLocal.set(null);
-    this._currentLocal.set(null);
+    this.clearDrag();
 
     // Treat tiny drags (< 5 px) as background clicks — clear, don't commit
     if (Math.abs(c.x - s.x) < 5 && Math.abs(c.y - s.y) < 5) return;
@@ -150,8 +156,39 @@ export class LassoDirective {
     });
   }
 
+  /** A cancelled pointer selects nothing, and no click follows it */
+  onPointerCancel(e: PointerEvent) {
+    if (!this.isLassoing() || e.pointerId !== this._activePointerId) return;
+    this.clearDrag();
+  }
+
+  // not a host listener: that would run change detection on every move over the host, lasso or not
+  private trackMoves() {
+    this.stopTrackingMoves();
+    this._unlistenMove = this.renderer.listen(
+      this.host.nativeElement,
+      'pointermove',
+      // Keep the braces: Renderer2 prevents the default action when a handler returns false
+      (e: PointerEvent) => { this.onPointerMove(e); }
+    );
+  }
+
+  private stopTrackingMoves() {
+    this._unlistenMove?.();
+    this._unlistenMove = undefined;
+  }
+
+  private clearDrag() {
+    this.stopTrackingMoves();
+    this.isLassoing.set(false);
+    this._activePointerId = null;
+    this._startVP = null;
+    this._currentVP = null;
+    this._startLocal.set(null);
+    this._currentLocal.set(null);
+  }
+
   /** Suppresses the click event that fires immediately after a real lasso drag ends. */
-  @HostListener('click', ['$event'])
   onClick(e: MouseEvent) {
     if (this._suppressNextClick) {
       this._suppressNextClick = false;

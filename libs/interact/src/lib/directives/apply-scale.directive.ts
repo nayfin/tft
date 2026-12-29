@@ -8,7 +8,7 @@ import { Directive, ElementRef, inject, input } from '@angular/core';
   },
 })
 export class ApplyScaleDirective {
-  el = inject(ElementRef);
+  el = inject<ElementRef<HTMLElement>>(ElementRef);
 
   scale = input(1);
 }

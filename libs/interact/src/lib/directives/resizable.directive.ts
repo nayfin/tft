@@ -11,6 +11,9 @@ import { AccountForScaleDirective } from './account-for-scale.directive';
 import { NgResizeEvent, TftResizeEvent, DEFAULT_REGISTRY_ID, TftDragElement, ResizeBox } from '../models';
 import { Dimensions, EdgeSigns, constrainSize, edgeSigns, resizedBox, sizeGrowth, toBoxAxes } from '../utils/resize-geometry';
 import { AutoScrollDirective } from './auto-scroll.directive';
+import { releaseInteractable } from '../utils/interactable';
+import { autoScrollOptions } from '../utils/auto-scroll-options';
+import { resolveScale } from '../utils/resolve-scale';
 
 interface ActiveEdges {
   top: boolean;
@@ -24,7 +27,6 @@ const LAYOUT_ROUNDING = 0.5;
 // Modifiers configured as resize options of their own, which interactjs applies when `modifiers` is empty
 const PER_OPTION_MODIFIERS = ['snap', 'snapSize', 'snapEdges', 'restrict', 'restrictEdges', 'restrictSize'];
 
-/** @dynamic */
 @Directive({
   selector: '[tftResizable]',
   standalone: true,
@@ -38,7 +40,7 @@ const PER_OPTION_MODIFIERS = ['snap', 'snapSize', 'snapEdges', 'restrict', 'rest
   },
 })
 export class ResizableDirective implements OnInit, OnDestroy {
-  el = inject(ElementRef);
+  el = inject<ElementRef<TftDragElement>>(ElementRef);
   private _document = inject<Document>(DOCUMENT);
   private interactService = inject(InteractService);
   private renderer = inject(Renderer2);
@@ -89,6 +91,7 @@ export class ResizableDirective implements OnInit, OnDestroy {
   };
   registryId: string;
   interactable: Interactable;
+  /** @deprecated unused, and will be removed in the next major version */
   dragRootEl: HTMLElement;
   _interactableId: string;
 
@@ -116,18 +119,22 @@ export class ResizableDirective implements OnInit, OnDestroy {
 
   // Falls back to 1 when there is no tftAccountForScale, as the draggable does; sizes are divided by it
   scale = computed(() =>
-    this.account_for_scale_dir?.scale() || this.drag_root_dir?.account_for_scale_dir?.scale() || 1
+    resolveScale(this.account_for_scale_dir, this.drag_root_dir?.account_for_scale_dir)
   );
 
   constructor() {
-    this.dragRootEl = (this.drag_root_dir?.el?.nativeElement as HTMLElement) || this._document.body;
+    this.dragRootEl = this.drag_root_dir?.el?.nativeElement || this._document.body;
 
     effect(() => {
       const config = this.resizeConfig();
-      const enabled = !this.resizeDisabled();
-      const rotated = this.rotated();
+      // read before the guard so that a first run without an interactable still tracks them
+      this.resizeDisabled();
+      this.rotated();
+      this.auto_scroll_dir?.autoScrollConfig();
       if (!this.interactable) return;
-      this.interactable.resizable({ ...config, ...this.modifierOptions(rotated), enabled });
+      // interactjs merges `edges` into those already set, so a dropped edge would linger
+      this.interactable.options.resize.edges = null;
+      this.interactable.resizable(this.resizeOptions(config));
     });
 
     effect(() => {
@@ -141,10 +148,7 @@ export class ResizableDirective implements OnInit, OnDestroy {
     this.registryId = this.dropzone_dir?._registeredId() || DEFAULT_REGISTRY_ID;
     this._interactableId = this.draggable_dir?.interactableId || this.interactService.addDraggableToRegistry(this.registryId, this.interactableId());
 
-    this.interactable = this.initiateResizeEvents(
-      { ...this.defaultConfig, ...this.resizeConfig() },
-      this.el.nativeElement
-    );
+    this.interactable = this.initiateResizeEvents(this.resizeConfig(), this.el.nativeElement);
 
     this.alignDimensionsWithInputs(this.width(), this.height());
 
@@ -154,6 +158,8 @@ export class ResizableDirective implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    releaseInteractable(this.interactable, this.el.nativeElement);
+    this.scrollEventsSubscription?.unsubscribe();
     this.interactableSubscription.unsubscribe();
     this.interactService.destroyInteractable(this._interactableId, this.registryId);
   }
@@ -175,19 +181,8 @@ export class ResizableDirective implements OnInit, OnDestroy {
   }
 
   initiateResizeEvents(resizeConfig: Partial<Interact.OrBoolean<ResizableOptions>>, nativeElement: TftDragElement) {
-    const defaultResizeConfig = {
-      ...resizeConfig,
-      ...this.modifierOptions(this.rotated()),
-      enabled: !this.resizeDisabled(),
-      ...(this.auto_scroll_dir && {
-        autoScroll: {
-          ...this.auto_scroll_dir.autoScrollConfig(),
-          container: this.auto_scroll_dir.el.nativeElement as HTMLElement,
-        },
-      }),
-    };
     const interactable = this.draggable_dir?.interactable || interact(nativeElement);
-    return interactable.resizable(defaultResizeConfig)
+    return interactable.resizable(this.resizeOptions(resizeConfig))
       .on('resizestart', (event: NgResizeEvent) => {
         this.activeEdges = event.edges as ActiveEdges;
         this.captureBox();
@@ -213,7 +208,7 @@ export class ResizableDirective implements OnInit, OnDestroy {
   }
 
   mapResizeEvent(event: NgResizeEvent): TftResizeEvent {
-    const target = this.el.nativeElement as TftDragElement;
+    const target = this.el.nativeElement;
     const relatedTarget = this.draggable_dir?.dropzone_dir?.el.nativeElement;
     const scale = this.scale();
     const positionInDropTarget = target && relatedTarget
@@ -236,7 +231,7 @@ export class ResizableDirective implements OnInit, OnDestroy {
   }
 
   private captureBox() {
-    const element: TftDragElement = this.el.nativeElement;
+    const element = this.el.nativeElement;
     // read on every resize: a draggable on the same element moves the box in between
     const state = this.interactService.dragRegistrySystem[this.registryId]?.[this._interactableId];
     const size = state?.size$.value;
@@ -320,6 +315,16 @@ export class ResizableDirective implements OnInit, OnDestroy {
     this.applyBox(moved);
   }
 
+  private resizeOptions(config: Partial<Interact.OrBoolean<ResizableOptions>>) {
+    return {
+      ...this.defaultConfig,
+      ...config,
+      ...this.modifierOptions(this.rotated()),
+      enabled: !this.resizeDisabled(),
+      ...autoScrollOptions(this.auto_scroll_dir, config?.autoScroll),
+    };
+  }
+
   /** The `modifiers` to add to the resize options, none of which may apply to a rotated box */
   private modifierOptions(rotated: boolean) {
     const config = this.resizeConfig();
@@ -374,7 +379,7 @@ export class ResizableDirective implements OnInit, OnDestroy {
   // The position is written only once the resize moves it, so that resizing from the right or bottom
   // leaves a box positioned by CSS alone
   private applyBox(moved: boolean) {
-    const element: TftDragElement = this.el.nativeElement;
+    const element = this.el.nativeElement;
     const { x, y, width, height } = this.box;
     this.interactService.updateSize(
       this._interactableId,

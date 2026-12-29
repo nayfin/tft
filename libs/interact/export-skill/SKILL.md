@@ -79,6 +79,7 @@ export class AppModule {}
 | `dragData` | `D` | — | Payload attached to drag events |
 | `dragDisabled` | `boolean` | `false` | Disables drag |
 | `dragZIndex` | `number` | `10000` | z-index while dragging |
+| `zIndex` | `number` | — | z-index at rest |
 | `dragConfig` | `DraggableOptions` | — | Raw interactjs config (inertia, modifiers, etc.) |
 | `showPlaceholder` | `boolean` | `false` | Keep original element visible while dragging |
 | `dragRoot` | `DragRootDirective` | — | Override drag root element |
@@ -347,7 +348,7 @@ TftDragEvent {
 TftDropEvent   // same shape as TftDragEvent
 
 TftResizeEvent {
-  interactEvent: NgResizeEvent;
+  interactEvent: ResizeEvent;
   resizeRef: ResizableDirective;
   dragRef?: DraggableDirective;
   dragOrigin?: DropzoneDirective;
@@ -451,3 +452,20 @@ this.width = Math.round(event.size.width);
 ```
 
 The new `position` field gives the box's `left` / `top`, so there is no need to read it from the DOM. With `enableResizeDefault` set to `false`, `size` is measured from the element as before: without the border.
+
+---
+
+## 14. Migration: draggable `zIndex`, lasso cancel and types
+
+- **`zIndex` on `tftDraggable` now takes effect.** It was ignored before. If a template already binds it, check the stacking order, or remove the binding.
+- **`tftLasso` no longer emits `lassoCommit` when the pointer is cancelled**, for example when the browser takes over a touch. To react to the end of any lasso, watch `isLassoing()`.
+- **`el` on the directives is a typed `ElementRef`, and `ArrayOfNPipe` returns `number[]`.** Both were `any`, so code that relied on that may need a cast.
+- **`getClosestMatchingAncestor` is deprecated.** Unlike `closest()`, it skips the element itself:
+
+```typescript
+// BEFORE
+const match = getClosestMatchingAncestor(element, '.item');
+
+// AFTER
+const match = element.parentElement?.closest<HTMLElement>('.item') ?? null;
+```

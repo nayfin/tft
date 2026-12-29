@@ -1,5 +1,5 @@
-import { DropzoneDirective, DraggableDirective, GesturableDirective, ResizableDirective } from '../directives';
-import { Point, DragEvent, ResizeEvent, Interactable, DropEvent, GestureEvent } from '@interactjs/types';
+import type { DropzoneDirective, DraggableDirective, GesturableDirective, ResizableDirective } from '../directives';
+import type { Point, DragEvent, ResizeEvent, Interactable, DropEvent, GestureEvent } from '@interactjs/types';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { InjectionToken } from '@angular/core';
 

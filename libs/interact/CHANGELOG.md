@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 21.3.0
 
 ### Added
 - `tftResizable`: resize events report `position`, the box's top left in the same units as `size`.
@@ -9,12 +9,33 @@
 
 ### Changed (may need code updates)
 - `tftResizable`: `size` in resize events is no longer rounded and now includes the border. With `enableResizeDefault` set to `false` it is measured from the element as before.
+- `tftDraggable`: the `zIndex` input now takes effect.
+- `tftLasso`: a cancelled pointer no longer commits a selection.
+- `el` on the directives is a typed `ElementRef` instead of `any`.
+- `ArrayOfNPipe` returns `number[]` instead of `any`.
+
+### Deprecated
+- `getClosestMatchingAncestor`: use `element.closest()`. It will be removed in the next major version.
+- `tftResizable`: `dragRootEl` is unused and will be removed in the next major version.
 
 ### Fixed
 - `tftResizable`: an element positioned only by CSS `left`/`top` no longer jumps when resized from its left or top edge.
 - `tftResizable`: an element no longer slowly shrinks while an edge is dragged back and forth.
 - `tftResizable`: auto scrolling no longer resizes the element when `enableResizeDefault` is `false`.
 - `tftDragRoot`: the first click after dropping an item from outside the root is no longer swallowed.
+- `tftDraggable`, `tftDropzone`, `tftResizable`, `tftGesturable`: destroyed directives are unregistered from interactjs, so destroyed dropzones are no longer drop targets.
+- `tftDraggable`: a `*tftDragPreview` view is destroyed after each drag instead of piling up.
+- `tftDraggable`, `tftResizable`: destroying an element mid drag or resize removes the drag clone and stops listening for auto scrolling.
+- `tftDraggable`: with `enableDragDefault` set to `false` inside a dropzone, drag and drop events no longer throw.
+- `tftGesturable`: without a `gesturableId` it no longer overwrites the element's id, including a `tftDropzone`'s.
+- Drag, drop and resize events report a position of `0` as `0` instead of `1`.
+- `tftLasso`: the click after a cancelled or abandoned lasso is no longer swallowed.
+- `tftDraggable`, `tftResizable`: changes to `autoScrollConfig` after init now apply.
+- `tftResizable`: clearing or replacing custom `edges` in `resizeConfig` no longer leaves the old edges on.
+- `tftDraggable`: a `dragRoot` changed after init is now used.
+
+### Performance
+- `tftLasso`, `tftAutoScroll`: in zoneless apps, idle pointer moves and scrolling no longer run change detection.
 
 ## 21.2.0
 
