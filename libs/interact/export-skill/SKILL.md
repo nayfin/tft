@@ -101,6 +101,12 @@ dragConfig: DraggableOptions = {
 };
 ```
 
+### Dragging turned elements
+
+An element turned with a CSS transform, by itself or by an ancestor, needs no configuration. The drag preview starts on the source, and `positionInDropTarget` is the element's own top left, not that of the upright box around it. This assumes the default center `transform-origin`.
+
+A drag root that is itself turned is not supported: pointer movement is applied on the root's axes, unturned.
+
 ---
 
 ## 4. Dropzone
@@ -115,7 +121,7 @@ dragConfig: DraggableOptions = {
 </div>
 ```
 
-**Key inputs:** `dropzoneId`, `dropzoneConfig` (`DropzoneOptions`), `dropzoneData`, `position` (CSS position, default `'relative'`).
+**Key inputs:** `dropzoneId`, `dropzoneConfig` (`DropzoneOptions`), `dropzoneData`, `position` (CSS position, default `'relative'`), `zoneRotation` (default `0`, see [Rotated dropzones](#rotated-dropzones)).
 
 **Outputs:** `dragDrop`, `dragEnter`, `dragLeave`, `dropActivate` — all emit `TftDropEvent`.
 
@@ -126,6 +132,36 @@ onDrop(event: TftDropEvent) {
   if (event.dropTarget?.dropzoneId() === 'yard') { ... }
 }
 ```
+
+### Rotated dropzones
+
+Set `zoneRotation` to the zone's angle on screen in degrees clockwise: its own plus its ancestors'. It does not turn the zone; do that with CSS. The zone takes a drag (enter, leave, drop) only inside its turned shape, and `positionInDropTarget` is in the zone's unturned frame, ready to write to the `left` / `top` of a child.
+
+It is separate from `rotation` on `tftResizable`: with both directives on one element, set each one you need.
+
+```html
+<div tftDropzone
+  [zoneRotation]="angle"
+  [style.transform]="'rotate(' + angle + 'deg)'"
+  (dragDrop)="onDrop($event)">
+  <div tftDraggable [x]="item.x" [y]="item.y"></div>
+</div>
+```
+
+```typescript
+onDrop(event: TftDropEvent) {
+  const { x, y } = event.positionInDropTarget;
+  this.item = { x, y };
+}
+```
+
+**Limits:**
+
+- A numeric `overlap` uses the upright box around the zone.
+- interactjs measures the dragged source, which is hidden while its preview is dragged. So a numeric `overlap` in any zone, and `'center'` in an unturned one, does not work with the drag preview.
+- The zone's border and scroll offset are not taken into account in `positionInDropTarget`.
+- interactjs's `origin` option is not taken into account by the pointer test in a turned zone.
+- Turning assumes the default center `transform-origin`.
 
 ---
 
@@ -149,6 +185,7 @@ onDrop(event: TftDropEvent) {
 | `position` | `string` | `'absolute'` | CSS position of the host |
 | `enableResizeDefault` | `boolean` | `true` | Apply the new size and position to the element |
 | `rotation` | `number` | `0` | Degrees clockwise that the box is turned about its center (see below) |
+| `ancestorRotation` | `number` | `0` | Degrees clockwise that the element's rotated ancestors are turned (see below) |
 | `resizeStep` | `number` | — | The resized width / height snaps to multiples of this |
 | `canResizeTo` | `(box: ResizeBox) => boolean` | — | Limits the box; the largest passing size is used |
 
@@ -215,11 +252,35 @@ insideArea = ({ x, y, width, height, rotation }: ResizeBox) => {
 - With CSS `min-width` / `max-width` (or the height equivalents), an event during the resize reports the directive's size, not the drawn one.
 - interactjs's `invert` option (dragging an edge past the opposite one) is not supported while rotated or with `resizeStep` / `canResizeTo`.
 
+### Resizing inside a rotated ancestor
+
+Set `ancestorRotation` to the sum of the angles of the element's rotated ancestors, in degrees clockwise. The host has no transform of its own, and its layout, `size`, `position` and the box given to `canResizeTo` are in the ancestor's frame.
+
+```html
+<div [style.transform]="'rotate(' + areaAngle + 'deg)'">
+  <div tftResizable
+    [width]="160" [height]="100"
+    [ancestorRotation]="areaAngle"
+    [resizeConfig]="resizeConfig">
+    <div class="handle-right"></div>
+    <div class="handle-bottom"></div>
+  </div>
+</div>
+```
+
+```typescript
+resizeConfig = { edges: { right: '.handle-right', bottom: '.handle-bottom' } };
+```
+
+`resizeStep` and `canResizeTo` work. As with `rotation`, `edges` need selectors or elements, interactjs modifiers do not apply, `invert` is not supported, and the angle is read when a resize starts. The two inputs work together: use `rotation` as well for a rotated wrapper inside the host.
+
 ---
 
 ## 6. Scale Support
 
 Use `tftAccountForScale` on the drag root when CSS `scale()` is applied. Both drag and resize directives read it automatically via `computed()`.
+
+**`tftAccountForScale` is required whenever the elements are scaled with CSS.** Without it the drag preview starts in the wrong place, the reported positions are off, and a turned dropzone's hit area has the wrong size. A dropzone reads it only from itself or an ancestor.
 
 ```html
 <div tftDragRoot tftAccountForScale [scale]="scale">
@@ -469,3 +530,11 @@ const match = getClosestMatchingAncestor(element, '.item');
 // AFTER
 const match = element.parentElement?.closest<HTMLElement>('.item') ?? null;
 ```
+
+---
+
+## 15. Migration to v21.4.0: turned and scaled elements
+
+- **A resize starts from the element's own layout size**, not its bounding rect. An element turned or scaled with a CSS transform no longer jumps to the size of the box drawn around it.
+- **A turned element's drag preview starts on the element**, and `positionInDropTarget` in drag, drop and resize events is its own top left. Remove any code that corrected for the upright box.
+- **Apps that scale with CSS need `tftAccountForScale`** (see Scale Support). Without it the preview start and the reported positions are off.
