@@ -1,0 +1,46 @@
+# Interact backlog
+
+Work deferred from the library audit of 2026-12-28. Notes are from reading the code (interactjs 1.9.22, Angular 21.1). Items marked **unverified** need a failing test before any fix.
+
+## Bugs to verify
+
+### Drop position may ignore the zone's border and scroll (unverified)
+
+- **Where:** `InteractService.calculatePositionInElement`, used by drag, drop and resize events, and by `draggable` to place the clone in the drag root.
+- **Why:** it subtracts the two `getBoundingClientRect()` origins, which is relative to the zone's _border_ box. The result is then written as `left` / `top`, which are relative to the _padding_ box and to scrolled content. Expected error: the border width on each drop, plus `scrollLeft` / `scrollTop` in a scrolled zone.
+- **Not caught today because** the demo stage uses `outline`, not `border`, and the dropzone e2e compares against the zone's border box with a 1px tolerance.
+- **Start with:** an e2e demo zone with a thick border, and one that scrolls. Drop twice without moving and check for drift.
+- **Likely fix:** subtract `clientLeft` / `clientTop` and add the scroll offset. Rects are scaled by CSS transforms but these values are not, so apply them after dividing by the scale. Check em mode (`tftApplyScale`) separately: its borders may not scale.
+- **Decide first:** `positionInDropTarget` is public, so this changes reported values. Needs a CHANGELOG entry.
+
+## Next major version (breaking)
+
+- **Remove `InteractModule` and `forRoot()`.** Deprecated in 21.2.0; replaced by standalone imports and `provideInteract()`. Also remove its spec and the README / `SKILL.md` sections.
+- **Remove the draggable's `disabled` input.** Replaced by `dragDisabled`; it still logs a warning. Uses: `syncDragConfig`, `ngOnInit`, `initiateDragEvents`. The shuffleboard demo's `target.component.ts` reads `event.dragRef.disabled` without calling it, which is always truthy because it is a signal, so its handler always returns early. Fix that too.
+- **Remove `getClosestMatchingAncestor`.** Unused here; use `element.closest()`.
+- **`dragRegistrySystem` to `Map`.** Public and mutable on `InteractService`; `resizable` reads it directly in `captureBox`. Make it private and add a read method.
+- **Stop storing directives on DOM elements.** `dragRef`, `dragOrigin`, `dropTarget` and `resizeRef` are set as element properties; a `WeakMap<Element, ...>` in the service would replace them. Breaking because `TftDragElement`, `TftResizeElement` and `interactEvent.target.dragRef` are public.
+- **Rename snake_case members** to camelCase: `account_for_scale_dir`, `drag_root_dir`, `dropzone_dir`, `auto_scroll_dir`, `draggable_dir`. The landscaping demo reads `dragRef.dropzone_dir`.
+- **Narrow the public surface.** Internal methods such as `initiateDragEvents`, `mapDragEvent` and `addDragPropertiesToElement` are public, as is the resizable's unused `dragRootEl`.
+
+## Design work
+
+### Signals in `InteractService`
+
+Position, size and delta are `BehaviorSubject`s combined into `interactable$`. Not a drop-in change: style writes must happen synchronously inside an interactjs event, because the event mapping measures the element straight after, and effects run later. A workable shape is a signal for the state plus a direct style write in the update methods. `InteractableSystem` and `interactableState` are public, so this is breaking.
+
+### Fewer layout reads per move
+
+Every drag and resize move computes `positionInDropTarget`, which measures two elements just after a style write. A lazy getter would skip it when unused, but a handler that stores the event would read a later, wrong value. Profile first: the browser may need that layout for the frame anyway.
+
+### Zone.js apps
+
+interactjs listeners are registered in the Angular zone, so pointer moves trigger change detection in zone-based apps. Registering outside it means re-entering for each output. Zoneless apps, such as the docs app, are not affected.
+
+## Quality
+
+- **Strict TypeScript.** Only the Angular template options are strict in `libs/interact/tsconfig.json`; `strict` is off. Expect most errors around `null` initial values in `models/interact.ts`, late-initialized fields, and optional `inject()` results. Enable `strictNullChecks` first.
+- **SSR (unverified).** Directives call `interact(element)` in `ngOnInit`, and `AutoScrollDirective` reads scroll offsets in its constructor. Both would run on a server. Test with a server-rendered page, then consider `afterNextRender`; that delays `interactable`, which `resizable` and `gesturable` read from the draggable during init.
+- **Landscaping e2e.** It is the only demo combining drag, resize, dropzone, auto-scroll, scale and gestures, and has no e2e spec.
+- **Auto-scroll e2e.** No interact e2e spec covers `tftAutoScroll`.
+- **Demo cleanup.** The older demos under `apps/documentation/src/app/interact-demo/` (landscaping, shuffleboard) were not audited. `game.component.ts` assigns `event.dragRef.x` and `.y`, which are signals, without calling them, so it stores the signal instead of the number.
