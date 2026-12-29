@@ -7,8 +7,10 @@ import { Subscription, Observable } from 'rxjs';
 import { DropzoneDirective } from './dropzone.directive';
 import { NgDragEvent, TftDragEvent, DEFAULT_REGISTRY_ID, TftCoords, TftDragElement } from '../models';
 import { DragPreviewDirective } from './drag-preview.directive';
-import { getRootNode } from '../utils';
+import { cloneElement, getRootNode } from '../utils';
+import { autoScrollOptions } from '../utils/auto-scroll-options';
 import { releaseInteractable } from '../utils/interactable';
+import { resolveScale } from '../utils/resolve-scale';
 import { DragRootDirective } from './drag-root.directive';
 import { AccountForScaleDirective } from './account-for-scale.directive';
 import { AutoScrollDirective } from './auto-scroll.directive';
@@ -60,8 +62,6 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
    */
   dragRoot = input<DragRootDirective>();
 
-  private dragRootEl: HTMLElement;
-
   dragStart = output<TftDragEvent>();
   dragMove = output<TftDragEvent>();
   dragInertiaStart = output<TftDragEvent>();
@@ -80,7 +80,7 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
   private removePreviewTimeout?: ReturnType<typeof setTimeout>;
 
   scale = computed(() =>
-    this.account_for_scale_dir?.scale() || this.drag_root_dir?.account_for_scale_dir?.scale() || this.dragRoot()?.account_for_scale_dir?.scale() || 1
+    resolveScale(this.account_for_scale_dir, this.drag_root_dir?.account_for_scale_dir, this.dragRoot()?.account_for_scale_dir)
   );
 
   syncPosition = effect(() => {
@@ -102,6 +102,8 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
   syncDragConfig = effect(() => {
     const config = this.dragConfig();
     const enabled = !(this.disabled() || this.dragDisabled());
+    // read before the guard so that a first run without an interactable still tracks it
+    this.auto_scroll_dir?.autoScrollConfig();
     if (!this.interactable) return;
     this.setDragConfig(config, enabled);
   });
@@ -112,7 +114,6 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
       console.warn(`It looks like your using the 'disabled' input on a tftDraggable directive, it has been deprecated and is replaced with 'dragDisabled', please migrate by v13`);
     }
     this.interactable = this.initiateDragEvents(this.dragConfig(), this.el.nativeElement);
-    this.dragRootEl = (this.dragRoot()?.el?.nativeElement || this.drag_root_dir?.el?.nativeElement) as HTMLElement || this._document.body;
     this.registryId = this.dropzone_dir?._registeredId() || DEFAULT_REGISTRY_ID;
     this.interactableId = this.interactService.addDraggableToRegistry(this.registryId, this.interactableId);
     this.alignPositionWithInputs(this.x(), this.y());
@@ -123,7 +124,15 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
   }
 
   setDragConfig(config: Partial<Interact.OrBoolean<DraggableOptions>>, enabled: boolean) {
-    this.interactable.draggable({ ...config, enabled });
+    this.interactable.draggable(this.dragOptions(config, enabled));
+  }
+
+  private dragOptions(config: Partial<Interact.OrBoolean<DraggableOptions>>, enabled: boolean) {
+    return {
+      ...config,
+      enabled,
+      ...autoScrollOptions(this.auto_scroll_dir, config?.autoScroll),
+    };
   }
 
   ngAfterViewInit() {
@@ -143,15 +152,16 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
   }
 
   dragMoveListener(event: NgDragEvent, element: Interact.Element) {
-    const { dx, dy } = event;
-    const scale = this.scale();
-    const deltaX = scale ? dx / scale : dx;
-    const deltaY = scale ? dy / scale : dy;
+    this.moveBy(event.dx, event.dy, element);
+  }
 
+  /** Moves an element by a distance in viewport px */
+  private moveBy(x: number, y: number, element: Interact.Element) {
+    const scale = this.scale();
     this.interactService.updateDeltas(
       this.interactableId,
       this.registryId,
-      { deltaX, deltaY },
+      { deltaX: x / scale, deltaY: y / scale },
       element
     );
   }
@@ -198,12 +208,7 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
 
   alignPositionWithInputs(x: number, y: number) {
     if (!this.isValidPosition(x, y)) return;
-    this.interactService.updatePosition(
-      this.interactableId,
-      this.registryId,
-      { x, y },
-      this.el.nativeElement
-    );
+    this.setPosition(x, y);
   }
 
   isValidPosition(x: number, y: number) {
@@ -215,17 +220,8 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
   }
 
   initiateDragEvents(dragConfig: Partial<Interact.OrBoolean<DraggableOptions>>, nativeElement: HTMLElement) {
-    const defaultDragConfig = {
-      ...dragConfig,
-      enabled: !(this.disabled() || this.dragDisabled()),
-      ...(this.auto_scroll_dir && {
-        autoScroll: {
-          ...this.auto_scroll_dir.autoScrollConfig(),
-          container: this.auto_scroll_dir.el.nativeElement as HTMLElement,
-        },
-      }),
-    };
-    return interact(nativeElement).draggable(defaultDragConfig)
+    const enabled = !(this.disabled() || this.dragDisabled());
+    return interact(nativeElement).draggable(this.dragOptions(dragConfig, enabled))
       .on('dragstart', (event: NgDragEvent) => {
         const interaction = event.interaction;
         // the last drag's preview may still be waiting on its timeout
@@ -245,9 +241,9 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
           this.addDragPropertiesToElement(this.previewRef);
           this.setDragStyles(this.previewRef);
 
-          this.dragRootEl.prepend(this.previewRef);
-          const scale = this.account_for_scale_dir?.scale() || this.dragRoot()?.account_for_scale_dir?.scale() || 1;
-          const { x, y } = this.interactService.calculatePositionInElement(this.dragRootEl, nativeElement, scale);
+          const dragRootEl = this.resolveDragRoot();
+          dragRootEl.prepend(this.previewRef);
+          const { x, y } = this.interactService.calculatePositionInElement(dragRootEl, nativeElement, this.scale());
           this.interactService.updatePosition(this.interactableId, this.registryId, { x, y }, this.previewRef);
           if (!this.showPlaceholder()) {
             this.renderer.setStyle(this.el.nativeElement, 'display', 'none');
@@ -288,6 +284,10 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
       });
   }
 
+  private resolveDragRoot(): HTMLElement {
+    return this.dragRoot()?.el.nativeElement || this.drag_root_dir?.el.nativeElement || this._document.body;
+  }
+
   /** Removes the drag preview, if there is one. Safe to call more than once */
   private removePreview() {
     clearTimeout(this.removePreviewTimeout);
@@ -303,24 +303,7 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
 
   subscribeToScrollEvents() {
     this.scrollEventsSubscription = this.auto_scroll_dir.scrollDeltaObserver.subscribe(({ scrollLeft, scrollTop }) => {
-      const deltaX = this.scale() ? scrollLeft / this.scale() : scrollLeft;
-      const deltaY = this.scale() ? scrollTop / this.scale() : scrollTop;
-
-      this.interactService.updateDeltas(
-        this.interactableId,
-        this.registryId,
-        { deltaX, deltaY },
-        this.previewRef
-      );
+      this.moveBy(scrollLeft, scrollTop, this.previewRef);
     });
   }
-}
-
-/**
- * Component utils
- */
-function cloneElement(element: HTMLElement) {
-  const clone = element.cloneNode(true) as HTMLElement;
-  clone.removeAttribute('id');
-  return clone;
 }

@@ -12,6 +12,8 @@ import { NgResizeEvent, TftResizeEvent, DEFAULT_REGISTRY_ID, TftDragElement, Res
 import { Dimensions, EdgeSigns, constrainSize, edgeSigns, resizedBox, sizeGrowth, toBoxAxes } from '../utils/resize-geometry';
 import { AutoScrollDirective } from './auto-scroll.directive';
 import { releaseInteractable } from '../utils/interactable';
+import { autoScrollOptions } from '../utils/auto-scroll-options';
+import { resolveScale } from '../utils/resolve-scale';
 
 interface ActiveEdges {
   top: boolean;
@@ -90,6 +92,7 @@ export class ResizableDirective implements OnInit, OnDestroy {
   };
   registryId: string;
   interactable: Interactable;
+  /** @deprecated unused, and will be removed in the next major version */
   dragRootEl: HTMLElement;
   _interactableId: string;
 
@@ -117,7 +120,7 @@ export class ResizableDirective implements OnInit, OnDestroy {
 
   // Falls back to 1 when there is no tftAccountForScale, as the draggable does; sizes are divided by it
   scale = computed(() =>
-    this.account_for_scale_dir?.scale() || this.drag_root_dir?.account_for_scale_dir?.scale() || 1
+    resolveScale(this.account_for_scale_dir, this.drag_root_dir?.account_for_scale_dir)
   );
 
   constructor() {
@@ -125,10 +128,14 @@ export class ResizableDirective implements OnInit, OnDestroy {
 
     effect(() => {
       const config = this.resizeConfig();
-      const enabled = !this.resizeDisabled();
-      const rotated = this.rotated();
+      // read before the guard so that a first run without an interactable still tracks them
+      this.resizeDisabled();
+      this.rotated();
+      this.auto_scroll_dir?.autoScrollConfig();
       if (!this.interactable) return;
-      this.interactable.resizable({ ...config, ...this.modifierOptions(rotated), enabled });
+      // interactjs merges `edges` into those already set, so a dropped edge would linger
+      this.interactable.options.resize.edges = null;
+      this.interactable.resizable(this.resizeOptions(config));
     });
 
     effect(() => {
@@ -142,10 +149,7 @@ export class ResizableDirective implements OnInit, OnDestroy {
     this.registryId = this.dropzone_dir?._registeredId() || DEFAULT_REGISTRY_ID;
     this._interactableId = this.draggable_dir?.interactableId || this.interactService.addDraggableToRegistry(this.registryId, this.interactableId());
 
-    this.interactable = this.initiateResizeEvents(
-      { ...this.defaultConfig, ...this.resizeConfig() },
-      this.el.nativeElement
-    );
+    this.interactable = this.initiateResizeEvents(this.resizeConfig(), this.el.nativeElement);
 
     this.alignDimensionsWithInputs(this.width(), this.height());
 
@@ -178,19 +182,8 @@ export class ResizableDirective implements OnInit, OnDestroy {
   }
 
   initiateResizeEvents(resizeConfig: Partial<Interact.OrBoolean<ResizableOptions>>, nativeElement: TftDragElement) {
-    const defaultResizeConfig = {
-      ...resizeConfig,
-      ...this.modifierOptions(this.rotated()),
-      enabled: !this.resizeDisabled(),
-      ...(this.auto_scroll_dir && {
-        autoScroll: {
-          ...this.auto_scroll_dir.autoScrollConfig(),
-          container: this.auto_scroll_dir.el.nativeElement as HTMLElement,
-        },
-      }),
-    };
     const interactable = this.draggable_dir?.interactable || interact(nativeElement);
-    return interactable.resizable(defaultResizeConfig)
+    return interactable.resizable(this.resizeOptions(resizeConfig))
       .on('resizestart', (event: NgResizeEvent) => {
         this.activeEdges = event.edges as ActiveEdges;
         this.captureBox();
@@ -321,6 +314,16 @@ export class ResizableDirective implements OnInit, OnDestroy {
     const moved = x !== this.box.x || y !== this.box.y;
     this.box = { x, y, width, height };
     this.applyBox(moved);
+  }
+
+  private resizeOptions(config: Partial<Interact.OrBoolean<ResizableOptions>>) {
+    return {
+      ...this.defaultConfig,
+      ...config,
+      ...this.modifierOptions(this.rotated()),
+      enabled: !this.resizeDisabled(),
+      ...autoScrollOptions(this.auto_scroll_dir, config?.autoScroll),
+    };
   }
 
   /** The `modifiers` to add to the resize options, none of which may apply to a rotated box */

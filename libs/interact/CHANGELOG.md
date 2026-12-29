@@ -24,6 +24,9 @@
 - `tftGesturable`: without a `gesturableId` it no longer overwrites the element's id, including a `tftDropzone`'s.
 - Drag, drop and resize events report a position of `0` as `0` instead of `1`.
 - `tftLasso`: the click after a cancelled or abandoned lasso is no longer swallowed.
+- `tftDraggable`, `tftResizable`: changes to `autoScrollConfig` after init now apply.
+- `tftResizable`: clearing or replacing custom `edges` in `resizeConfig` no longer leaves the old edges on.
+- `tftDraggable`: a `dragRoot` changed after init is now used.
 
 ### Performance
 - `tftLasso`, `tftAutoScroll`: in zoneless apps, idle pointer moves and scrolling no longer run change detection.
