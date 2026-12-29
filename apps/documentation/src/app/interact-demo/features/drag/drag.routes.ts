@@ -26,4 +26,11 @@ export const DRAG_ROUTES: Routes = [
     loadComponent: () =>
       import('./rotated/rotated.component').then((m) => m.DragRotatedComponent),
   },
+  {
+    path: 'rotated-dropzone',
+    loadComponent: () =>
+      import('./rotated-dropzone/rotated-dropzone.component').then(
+        (m) => m.DragRotatedDropzoneComponent
+      ),
+  },
 ];

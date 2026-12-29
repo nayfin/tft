@@ -1,3 +1,4 @@
+import type { CssDimensionUnit } from '../models';
 import type { Dimensions } from './resize-geometry';
 
 /**
@@ -32,4 +33,18 @@ export function layoutSize(element: Element): Dimensions | null {
     );
   }
   return { width, height };
+}
+
+/** The layout size in viewport px, for an element drawn at `scale`. Null as `layoutSize` is */
+export function drawnSize(
+  element: Element,
+  scale: number,
+  cssUnit: CssDimensionUnit
+): Dimensions | null {
+  const size = layoutSize(element);
+  // in em mode the layout size already includes the scale
+  const toScreen = cssUnit === 'em' ? 1 : scale;
+  return (
+    size && { width: size.width * toScreen, height: size.height * toScreen }
+  );
 }

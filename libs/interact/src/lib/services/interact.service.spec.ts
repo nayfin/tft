@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
 import { INTERACT_ROOT_CONFIG } from '../models';
+import { zoneRotations } from '../utils/zone-rotation';
 import { InteractService } from './interact.service';
 
 describe('InteractService', () => {
@@ -163,6 +164,114 @@ describe('InteractService', () => {
         x: 10,
         y: 20,
       });
+    });
+
+    describe('in a turned zone', () => {
+      // a 200 x 100 zone and an 80 x 40 element that belongs at 30, 20 in it
+      const ZONE_MIDDLE = { x: 500, y: 400 };
+      const FROM_ZONE_MIDDLE = { x: -30, y: -10 };
+
+      const turnedZone = (angle: number, size: [number, number] | null) => {
+        // the bounds of a turned zone only matter for their middle
+        const zone = drawn(size, [200, 250, 600, 300]);
+        zoneRotations.set(zone, () => angle);
+        return zone;
+      };
+
+      // the middle of the element on screen, and bounds around it
+      const placed = (
+        angle: number,
+        scale: number,
+        size: [number, number] | null,
+        [width, height]: number[]
+      ) => {
+        const radians = (angle * Math.PI) / 180;
+        const x = FROM_ZONE_MIDDLE.x * scale;
+        const y = FROM_ZONE_MIDDLE.y * scale;
+        const middleX =
+          ZONE_MIDDLE.x + x * Math.cos(radians) - y * Math.sin(radians);
+        const middleY =
+          ZONE_MIDDLE.y + x * Math.sin(radians) + y * Math.cos(radians);
+        return drawn(size, [
+          middleX - width / 2,
+          middleY - height / 2,
+          width,
+          height,
+        ]);
+      };
+
+      it.each([45, 90, 180, -90])(
+        'gives the position in the zone turned %s degrees',
+        (angle) => {
+          const service = TestBed.inject(InteractService);
+
+          for (const scale of [1, 2]) {
+            const { x, y } = service.calculatePositionInElement(
+              turnedZone(angle, [200, 100]),
+              // turned by itself too: its bounds are not its size
+              placed(angle, scale, [80, 40], [130, 150]),
+              scale
+            );
+
+            expect(x).toBeCloseTo(30);
+            expect(y).toBeCloseTo(20);
+          }
+        }
+      );
+
+      it('does not scale the layout sizes again in em mode', () => {
+        TestBed.configureTestingModule({
+          providers: [
+            {
+              provide: INTERACT_ROOT_CONFIG,
+              useValue: { cssDimensionUnit: 'em' },
+            },
+          ],
+        });
+        const service = TestBed.inject(InteractService);
+
+        const { x, y } = service.calculatePositionInElement(
+          turnedZone(45, [400, 200]),
+          placed(45, 2, [160, 80], [170, 170]),
+          2
+        );
+
+        expect(x).toBeCloseTo(30);
+        expect(y).toBeCloseTo(20);
+      });
+
+      it('uses the bounds of a zone and an element with no layout size', () => {
+        const service = TestBed.inject(InteractService);
+
+        const { x, y } = service.calculatePositionInElement(
+          turnedZone(180, null),
+          placed(180, 1, null, [80, 40])
+        );
+
+        // the zone's bounds are 600 x 300, not 200 x 100
+        expect(x).toBeCloseTo(230);
+        expect(y).toBeCloseTo(120);
+      });
+
+      it.each([0, 360, -360, null, undefined])(
+        'calculates as for an unturned zone at %s degrees',
+        (angle) => {
+          const service = TestBed.inject(InteractService);
+          const element = drawn([100, 60], at90);
+
+          expect(
+            service.calculatePositionInElement(
+              turnedZone(angle, [200, 100]),
+              element
+            )
+          ).toEqual(
+            service.calculatePositionInElement(
+              drawn([200, 100], [200, 250, 600, 300]),
+              element
+            )
+          );
+        }
+      );
     });
 
     it.each([undefined, 0, 1, 2])(

@@ -4,9 +4,10 @@ import { BehaviorSubject, Observable, combineLatest } from 'rxjs';
 import { tap, map, shareReplay } from 'rxjs/operators';
 import {
   TftCoords, Delta, Size, Position, InteractableRegistry,
-  defaultPosition, defaultSize, defaultDelta, DEFAULT_REGISTRY_ID, TftDragElement, TftResizeElement, INTERACT_ROOT_CONFIG, InteractRootConfig
+  defaultPosition, defaultSize, defaultDelta, DEFAULT_REGISTRY_ID, TftDragElement, TftResizeElement, INTERACT_ROOT_CONFIG, InteractRootConfig, CssDimensionUnit
 } from '../models';
-import { layoutSize } from '../utils/layout-size';
+import { drawnSize } from '../utils/layout-size';
+import { fromZoneMiddle, middleOf, rotationOfZone } from '../utils/zone-rotation';
 
 
 
@@ -21,7 +22,7 @@ export class InteractService {
 
   // TODO: consider using Map here
   readonly dragRegistrySystem: { [key: string]: InteractableRegistry } = { };
-  private cssUnit: string = this.rootConfig?.cssDimensionUnit || 'px';
+  private cssUnit: CssDimensionUnit = this.rootConfig?.cssDimensionUnit || 'px';
 
   addDeltaToPosition(delta: Delta, position: Position) {
     return {
@@ -202,6 +203,17 @@ export class InteractService {
     const zoneRect = zoneElement.getBoundingClientRect();
     const dragRect = dragElement.getBoundingClientRect();
     const divisor = scale || 1;
+    const rotation = rotationOfZone(zoneElement);
+    if (rotation) {
+      // from the middles, in the zone's own frame
+      const middle = fromZoneMiddle(middleOf(dragRect), zoneRect, rotation);
+      const zoneSize = drawnSize(zoneElement, divisor, this.cssUnit) ?? zoneRect;
+      const dragSize = drawnSize(dragElement, divisor, this.cssUnit) ?? dragRect;
+      return {
+        x: (middle.x + (zoneSize.width - dragSize.width) / 2) / divisor,
+        y: (middle.y + (zoneSize.height - dragSize.height) / 2) / divisor
+      };
+    }
     const { left, top } = this.unturnedTopLeft(dragElement, dragRect, divisor);
     const position = {
       x: (left - zoneRect.left) / divisor,
@@ -215,12 +227,10 @@ export class InteractService {
    * the upright box around it, but turning about the centre leaves the middle where it was
    */
   private unturnedTopLeft(element: Element, bounds: DOMRect, scale: number) {
-    const size = layoutSize(element);
+    const size = drawnSize(element, scale, this.cssUnit);
     if (!size) return bounds;
-    // in em mode the layout size already includes the scale
-    const toScreen = this.cssUnit === 'em' ? 1 : scale;
-    const extraWidth = bounds.width - size.width * toScreen;
-    const extraHeight = bounds.height - size.height * toScreen;
+    const extraWidth = bounds.width - size.width;
+    const extraHeight = bounds.height - size.height;
     // keeps the exact bounds of an element that is not turned
     if (Math.abs(extraWidth) <= 0.5 && Math.abs(extraHeight) <= 0.5) return bounds;
     return { left: bounds.left + extraWidth / 2, top: bounds.top + extraHeight / 2 };

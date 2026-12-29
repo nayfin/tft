@@ -13,6 +13,12 @@ Work deferred from the library audit of 2026-12-28. Notes are from reading the c
 - **Likely fix:** subtract `clientLeft` / `clientTop` and add the scroll offset. Rects are scaled by CSS transforms but these values are not, so apply them after dividing by the scale. Check em mode (`tftApplyScale`) separately: its borders may not scale.
 - **Decide first:** `positionInDropTarget` is public, so this changes reported values. Needs a CHANGELOG entry.
 
+### `center` and numeric `overlap` never drop with the drag preview
+
+- **Where:** interactjs measures the dragged source for these, and `tftDraggable` hides it (`display: none`) while its preview is dragged.
+- **Seen:** on the rotated dropzone demo at 0 degrees, `overlap: 'center'` and `overlap: 0.5` give no `dragEnter` or `dragDrop`. `showPlaceholder` keeps the source shown, but then it is the source's starting place that is tested.
+- **Turned zones:** `center` tests the preview there and works.
+
 ### Reusing a dropzone id drops the old zone's state (unverified)
 
 - **Where:** `InteractService.addRegistryToSystem` replaces any registry already stored under that id.
