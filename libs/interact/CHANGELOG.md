@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 21.3.0
 
 ### Added
 - `tftResizable`: resize events report `position`, the box's top left in the same units as `size`.
