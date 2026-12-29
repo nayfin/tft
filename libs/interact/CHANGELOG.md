@@ -13,6 +13,7 @@
 ### Fixed
 - `tftResizable`: an element positioned only by CSS `left`/`top` no longer jumps when resized from its left or top edge.
 - `tftResizable`: an element no longer slowly shrinks while an edge is dragged back and forth.
+- `tftResizable`: auto scrolling no longer resizes the element when `enableResizeDefault` is `false`.
 - `tftDragRoot`: the first click after dropping an item from outside the root is no longer swallowed.
 
 ## 21.2.0

@@ -342,6 +342,19 @@ describe('resize geometry', () => {
       });
     });
 
+    it('uses the width that a shrinking height makes room for', () => {
+      expect(
+        constrain(
+          box({ width: 200, height: 100 }),
+          { width: 250, height: 40 },
+          {
+            signs: { x: 1, y: 1 },
+            canResizeTo: ({ width, height }) => width + height <= 280,
+          }
+        ).width
+      ).toBeCloseTo(240, 1);
+    });
+
     describe('when the start box already fails the check', () => {
       const outside = box({ width: 350 });
       const options = { signs: RIGHT, canResizeTo: rectangleInArea };

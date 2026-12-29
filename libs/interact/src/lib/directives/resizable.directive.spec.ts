@@ -61,6 +61,7 @@ class FakeAutoScroll {
     <div
       tftResizable
       style="left: 40px; top: 30px"
+      [enableResizeDefault]="applyResize()"
       [rotation]="rotation()"
       [resizeStep]="step()"
       [canResizeTo]="canResizeTo()"
@@ -68,6 +69,7 @@ class FakeAutoScroll {
   </div>`,
 })
 class AutoScrollHostComponent {
+  readonly applyResize = signal(true);
   readonly rotation = signal(0);
   readonly step = signal<number | undefined>(undefined);
   readonly canResizeTo = signal<((box: ResizeBox) => boolean) | undefined>(
@@ -270,6 +272,8 @@ describe('ResizableDirective', () => {
       host.width.set(120.5);
       host.height.set(60);
       await fixture.whenStable();
+      // what layout makes of 120.5
+      mockRect(120.484375, 60);
 
       fire('resizestart', { right: true });
 
@@ -316,6 +320,60 @@ describe('ResizableDirective', () => {
     expect(events.move.size).toEqual({ width: 150, height: 75 });
     expect(events.move.position).toEqual({ x: 12, y: 30 });
     expect(element.style.width).not.toBe('210px');
+  });
+
+  it.each([
+    { scale: 1, maxWidth: 200 },
+    { scale: 2, maxWidth: 200 },
+  ])(
+    'starts from the drawn size when CSS limits it, at scale $scale',
+    async ({ scale, maxWidth }) => {
+      const host = await create(TestHostComponent);
+      host.scale.set(scale);
+      host.width.set(300);
+      host.height.set(100);
+      await fixture.whenStable();
+      mockRect(maxWidth * scale, 100 * scale);
+
+      resize({ right: true }, { width: -10 * scale });
+
+      expect(styles()).toMatchObject({ width: '190px', height: '100px' });
+    }
+  );
+
+  it('compares with the drawn size in em when that is the css unit', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideInteract({ cssDimensionUnit: 'em' })],
+    });
+    const host = await create(TestHostComponent);
+    // tftApplyScale makes the font size the scale
+    host.scale.set(2);
+    host.width.set(150);
+    host.height.set(50);
+    await fixture.whenStable();
+
+    // font-size is 2px, so the drawn 200 x 100px is 100 x 50em
+    fire('resizestart', { right: true });
+
+    expect(events.start.size).toEqual({ width: 100, height: 50 });
+  });
+
+  it('leaves the box alone while auto scrolling when the app applies the resize', async () => {
+    const host = await create(AutoScrollHostComponent);
+    const canResizeTo = jest.fn(() => true);
+    host.applyResize.set(false);
+    host.canResizeTo.set(canResizeTo);
+    await fixture.whenStable();
+    const before = styles();
+    const scroll = directive.auto_scroll_dir
+      .scrollDeltaObserver as unknown as Subject<object>;
+
+    fire('resizestart', { right: true });
+    scroll.next({ scrollLeft: 10, scrollTop: 0 });
+    fire('resizeend', { right: true });
+
+    expect(styles()).toEqual(before);
+    expect(canResizeTo).not.toHaveBeenCalled();
   });
 
   it('updates the box while auto scrolling', async () => {
@@ -474,6 +532,7 @@ describe('ResizableDirective', () => {
       expectBox(30, 40, 220, 100);
 
       fire('resizeend', edges);
+      mockRect(220, 100);
       fire('resizestart', edges);
       fire('resizemove', edges, { width: 5 }, { x: 0, y: 20 });
 
@@ -842,6 +901,7 @@ describe('ResizableDirective', () => {
       fire('resizestart', edges);
       moveFlat(edges, { width: 20, height: 20 });
       fire('resizeend', edges);
+      mockRect(220, 120);
 
       host.step.set(25);
       await fixture.whenStable();

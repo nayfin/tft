@@ -133,7 +133,13 @@ export function constrainSize({
   const height = furthestPassing(last.height, wanted.height, step, (h) =>
     passes({ width, height: h })
   );
-  return { width, height };
+  // A smaller height can make room for more width
+  return {
+    width: furthestPassing(width, wanted.width, step, (w) =>
+      passes({ width: w, height })
+    ),
+    height,
+  };
 }
 
 function snap(size: number, step?: number): number {

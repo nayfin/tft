@@ -211,7 +211,8 @@ insideArea = ({ x, y, width, height, rotation }: ResizeBox) => {
 - With the `aspectRatio` modifier, the ratio is kept at a `canResizeTo` limit when dragging a single edge, not a corner.
 - A box that already fails `canResizeTo` keeps its size until the size the pointer asks for passes.
 - `canResizeTo` may be called several times per move; keep it cheap and free of side effects.
-- With CSS `min-width` / `max-width` (or the height equivalents), the event reports the directive's size, not the drawn one.
+- With CSS `min-width` / `max-width` (or the height equivalents), an event during the resize reports the directive's size, not the drawn one.
+- interactjs's `invert` option (dragging an edge past the opposite one) is not supported while rotated or with `resizeStep` / `canResizeTo`.
 
 ---
 

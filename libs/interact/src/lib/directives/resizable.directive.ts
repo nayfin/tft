@@ -19,6 +19,8 @@ interface ActiveEdges {
   right: boolean;
 }
 
+// px. Browsers draw sizes to a fraction of this; anything more is a different size
+const LAYOUT_ROUNDING = 0.5;
 // Modifiers configured as resize options of their own, which interactjs applies when `modifiers` is empty
 const PER_OPTION_MODIFIERS = ['snap', 'snapSize', 'snapEdges', 'restrict', 'restrictEdges', 'restrictSize'];
 
@@ -239,16 +241,15 @@ export class ResizableDirective implements OnInit, OnDestroy {
     const state = this.interactService.dragRegistrySystem[this.registryId]?.[this._interactableId];
     const size = state?.size$.value;
     const position = state?.position$.value;
-    const rect = element.getBoundingClientRect();
-    const scale = this.scale();
+    const drawn = this.measureSize();
     // A position written to another element (a drag preview) says nothing about where this one is
     const { x, y } = position?.targetElement === element ? position : this.measurePosition();
 
     this.box = {
       x,
       y,
-      width: Number.isFinite(size?.width) ? size.width : rect.width / scale,
-      height: Number.isFinite(size?.height) ? size.height : rect.height / scale,
+      width: this.isDrawnAs(size?.width, drawn.width) ? size.width : drawn.width,
+      height: this.isDrawnAs(size?.height, drawn.height) ? size.height : drawn.height,
     };
     const rotated = this.rotated();
     this.start = { ...this.box, rotation: rotated ? this.rotation() : 0 };
@@ -333,13 +334,37 @@ export class ResizableDirective implements OnInit, OnDestroy {
     return { modifiers: [], ...Object.fromEntries(disabled) };
   }
 
+  /**
+   * Whether a size we wrote is the one on screen. It is more exact than the measured size, but CSS such
+   * as max-width can draw another one, and a resize has to start from what is seen
+   */
+  private isDrawnAs(written: number | undefined, drawn: number): boolean {
+    return Number.isFinite(written) && Math.abs(written - drawn) * this.drawnPxPerUnit() < LAYOUT_ROUNDING;
+  }
+
+  /** The element's drawn size, in the unscaled css unit it is written in */
+  private measureSize(): Dimensions {
+    const { width, height } = this.el.nativeElement.getBoundingClientRect();
+    const pxPerUnit = this.drawnPxPerUnit();
+    return { width: width / pxPerUnit, height: height / pxPerUnit };
+  }
+
+  /** In em the font size already includes the scale (see tftApplyScale), so it is not divided out twice */
+  private drawnPxPerUnit(): number {
+    return this.interactService.rootConfig?.cssDimensionUnit === 'em' ? this.pxPerUnit() : this.scale();
+  }
+
+  /** What we write is in px, unless the css unit is em (see tftApplyScale) */
+  private pxPerUnit(): number {
+    if (this.interactService.rootConfig?.cssDimensionUnit !== 'em') return 1;
+    return parseFloat(this._document.defaultView.getComputedStyle(this.el.nativeElement).fontSize);
+  }
+
   /** The element's current `left` and `top`, in the css unit they are written in */
   private measurePosition(): Point {
     // The computed values already allow for the offset parent's border and scroll, margins and transforms
     const style = this._document.defaultView.getComputedStyle(this.el.nativeElement);
-    // They are in px, which is what we write unless the unit is em (see tftApplyScale)
-    const pxPerUnit =
-      this.interactService.rootConfig?.cssDimensionUnit === 'em' ? parseFloat(style.fontSize) : 1;
+    const pxPerUnit = this.pxPerUnit();
     return {
       x: (parseFloat(style.left) || 0) / pxPerUnit,
       y: (parseFloat(style.top) || 0) / pxPerUnit,
@@ -377,6 +402,7 @@ export class ResizableDirective implements OnInit, OnDestroy {
 
   subscribeToScrollEvents() {
     this.scrollEventsSubscription = this.auto_scroll_dir.scrollDeltaObserver.subscribe(({ scrollLeft, scrollTop }) => {
+      if (!this.enableResizeDefault()) return;
       if (this.rotatedGrowth) {
         this.resizeRotated({ x: scrollLeft, y: scrollTop });
         return;
