@@ -6,6 +6,7 @@ import {
   TftCoords, Delta, Size, Position, InteractableRegistry,
   defaultPosition, defaultSize, defaultDelta, DEFAULT_REGISTRY_ID, TftDragElement, TftResizeElement, INTERACT_ROOT_CONFIG, InteractRootConfig
 } from '../models';
+import { layoutSize } from '../utils/layout-size';
 
 
 
@@ -201,10 +202,27 @@ export class InteractService {
     const zoneRect = zoneElement.getBoundingClientRect();
     const dragRect = dragElement.getBoundingClientRect();
     const divisor = scale || 1;
+    const { left, top } = this.unturnedTopLeft(dragElement, dragRect, divisor);
     const position = {
-      x: (dragRect.left - zoneRect.left) / divisor,
-      y: (dragRect.top - zoneRect.top) / divisor
+      x: (left - zoneRect.left) / divisor,
+      y: (top - zoneRect.top) / divisor
     };
     return position;
+  }
+
+  /**
+   * The element's own top left in viewport px, as `left` / `top` mean it. The bounds of a turned element are
+   * the upright box around it, but turning about the centre leaves the middle where it was
+   */
+  private unturnedTopLeft(element: Element, bounds: DOMRect, scale: number) {
+    const size = layoutSize(element);
+    if (!size) return bounds;
+    // in em mode the layout size already includes the scale
+    const toScreen = this.cssUnit === 'em' ? 1 : scale;
+    const extraWidth = bounds.width - size.width * toScreen;
+    const extraHeight = bounds.height - size.height * toScreen;
+    // keeps the exact bounds of an element that is not turned
+    if (Math.abs(extraWidth) <= 0.5 && Math.abs(extraHeight) <= 0.5) return bounds;
+    return { left: bounds.left + extraWidth / 2, top: bounds.top + extraHeight / 2 };
   }
 }

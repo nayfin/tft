@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
+import { INTERACT_ROOT_CONFIG } from '../models';
 import { InteractService } from './interact.service';
 
 describe('InteractService', () => {
@@ -76,10 +77,93 @@ describe('InteractService', () => {
   });
 
   describe('calculatePositionInElement', () => {
-    const at = (left: number, top: number) =>
-      ({
-        getBoundingClientRect: () => ({ left, top }),
-      } as unknown as HTMLElement);
+    const at = (left: number, top: number) => {
+      const element = document.createElement('div');
+      element.getBoundingClientRect = () => ({ left, top } as DOMRect);
+      return element;
+    };
+
+    // jsdom has no layout: the size comes from inline styles, the bounds are given
+    const drawn = (
+      size: [number, number] | null,
+      [left, top, width, height]: number[]
+    ) => {
+      const element = document.createElement('div');
+      if (size) {
+        element.style.width = `${size[0]}px`;
+        element.style.height = `${size[1]}px`;
+      }
+      element.getBoundingClientRect = () =>
+        ({ left, top, width, height } as DOMRect);
+      return element;
+    };
+
+    // the upright box around a 100 x 60 element with its middle at 200, 150
+    const diagonal = 160 / Math.SQRT2;
+    const at45 = [200 - diagonal / 2, 150 - diagonal / 2, diagonal, diagonal];
+    const at90 = [170, 100, 60, 100];
+
+    it.each([
+      ['unturned', [150, 120, 100, 60]],
+      ['turned 45 degrees', at45],
+      ['turned 90 degrees', at90],
+    ])('gives the own top left of an element %s', (_, bounds) => {
+      const service = TestBed.inject(InteractService);
+
+      const { x, y } = service.calculatePositionInElement(
+        at(10, 20),
+        drawn([100, 60], bounds)
+      );
+
+      expect(x).toBeCloseTo(140);
+      expect(y).toBeCloseTo(100);
+    });
+
+    it('scales the layout size to the screen in px mode', () => {
+      const service = TestBed.inject(InteractService);
+      // 100 x 60 at scale 2, turned 90 degrees, with its middle at 200, 150
+      const element = drawn([100, 60], [140, 50, 120, 200]);
+
+      expect(service.calculatePositionInElement(at(0, 0), element, 2)).toEqual({
+        x: 50,
+        y: 45,
+      });
+    });
+
+    it('does not scale the layout size again in em mode', () => {
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: INTERACT_ROOT_CONFIG,
+            useValue: { cssDimensionUnit: 'em' },
+          },
+        ],
+      });
+      const service = TestBed.inject(InteractService);
+      // in em mode the layout size already includes the scale of 2
+      const element = drawn([200, 120], [140, 50, 120, 200]);
+
+      expect(service.calculatePositionInElement(at(0, 0), element, 2)).toEqual({
+        x: 50,
+        y: 45,
+      });
+    });
+
+    it.each([
+      ['has no layout size', null],
+      ['is within half a pixel of its bounds', [100, 60]],
+    ])('uses the bounds of an element that %s', (_, size) => {
+      const service = TestBed.inject(InteractService);
+      const element = drawn(
+        size as [number, number] | null,
+        [10, 20, 100.4, 59.6]
+      );
+
+      expect(service.calculatePositionInElement(at(0, 0), element)).toEqual({
+        x: 10,
+        y: 20,
+      });
+    });
 
     it.each([undefined, 0, 1, 2])(
       'reports a zero position as zero with a scale of %s',

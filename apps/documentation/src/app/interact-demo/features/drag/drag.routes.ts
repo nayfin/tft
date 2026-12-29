@@ -21,4 +21,9 @@ export const DRAG_ROUTES: Routes = [
         (m) => m.PlaceholderTemplateComponent
       ),
   },
+  {
+    path: 'rotated',
+    loadComponent: () =>
+      import('./rotated/rotated.component').then((m) => m.DragRotatedComponent),
+  },
 ];

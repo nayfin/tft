@@ -175,7 +175,8 @@ export const appNavTree: SidenavSection[] = [
             links: [
               { title: 'Basics', path: 'interact-demo/features/drag/basics' },
               { title: 'Dropzones', path: 'interact-demo/features/drag/dropzones' },
-              { title: 'Placeholder Template', path: 'interact-demo/features/drag/placeholder-template' }
+              { title: 'Placeholder Template', path: 'interact-demo/features/drag/placeholder-template' },
+              { title: 'Rotated', path: 'interact-demo/features/drag/rotated' }
             ]
           },
           {
