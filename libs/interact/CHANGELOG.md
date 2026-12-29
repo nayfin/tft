@@ -2,8 +2,18 @@
 
 ## Unreleased
 
+### Added
+- `tftResizable`: resize events report `position`, the box's top left in the same units as `size`.
+- `tftResizable`: a `rotation` input, to resize a box whose inner wrapper is rotated. The dragged edge follows the pointer along the box's own axes and the opposite edge stays in place. interactjs modifiers do not apply while the box is rotated.
+- `tftResizable`: `resizeStep` and `canResizeTo` inputs, to snap the resized width and height to a step and to limit the box, rotated or not. With interactjs's `aspectRatio` modifier the ratio is kept at a limit when dragging a single edge, not a corner.
+
+### Changed (may need code updates)
+- `tftResizable`: `size` in resize events is no longer rounded and now includes the border. With `enableResizeDefault` set to `false` it is measured from the element as before.
+
 ### Fixed
+- `tftResizable`: an element positioned only by CSS `left`/`top` no longer jumps when resized from its left or top edge.
 - `tftResizable`: an element no longer slowly shrinks while an edge is dragged back and forth.
+- `tftResizable`: auto scrolling no longer resizes the element when `enableResizeDefault` is `false`.
 - `tftDragRoot`: the first click after dropping an item from outside the root is no longer swallowed.
 
 ## 21.2.0

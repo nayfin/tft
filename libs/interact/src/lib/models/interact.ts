@@ -126,6 +126,17 @@ export interface TftDragEvent extends TftInteractableEvent {
   interactEvent: NgDragEvent
 }
 /**
+ * A box being resized. x and y are the top left of the upright (unrotated) box and rotation
+ * is in degrees clockwise about the center.
+ */
+export interface ResizeBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+}
+/**
  * Event emitted on resize
  */
 export interface TftResizeEvent extends TftInteractableEvent {
@@ -135,6 +146,8 @@ export interface TftResizeEvent extends TftInteractableEvent {
     width: number;
     height: number;
   }
+  /** Top left of the upright (unrotated) box, in the same unscaled units as `size` */
+  position: Point;
 }
 
 export type TftCoords= Delta & Position & Size;

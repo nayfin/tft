@@ -17,6 +17,13 @@ export const INTERACT_FEATURES_ROUTES: Routes = [
             (m) => m.ResizeBasicsComponent
           ),
       },
+      {
+        path: 'rotated',
+        loadComponent: () =>
+          import('./resize/rotated/rotated.component').then(
+            (m) => m.ResizeRotatedComponent
+          ),
+      },
     ],
   },
   {

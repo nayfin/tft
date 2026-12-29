@@ -59,11 +59,13 @@ Key outputs: `dragDrop`, `dragEnter`, `dragLeave`, `dropActivate` — all emit `
   (resizeEnd)="onResizeEnd($event)">
 </div>
 ```
-Key inputs: `width`, `height`, `resizeConfig`, `resizeDisabled`, `position`
+Key inputs: `width`, `height`, `resizeConfig`, `resizeDisabled`, `position`, `enableResizeDefault`, `rotation`, `resizeStep`, `canResizeTo`
 
 Key outputs: `resizeStart`, `resizeMove`, `resizeEnd`, `resizeInertiaStart` — all emit `TftResizeEvent`
 
-`TftResizeEvent` includes `size: { width, height }` and `positionInDropTarget: { x, y } | null`
+`TftResizeEvent` includes `size: { width, height }` (unscaled, unrounded, with border), `position: { x, y }` (`left` / `top`) and `positionInDropTarget: { x, y } | null`
+
+`rotation` (degrees clockwise) resizes a box whose inner wrapper, holding the handles, is rotated; the host stays unrotated, `edges` need selectors or elements, and interactjs modifiers are off. `canResizeTo(box: ResizeBox)` limits the box, `resizeStep` snaps the size. Details and limits: README "Resizing a rotated box".
 
 ## Scale support
 Use `tftAccountForScale` on the same element as `tftDragRoot` when CSS `scale()` is applied. Both drag and resize directives read it automatically:
@@ -131,7 +133,7 @@ When a draggable lives in one dropzone and needs to be dropped into another, pas
 ```ts
 TftDragEvent   { interactEvent, dragRef, dragOrigin, dropTarget, positionInDropTarget }
 TftDropEvent   { interactEvent, dragRef, dragOrigin, dropTarget, positionInDropTarget }
-TftResizeEvent { interactEvent, resizeRef, dragRef, dragOrigin, dropTarget, positionInDropTarget, size }
+TftResizeEvent { interactEvent, resizeRef, dragRef, dragOrigin, dropTarget, positionInDropTarget, size, position }
 TftGestureEvent { interactEvent }
 ```
 
