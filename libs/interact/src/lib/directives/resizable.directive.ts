@@ -256,8 +256,8 @@ export class ResizableDirective implements OnInit, OnDestroy {
       width: this.isDrawnAs(size?.width, drawn.width) ? size.width : drawn.width,
       height: this.isDrawnAs(size?.height, drawn.height) ? size.height : drawn.height,
     };
-    // a full turn is no turn, and a missing angle is none
-    const rotation = this.rotation() % 360 ? this.rotation() : 0;
+    // a full turn is no turn, and a missing angle is none. Number() because a static attribute is a string
+    const rotation = this.rotation() % 360 ? Number(this.rotation()) : 0;
     this.screenAngle = rotation + (this.ancestorRotation() % 360 || 0);
     this.start = { ...this.box, rotation };
     this.signs = edgeSigns(this.activeEdges);

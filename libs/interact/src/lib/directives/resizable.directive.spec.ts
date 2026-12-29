@@ -744,6 +744,18 @@ describe('ResizableDirective', () => {
       }
     );
 
+    it('accepts angles set as static attributes, which arrive as strings', async () => {
+      const host = await createTurned('30' as never);
+      host.rotation.set('60' as never);
+      await fixture.whenStable();
+
+      fire('resizestart', { right: true });
+      move({ right: true }, 0, 20);
+      fire('resizeend', { right: true });
+
+      expect(events.end.size.width).toBeCloseTo(220, 3);
+    });
+
     it('keeps the angle it started with for the whole resize', async () => {
       const host = await createTurned(90);
 
