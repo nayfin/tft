@@ -1,4 +1,4 @@
-import { Directive, ElementRef, HostListener, inject, input } from '@angular/core';
+import { DestroyRef, Directive, ElementRef, inject, input, Renderer2 } from '@angular/core';
 import { BehaviorSubject, Observable, Subject } from 'rxjs';
 import { scan, shareReplay } from 'rxjs/operators';
 
@@ -23,7 +23,7 @@ export class AutoScrollDirective {
   readonly scrollObserver: Observable<ScrollObject>;
   readonly scrollDeltaObserver = new Subject<ScrollObject>();
 
-  @HostListener('scroll', ['$event']) scroll(scrollEvent: Event) {
+  scroll(scrollEvent: Event) {
     const target = (scrollEvent.target as HTMLElement);
     const { scrollTop, scrollLeft } = target;
     this.scrollSubject.next({ scrollTop, scrollLeft });
@@ -42,6 +42,19 @@ export class AutoScrollDirective {
       }),
       shareReplay(1),
     );
-    this.scrollObserver.subscribe();
+    const subscription = this.scrollObserver.subscribe();
+
+    // not a host listener: that would run change detection on every scroll
+    const unlisten = inject(Renderer2).listen(
+      el.nativeElement,
+      'scroll',
+      // Keep the braces: Renderer2 prevents the default action when a handler returns false
+      (event: Event) => { this.scroll(event); },
+      { passive: true }
+    );
+    inject(DestroyRef).onDestroy(() => {
+      unlisten();
+      subscription.unsubscribe();
+    });
   }
 }

@@ -1,11 +1,13 @@
 import {
   computed,
+  DestroyRef,
   Directive,
   ElementRef,
   HostListener,
   inject,
   input,
   output,
+  Renderer2,
   signal,
 } from '@angular/core';
 
@@ -44,6 +46,7 @@ export interface LassoRect {
 })
 export class LassoDirective {
   private host = inject(ElementRef<HTMLElement>);
+  private renderer = inject(Renderer2);
 
   /** Scale factor applied to the host element — used to convert viewport px to container-local px. */
   scale = input(1);
@@ -67,6 +70,7 @@ export class LassoDirective {
   private _currentLocal = signal<{ x: number; y: number } | null>(null);
   private _suppressNextClick = false;
   private _activePointerId: number | null = null;
+  private _unlistenMove?: () => void;
 
   /** True while a lasso drag is in progress. */
   isLassoing = signal(false);
@@ -91,6 +95,10 @@ export class LassoDirective {
     }
   );
 
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.stopTrackingMoves());
+  }
+
   private toLocal(vpX: number, vpY: number): { x: number; y: number } {
     const rect = this.host.nativeElement.getBoundingClientRect();
     return {
@@ -113,14 +121,15 @@ export class LassoDirective {
     this.host.nativeElement.setPointerCapture(e.pointerId); // track movement outside element bounds
     this._startVP = { x: e.clientX, y: e.clientY };
     this._currentVP = { x: e.clientX, y: e.clientY };
-    this._startLocal.set(this.toLocal(e.clientX, e.clientY));
-    this._currentLocal.set(this.toLocal(e.clientX, e.clientY));
+    const start = this.toLocal(e.clientX, e.clientY);
+    this._startLocal.set(start);
+    this._currentLocal.set(start);
     this.isLassoing.set(true);
+    this.trackMoves();
     this.lassoStart.emit();
     e.preventDefault();
   }
 
-  @HostListener('pointermove', ['$event'])
   onPointerMove(e: PointerEvent) {
     if (!this.isLassoing() || e.pointerId !== this._activePointerId) return;
     this._currentVP = { x: e.clientX, y: e.clientY };
@@ -153,7 +162,24 @@ export class LassoDirective {
     this.clearDrag();
   }
 
+  // not a host listener: that would run change detection on every move over the host, lasso or not
+  private trackMoves() {
+    this.stopTrackingMoves();
+    this._unlistenMove = this.renderer.listen(
+      this.host.nativeElement,
+      'pointermove',
+      // Keep the braces: Renderer2 prevents the default action when a handler returns false
+      (e: PointerEvent) => { this.onPointerMove(e); }
+    );
+  }
+
+  private stopTrackingMoves() {
+    this._unlistenMove?.();
+    this._unlistenMove = undefined;
+  }
+
   private clearDrag() {
+    this.stopTrackingMoves();
     this.isLassoing.set(false);
     this._activePointerId = null;
     this._startVP = null;

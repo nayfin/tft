@@ -25,6 +25,9 @@
 - Drag, drop and resize events report a position of `0` as `0` instead of `1`.
 - `tftLasso`: the click after a cancelled or abandoned lasso is no longer swallowed.
 
+### Performance
+- `tftLasso`, `tftAutoScroll`: in zoneless apps, idle pointer moves and scrolling no longer run change detection.
+
 ## 21.2.0
 
 Angular modernization: standalone, signals, zoneless-ready and `strictTemplates`-clean.

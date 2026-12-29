@@ -1,5 +1,5 @@
 
-import { Injectable, Renderer2, RendererFactory2, NgZone, inject } from '@angular/core';
+import { Injectable, Renderer2, RendererFactory2, inject } from '@angular/core';
 import { BehaviorSubject, Observable, combineLatest } from 'rxjs';
 import { tap, map, shareReplay } from 'rxjs/operators';
 import {
@@ -12,7 +12,6 @@ import {
 @Injectable({providedIn: 'root'})
 export class InteractService {
   private rendererFactory = inject(RendererFactory2);
-  private ngZone = inject(NgZone);
   rootConfig = inject(INTERACT_ROOT_CONFIG, { optional: true });
 
 
@@ -93,14 +92,8 @@ export class InteractService {
     // All draggable data mapped together
     const interactable$: Observable<TftCoords> = combineLatest([
       size$.pipe(
-        // startWith({...initialSize, ...initialDelta}),
-        shareReplay(1),
-        // filter(resizeEvent => !!resizeEvent.targetElement),
         tap(({deltaX, deltaY, width, height, targetElement}) => {
-          // DOM writes only, so skip change detection when running with zone.js (no-op when zoneless)
-          this.ngZone.runOutsideAngular(() => {
-            this.setElementSize(width, height, targetElement);
-          });
+          this.setElementSize(width, height, targetElement);
           // only reposition if necessary i.e when resizing left or up
           if(deltaX || deltaY) {
             deltas$.next({deltaX, deltaY, targetElement});
@@ -108,7 +101,6 @@ export class InteractService {
         })
       ),
       deltas$.pipe(
-        shareReplay(1),
         tap((delta) => {
           const position = position$.value;
           const newPosition = this.addDeltaToPosition(delta, position);
@@ -116,11 +108,8 @@ export class InteractService {
         })
       ),
       position$.pipe(
-        shareReplay(1),
         tap( position => {
-          this.ngZone.runOutsideAngular(() => {
-            this.setElementTransform(position.x, position.y, position);
-          })
+          this.setElementTransform(position.x, position.y, position);
         })
       )
       ]).pipe(
@@ -185,8 +174,8 @@ export class InteractService {
    */
   setElementSize(width: number, height: number, target: TftResizeElement) {
     if(!target) return;
-    this.renderer.setStyle(target, 'width', `${width}${this.cssUnit}`);
-    this.renderer.setStyle(target, 'height', `${height}${this.cssUnit}`);
+    this.setDimension(target, 'width', width);
+    this.setDimension(target, 'height', height);
   }
   /**
    * Uses renderer to set position of angular component
@@ -196,8 +185,13 @@ export class InteractService {
    */
   setElementTransform(x: number, y: number, position: Position ) {
     if(!position?.targetElement) return;
-    this.renderer.setStyle(position.targetElement, 'left', `${x}${this.cssUnit}`);
-    this.renderer.setStyle(position.targetElement, 'top', `${y}${this.cssUnit}`);
+    this.setDimension(position.targetElement, 'left', x);
+    this.setDimension(position.targetElement, 'top', y);
+  }
+  private setDimension(target: unknown, style: string, value: number) {
+    // Number() because an input set as a static attribute (width="100") arrives as a string
+    if (value == null || !Number.isFinite(Number(value))) return;
+    this.renderer.setStyle(target, style, `${value}${this.cssUnit}`);
   }
   /**
    * Generates a translate string for the x and y arguments passed to
