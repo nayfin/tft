@@ -1,5 +1,15 @@
 # Changelog
 
+## 21.4.0
+
+### Added
+- `tftResizable`: an `ancestorRotation` input, to resize an element inside a rotated ancestor. A pull along a side of the element grows it along that side, and `size` and `position` are in the ancestor's frame. interactjs modifiers do not apply while it is set.
+- `tftDropzone`: a `zoneRotation` input, the zone's angle on screen. The zone takes a drag only inside its turned shape, and `positionInDropTarget` is in the zone's own unturned frame. A numeric `overlap` still uses the upright box around the zone.
+
+### Fixed
+- `tftResizable`: a resize starts from the element's own layout size instead of its bounding rect. An element turned or scaled with a CSS transform no longer jumps to the size of the box drawn around it.
+- `tftDraggable`: the drag preview of an element turned with a CSS transform starts on the element, and `positionInDropTarget` in drag, drop and resize events is the element's own top left, not that of the upright box around it. Apps that scale with CSS need `tftAccountForScale`, or the preview start and these positions will be off.
+
 ## 21.3.0
 
 ### Added

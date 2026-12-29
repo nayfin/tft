@@ -20,6 +20,7 @@ import { ResizableDirective } from './resizable.directive';
       [height]="height()"
       [enableResizeDefault]="applyResize()"
       [rotation]="rotation()"
+      [ancestorRotation]="ancestorRotation()"
       [resizeStep]="step()"
       [canResizeTo]="canResizeTo()"
       [resizeConfig]="resizeConfig()"
@@ -32,6 +33,7 @@ class TestHostComponent {
   readonly height = signal<number | undefined>(undefined);
   readonly applyResize = signal(true);
   readonly rotation = signal(0);
+  readonly ancestorRotation = signal<number | undefined>(0);
   readonly step = signal<number | undefined>(undefined);
   readonly canResizeTo = signal<((box: ResizeBox) => boolean) | undefined>(
     undefined
@@ -63,6 +65,7 @@ class FakeAutoScroll {
       style="left: 40px; top: 30px"
       [enableResizeDefault]="applyResize()"
       [rotation]="rotation()"
+      [ancestorRotation]="ancestorRotation()"
       [resizeStep]="step()"
       [canResizeTo]="canResizeTo()"
     ></div>
@@ -71,6 +74,7 @@ class FakeAutoScroll {
 class AutoScrollHostComponent {
   readonly applyResize = signal(true);
   readonly rotation = signal(0);
+  readonly ancestorRotation = signal(0);
   readonly step = signal<number | undefined>(undefined);
   readonly canResizeTo = signal<((box: ResizeBox) => boolean) | undefined>(
     undefined
@@ -85,10 +89,32 @@ describe('ResizableDirective', () => {
   let element: HTMLElement;
   let events: Record<'start' | 'move' | 'end', TftResizeEvent | undefined>;
 
-  // jsdom has no layout, so the measured box is given here
-  const mockRect = (width: number, height: number) => {
+  // jsdom has no layout, so the element's layout size is given here, in px
+  let layout: { width: string; height: string };
+  const mockSize = (width: number, height: number) => {
+    layout = { width: `${width}px`, height: `${height}px` };
+  };
+
+  function mockComputedStyle() {
+    const real = window.getComputedStyle.bind(window);
+    jest.spyOn(window, 'getComputedStyle').mockImplementation((target) => {
+      const style = real(target);
+      if (target === element) {
+        Object.defineProperties(style, {
+          width: { value: layout.width },
+          height: { value: layout.height },
+        });
+      }
+      return style;
+    });
+  }
+
+  // The upright box around the element as drawn, which differs from its size when turned or scaled
+  const mockBounds = (width: number, height: number) => {
     element.getBoundingClientRect = () => ({ width, height } as DOMRect);
   };
+
+  afterEach(() => jest.restoreAllMocks());
 
   async function create<T>(host: new () => T): Promise<T> {
     const created = TestBed.createComponent(host);
@@ -99,7 +125,8 @@ describe('ResizableDirective', () => {
     );
     directive = debugElement.injector.get(ResizableDirective);
     element = debugElement.nativeElement;
-    mockRect(200, 100);
+    mockSize(200, 100);
+    mockComputedStyle();
     events = { start: undefined, move: undefined, end: undefined };
     directive.resizeStart.subscribe((e) => (events.start = e));
     directive.resizeMove.subscribe((e) => (events.move = e));
@@ -142,7 +169,6 @@ describe('ResizableDirective', () => {
       const host = await create(TestHostComponent);
       host.scale.set(scale);
       await fixture.whenStable();
-      mockRect(200 * scale, 100 * scale);
     }
 
     it('widens from the right without moving the box', async () => {
@@ -256,7 +282,7 @@ describe('ResizableDirective', () => {
 
     it('is not rounded', async () => {
       await create(TestHostComponent);
-      mockRect(200.4, 100.6);
+      mockSize(200.4, 100.6);
 
       resize(
         { left: true, top: true },
@@ -273,7 +299,7 @@ describe('ResizableDirective', () => {
       host.height.set(60);
       await fixture.whenStable();
       // what layout makes of 120.5
-      mockRect(120.484375, 60);
+      mockSize(120.484375, 60);
 
       fire('resizestart', { right: true });
 
@@ -333,7 +359,7 @@ describe('ResizableDirective', () => {
       host.width.set(300);
       host.height.set(100);
       await fixture.whenStable();
-      mockRect(maxWidth * scale, 100 * scale);
+      mockSize(maxWidth, 100);
 
       resize({ right: true }, { width: -10 * scale });
 
@@ -479,7 +505,6 @@ describe('ResizableDirective', () => {
       const host = await createRotated(90);
       host.scale.set(2);
       await fixture.whenStable();
-      mockRect(400, 200);
 
       fire('resizestart', { right: true });
       move({ right: true }, 0, 40);
@@ -532,7 +557,7 @@ describe('ResizableDirective', () => {
       expectBox(30, 40, 220, 100);
 
       fire('resizeend', edges);
-      mockRect(220, 100);
+      mockSize(220, 100);
       fire('resizestart', edges);
       fire('resizemove', edges, { width: 5 }, { x: 0, y: 20 });
 
@@ -577,6 +602,220 @@ describe('ResizableDirective', () => {
     });
   });
 
+  describe('inside a rotated ancestor', () => {
+    const DELTA_RECT = { left: 111, top: 222, width: 333, height: 444 };
+
+    const move = (edges: Edges, x: number, y: number) =>
+      fire('resizemove', edges, DELTA_RECT, { x, y });
+
+    const scroller = () =>
+      directive.auto_scroll_dir
+        .scrollDeltaObserver as unknown as Subject<object>;
+
+    async function createTurned(
+      ancestorRotation: number | undefined,
+      { rotation = 0, scale = 1 } = {}
+    ) {
+      const host = await create(TestHostComponent);
+      host.ancestorRotation.set(ancestorRotation);
+      host.rotation.set(rotation);
+      host.scale.set(scale);
+      await fixture.whenStable();
+      return host;
+    }
+
+    function expectStyles(...expected: number[]) {
+      const { left, top, width, height } = element.style;
+      [left, top, width, height].forEach((value, i) =>
+        expect(parseFloat(value)).toBeCloseTo(expected[i], 3)
+      );
+    }
+
+    /** A movement of `length` px out of an edge of the element, on the screen's axes */
+    function outward(edge: string, degrees: number, length: number) {
+      const angles = { right: 0, bottom: 90, left: 180, top: 270 };
+      const radians = ((degrees + angles[edge]) * Math.PI) / 180;
+      return [length * Math.cos(radians), length * Math.sin(radians)] as const;
+    }
+
+    // The box starts at 40, 30 and is 200 x 100; 40px at scale 2 is 20 units
+    describe.each([90, 45])('turned %i degrees', (angle) => {
+      it.each([
+        { edge: 'right', box: [40, 30, 220, 100] },
+        { edge: 'left', box: [20, 30, 220, 100] },
+        { edge: 'bottom', box: [40, 30, 200, 120] },
+        { edge: 'top', box: [40, 10, 200, 120] },
+      ])(
+        'grows from the $edge and keeps the opposite edge in the ancestor frame',
+        async ({ edge, box: [x, y, width, height] }) => {
+          await createTurned(angle, { scale: 2 });
+          const edges = { [edge]: true };
+
+          fire('resizestart', edges);
+          move(edges, ...outward(edge, angle, 40));
+          fire('resizeend', edges);
+
+          expectStyles(x, y, width, height);
+          expect(events.end.size.width).toBeCloseTo(width, 3);
+          expect(events.end.size.height).toBeCloseTo(height, 3);
+          expect(events.end.position.x).toBeCloseTo(x, 3);
+          expect(events.end.position.y).toBeCloseTo(y, 3);
+        }
+      );
+
+      it('starts a second pull from the size the first one left', async () => {
+        await createTurned(angle, { scale: 2 });
+        const edges = { right: true };
+        // the upright box around the turned element, which is not its size
+        mockBounds(424, 424);
+
+        fire('resizestart', edges);
+        expect(events.start.size).toEqual({ width: 200, height: 100 });
+        move(edges, ...outward('right', angle, 40));
+        fire('resizeend', edges);
+        mockSize(220, 100);
+        fire('resizestart', edges);
+        move(edges, ...outward('right', angle, 40));
+
+        expectStyles(40, 30, 240, 100);
+      });
+    });
+
+    it('follows auto scrolling', async () => {
+      const host = await create(AutoScrollHostComponent);
+      host.ancestorRotation.set(90);
+      await fixture.whenStable();
+
+      fire('resizestart', { right: true });
+      scroller().next({ scrollLeft: 0, scrollTop: 20 });
+
+      expectStyles(40, 30, 220, 100);
+    });
+
+    it('snaps to the step and asks canResizeTo about an unturned box', async () => {
+      const host = await createTurned(90);
+      const asked: ResizeBox[] = [];
+      host.step.set(25);
+      host.canResizeTo.set(
+        (box) => (asked.push(box), box.x + box.width <= 270)
+      );
+      await fixture.whenStable();
+
+      fire('resizestart', { right: true });
+      move({ right: true }, 0, 90);
+
+      expectStyles(40, 30, 225, 100);
+      expect(asked[asked.length - 1]).toMatchObject({
+        x: 40,
+        y: 30,
+        rotation: 0,
+      });
+    });
+
+    // The movement turns by the sum, the box stays anchored by `rotation` alone
+    it.each([
+      { ancestorRotation: 45, x: 0, y: 20 },
+      { ancestorRotation: -45, x: 20, y: 0 },
+    ])(
+      'adds $ancestorRotation degrees to a rotation of 45',
+      async ({ ancestorRotation, x, y }) => {
+        const host = await createTurned(ancestorRotation, { rotation: 45 });
+        const asked: ResizeBox[] = [];
+        host.canResizeTo.set((box) => !!asked.push(box));
+        await fixture.whenStable();
+
+        fire('resizestart', { right: true });
+        move({ right: true }, x, y);
+
+        expectStyles(37.0711, 37.0711, 220, 100);
+        expect(asked[asked.length - 1].rotation).toBe(45);
+      }
+    );
+
+    it.each([360, -360, undefined])(
+      'treats %s as unturned',
+      async (ancestorRotation) => {
+        await createTurned(ancestorRotation);
+
+        fire('resizestart', { right: true });
+        fire('resizemove', { right: true }, { width: 10 }, { x: 0, y: 50 });
+
+        expectStyles(40, 30, 210, 100);
+      }
+    );
+
+    it('accepts angles set as static attributes, which arrive as strings', async () => {
+      const host = await createTurned('30' as never);
+      host.rotation.set('60' as never);
+      await fixture.whenStable();
+
+      fire('resizestart', { right: true });
+      move({ right: true }, 0, 20);
+      fire('resizeend', { right: true });
+
+      expect(events.end.size.width).toBeCloseTo(220, 3);
+    });
+
+    it('keeps the angle it started with for the whole resize', async () => {
+      const host = await createTurned(90);
+
+      fire('resizestart', { right: true });
+      host.ancestorRotation.set(0);
+      await fixture.whenStable();
+      move({ right: true }, 0, 20);
+
+      expectStyles(40, 30, 220, 100);
+    });
+
+    it('works in em', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideInteract({ cssDimensionUnit: 'em' })],
+      });
+      // font-size is 2px, so the 200 x 100px box at 40px, 30px is 100 x 50em at 20, 15
+      await createTurned(90, { scale: 2 });
+
+      fire('resizestart', { right: true });
+      move({ right: true }, 0, 40);
+      fire('resizeend', { right: true });
+
+      expect(events.end.size.width).toBeCloseTo(120);
+      expect(events.end.size.height).toBe(50);
+      expect(events.end.position).toEqual({ x: 20, y: 15 });
+    });
+
+    it('switches modifiers off and restores them', async () => {
+      const host = await create(TestHostComponent);
+      const modifiers = [interact.modifiers.restrictSize({ max: 'parent' })];
+      const options = () =>
+        directive.interactable.options.resize as { modifiers?: unknown[] };
+      const set = async (angle: number) => {
+        host.ancestorRotation.set(angle);
+        await fixture.whenStable();
+      };
+      host.resizeConfig.set({ modifiers });
+
+      await set(90);
+      expect(options().modifiers).toEqual([]);
+
+      await set(0);
+      expect(options().modifiers).toEqual(modifiers);
+    });
+  });
+
+  describe('when the computed size is auto', () => {
+    it('starts from the bounds without the scale', async () => {
+      const host = await create(TestHostComponent);
+      host.scale.set(2);
+      await fixture.whenStable();
+      layout = { width: 'auto', height: 'auto' };
+      mockBounds(400, 200);
+
+      fire('resizestart', { right: true });
+
+      expect(events.start.size).toEqual({ width: 200, height: 100 });
+    });
+  });
+
   describe('constraints', () => {
     // Nothing like the pointer movement, so that using it for a rotated box shows
     const DELTA_RECT = { left: 111, top: 222, width: 333, height: 444 };
@@ -609,7 +848,6 @@ describe('ResizableDirective', () => {
       host.canResizeTo.set(canResizeTo);
       host.resizeConfig.set(resizeConfig);
       await fixture.whenStable();
-      mockRect(200 * scale, 100 * scale);
     }
 
     const box = () => {
@@ -901,7 +1139,7 @@ describe('ResizableDirective', () => {
       fire('resizestart', edges);
       moveFlat(edges, { width: 20, height: 20 });
       fire('resizeend', edges);
-      mockRect(220, 120);
+      mockSize(220, 120);
 
       host.step.set(25);
       await fixture.whenStable();

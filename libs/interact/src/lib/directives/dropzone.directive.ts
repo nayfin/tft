@@ -1,9 +1,11 @@
 import { Directive, ElementRef, OnInit, OnDestroy, output, input, inject, effect, signal, computed, Renderer2 } from '@angular/core';
 import interact from 'interactjs';
-import { DropzoneOptions, Interactable } from '@interactjs/types/index';
+import { DropFunctionChecker, DropzoneOptions, Interactable } from '@interactjs/types/index';
 import { InteractService } from '../services/interact.service';
-import { InteractableRegistry, NgDropEvent, TftDragElement, TftDropEvent } from '../models';
+import { InteractableRegistry, NgDragEvent, NgDropEvent, TftDragElement, TftDropEvent } from '../models';
 import { releaseInteractable } from '../utils/interactable';
+import { drawnSize } from '../utils/layout-size';
+import { fromZoneMiddle, middleOf, rotationOfZone, zoneRotations } from '../utils/zone-rotation';
 import { AccountForScaleDirective } from './account-for-scale.directive';
 
 export type PositionOption = 'relative' | 'absolute' | 'fixed' | 'static' | 'sticky' | 'unset' | 'inherit' | 'initial' | 'revert';
@@ -27,6 +29,11 @@ export class DropzoneDirective implements OnInit, OnDestroy {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   dropzoneData = input<any>();
   position = input<PositionOption>('relative');
+  /**
+   * The zone's angle on screen in degrees clockwise: its own plus its ancestors'. Apart from `rotation` on
+   * tftResizable, which can be on the same element
+   */
+  zoneRotation = input(0);
 
   dropActivate = output<TftDropEvent>();
   dragEnter = output<TftDropEvent>();
@@ -41,12 +48,14 @@ export class DropzoneDirective implements OnInit, OnDestroy {
   scale = computed(() => this.account_for_scale_dir?.scale());
 
   ngOnInit() {
+    zoneRotations.set(this.el.nativeElement, () => this.zoneRotation());
     this.dropzone = this.connectDropzoneEvents(this.el.nativeElement, this.dropzoneConfig());
     this._registeredId.set(this.interactService.addRegistryToSystem(this.dropzoneId()));
     this.registry = this.interactService.dragRegistrySystem[this._registeredId()];
   }
 
   ngOnDestroy() {
+    zoneRotations.delete(this.el.nativeElement);
     releaseInteractable(this.dropzone, this.el.nativeElement);
     this.interactService.removeRegistry(this._registeredId(), this.registry);
   }
@@ -55,7 +64,7 @@ export class DropzoneDirective implements OnInit, OnDestroy {
     effect(() => {
       const config = this.dropzoneConfig();
       if (!this.dropzone) return;
-      this.dropzone.dropzone(config);
+      this.dropzone.dropzone(this.dropzoneOptions(config));
     });
   }
 
@@ -63,7 +72,7 @@ export class DropzoneDirective implements OnInit, OnDestroy {
    * Connects element to interact's dropzone events and returns a reference to the interactable
    */
   connectDropzoneEvents(nativeElement, dropzoneConfig: DropzoneOptions) {
-    return interact(nativeElement).dropzone(dropzoneConfig)
+    return interact(nativeElement).dropzone(this.dropzoneOptions(dropzoneConfig))
       .on('dropactivate', (event: NgDropEvent) => {
         this.dropActivate.emit(this.mapDropzoneEvent(event));
       })
@@ -80,6 +89,65 @@ export class DropzoneDirective implements OnInit, OnDestroy {
       .on('drop', (event: NgDropEvent) => {
         this.dragDrop.emit(this.mapDropzoneEvent(event));
       });
+  }
+
+  /** The config with our drop checker in place of the app's, which the checker calls */
+  private dropzoneOptions(config: DropzoneOptions): DropzoneOptions {
+    // interactjs also takes `true` / `false`, to enable or disable
+    if (typeof config === 'boolean') {
+      return { enabled: config, checker: this.checkDrop };
+    }
+    return config && { ...config, checker: this.checkDrop };
+  }
+
+  private checkDrop: DropFunctionChecker = (
+    dragEvent,
+    event,
+    dropped,
+    dropzone,
+    dropElement,
+    draggable,
+    draggableElement
+  ) => {
+    const result =
+      this.turnedDropCheck(dragEvent, dropzone, dropElement, draggableElement) ??
+      dropped;
+    const appChecker = this.dropzoneConfig()?.checker;
+    return appChecker
+      ? appChecker(dragEvent, event, result, dropzone, dropElement, draggable, draggableElement)
+      : result;
+  };
+
+  /** Null when interactjs's own result stands: the zone is not turned, or the overlap is numeric */
+  private turnedDropCheck(
+    dragEvent: NgDragEvent,
+    dropzone: Interactable,
+    zoneElement: Element,
+    draggableElement: Element
+  ): boolean | null {
+    const rotation = rotationOfZone(zoneElement);
+    const { overlap } = dropzone.options.drop;
+    if (!rotation || typeof overlap === 'number') return null;
+
+    let point = { x: dragEvent.clientX, y: dragEvent.clientY };
+    if (overlap === 'center') {
+      // the source is hidden while its preview is dragged
+      const dragged =
+        (draggableElement as TftDragElement).dragRef?.previewRef ??
+        draggableElement;
+      point = middleOf(dragged.getBoundingClientRect());
+    }
+    const bounds = zoneElement.getBoundingClientRect();
+    // a hidden zone has no bounds, but can still have a computed size
+    if (!bounds.width || !bounds.height) return false;
+    const { x, y } = fromZoneMiddle(point, bounds, rotation);
+    const size =
+      drawnSize(
+        zoneElement,
+        this.scale() || 1,
+        this.interactService.rootConfig?.cssDimensionUnit
+      ) ?? bounds;
+    return Math.abs(x) <= size.width / 2 && Math.abs(y) <= size.height / 2;
   }
 
   /**

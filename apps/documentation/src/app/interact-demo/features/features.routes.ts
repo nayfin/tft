@@ -24,6 +24,13 @@ export const INTERACT_FEATURES_ROUTES: Routes = [
             (m) => m.ResizeRotatedComponent
           ),
       },
+      {
+        path: 'rotated-parent',
+        loadComponent: () =>
+          import('./resize/rotated-parent/rotated-parent.component').then(
+            (m) => m.ResizeRotatedParentComponent
+          ),
+      },
     ],
   },
   {
