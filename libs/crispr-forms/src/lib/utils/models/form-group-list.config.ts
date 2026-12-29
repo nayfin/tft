@@ -1,5 +1,9 @@
 import { ThemePalette } from '@angular/material/core';
-import { CrisprControlConfig, ControlType, SubGroupConfig } from './crispr-field.config';
+import {
+  CrisprControlConfig,
+  ControlType,
+  SubGroupConfig,
+} from './crispr-field.config';
 
 // TODO: Below type would be ideal type to use for itemConfig, but there were some issues getting it to work
 // export type GroupListItemConfig = Omit<SubGroupConfig, 'controlName'> & {
@@ -21,6 +25,10 @@ export interface FormGroupListConfig extends CrisprControlConfig {
   addButtonLabel?: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- public config type; narrowing breaks consumers
   displayItemComponent?: any; // TODO: this should be a component type
+  /** 'onDemand' needs a displayItemComponent. Default 'always': today's behavior. */
+  itemEditing?: 'always' | 'onDemand';
+  /** Default 'Done' */
+  doneItemLabel?: string;
   /**
    * @deprecated Please use addButtonLabel, addItemLabel will be removed in the next major release
    */

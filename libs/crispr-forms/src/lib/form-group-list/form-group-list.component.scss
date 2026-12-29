@@ -1,6 +1,11 @@
 .item-header {
-  display:flex;
+  display: flex;
   justify-content: space-between;
+}
+.item-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 16px;
 }
 .group-footer {
   display: flex;
@@ -11,11 +16,13 @@
     }
   }
 }
-.display-field-container {
+.display-item-row {
   position: relative;
-  button {
-    position: absolute;
-    top: 0;
-    right: 0;
-  }
+  // the buttons are out of the flow: keep a short or empty item as tall as they are
+  min-height: var(--mat-icon-button-state-layer-size, 40px);
+}
+.display-item-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
 }

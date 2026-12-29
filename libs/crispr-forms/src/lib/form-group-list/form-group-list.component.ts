@@ -3,9 +3,11 @@ import {
   OnInit,
   ChangeDetectionStrategy,
   computed,
+  inject,
   signal,
   untracked,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormArray, FormGroup } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -13,7 +15,10 @@ import { CrisprFieldDirective } from '../field.directive';
 import { InitialControlValuePipe } from '../pipes/initial-control-value.pipe';
 import { ReactiveFormsModule } from '@angular/forms';
 
-import { ControlErrorContainerDirective } from '@tft/form-validation-handler';
+import {
+  ControlErrorContainerDirective,
+  ControlErrorsFormDirective,
+} from '@tft/form-validation-handler';
 import {
   ControlValue,
   createControlForType,
@@ -27,6 +32,7 @@ import { CrisprControlComponent } from '../utils/abstracts/crispr-control.abstra
 const defaultConfig: Partial<FormGroupListConfig> = {
   addButtonLabel: 'ADD ITEM',
   minListLength: 1,
+  doneItemLabel: 'Done',
 };
 
 @Component({
@@ -52,7 +58,41 @@ export class FormGroupListComponent
 {
   override defaultConfig = defaultConfig;
 
-  readonly selectedIndex = signal<number | null>(null);
+  /** The item picked for editing. By group, so it stays the same item when the items before it change. */
+  protected readonly openItem = signal<FormGroup | null>(null);
+
+  /** The index of the item picked for editing, or null when none is. */
+  readonly selectedIndex = computed(() => {
+    // the form array changes in place; the item values are set whenever its items do
+    this.itemValues();
+    const open = this.openItem();
+    const index = open ? this.itemGroups()?.indexOf(open) ?? -1 : -1;
+    return index < 0 ? null : index;
+  });
+
+  /** Whether items are only open when asked for. Closed items need a component to show them. */
+  protected readonly onDemand = computed(
+    () =>
+      this.config().itemEditing === 'onDemand' &&
+      !!this.config().displayItemComponent
+  );
+
+  /** Bumped on every event of the form array, which its items' status changes reach */
+  private readonly listEventCount = signal(0);
+
+  /** Whether Done, Add and the other items' Edit are disabled. Reactive, for the template. */
+  protected readonly actionsBlocked = computed(() => {
+    this.listEventCount();
+    this.itemValues();
+    return this.isBlocked();
+  });
+
+  /** The blank item of `displayInitialItem`, until a value fills it or the user opens or closes an item */
+  private initialItem: FormGroup | null = null;
+
+  private readonly formDirective = inject(ControlErrorsFormDirective, {
+    optional: true,
+  });
 
   /** The value each item's fields are loaded with. By item, as an item's index changes when one before it is deleted. */
   protected readonly itemValues = signal<ReadonlyMap<FormGroup, ControlValue>>(
@@ -67,6 +107,12 @@ export class FormGroupListComponent
   override ngOnInit() {
     super.ngOnInit();
     // TODO: this is required to ngFor of controls in template, must be a better way
+    this.openInvalidItemOnSubmit();
+  }
+
+  override refreshControlState() {
+    super.refreshControlState();
+    this.listEventCount.update((count) => count + 1);
   }
 
   /** Gives each item's fields their value. In a `<crispr-form>` the form has already built the items. */
@@ -80,6 +126,7 @@ export class FormGroupListComponent
         this.itemValues.set(
           new Map(formArray.controls.map((item, i) => [item, values[i]]))
         );
+        untracked(() => this.closeFilledInitialItem());
         return;
       }
       formArray.clear();
@@ -91,18 +138,21 @@ export class FormGroupListComponent
       this.config().displayInitialItem &&
       !formArray.length
     ) {
-      this.addGroup();
+      untracked(() => {
+        const item = this.addGroup();
+        if (this.onDemand()) {
+          this.openItem.set(item);
+          this.initialItem = item;
+        }
+      });
     }
   }
 
-  /** Takes over the items the form loaded, and keeps the selection on the same item when items before it changed. */
+  /** Takes over the items the form loaded, and clears the selection if the selected item is gone. */
   private followLoadedItems(formArray: FormArray<FormGroup>) {
     const previous = this.itemValues();
-    const selected = this.selectedIndex();
-    if (selected !== null) {
-      const index = formArray.controls.indexOf([...previous.keys()][selected]);
-      this.selectedIndex.set(index < 0 ? null : index);
-    }
+    const open = this.openItem();
+    if (open && !formArray.controls.includes(open)) this.openItem.set(null);
     // an item the user added has no loaded entry
     this.itemValues.set(
       new Map(
@@ -112,25 +162,58 @@ export class FormGroupListComponent
         ])
       )
     );
-  }
-
-  clickDelete(index: number) {
-    this.deleteGroup(index);
-    // keep the selection on the same item, or clear it if that item was deleted
-    const selected = this.selectedIndex();
-    if (selected !== null) {
-      if (index === selected) {
-        this.selectedIndex.set(null);
-      } else if (index < selected) {
-        this.selectedIndex.set(selected - 1);
-      }
+    if (this.initialItem && getLoadedEntry(this.initialItem) !== undefined) {
+      this.closeFilledInitialItem();
     }
   }
 
+  /** A value that fills the blank item makes it a loaded one, which starts closed unless the user has typed in it */
+  private closeFilledInitialItem() {
+    const item = this.initialItem;
+    this.initialItem = null;
+    if (item?.pristine && item === this.openItem()) this.openItem.set(null);
+  }
+
+  /** Whether the open item keeps the user from leaving it. Read from the control, so it is current in a handler. */
+  private isBlocked(): boolean {
+    const open = this.openItem();
+    if (!this.onDemand() || !open) return false;
+    const isListed = this.itemGroups()?.includes(open) ?? false;
+    return isListed && (open.invalid || open.pending);
+  }
+
+  private openInvalidItemOnSubmit() {
+    // a submit from before this list rendered is replayed during `subscribe`
+    let isReplay = true;
+    this.formDirective?.submit$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        // the form's own submit handler has run by now, so blurred and debounced values are in the controls
+        if (isReplay || !this.onDemand() || this.isBlocked()) return;
+        const invalid = this.itemGroups()?.find((item) => item.invalid);
+        if (invalid) this.openItem.set(invalid);
+      });
+    isReplay = false;
+  }
+
+  clickDelete(index: number) {
+    const isOpen = this.itemGroups()?.[index] === this.openItem();
+    this.deleteGroup(index);
+    if (isOpen) this.openItem.set(null);
+  }
+
   clickAdd() {
-    this.addGroup();
-    // with no item selected the last item, the new one, is the one open for editing
-    this.selectedIndex.set(null);
+    if (this.isBlocked()) return;
+    this.initialItem = null;
+    const item = this.addGroup();
+    // in 'always' mode, with no item selected the last item, the new one, is the one open for editing
+    this.openItem.set(this.onDemand() ? item : null);
+  }
+
+  clickDone() {
+    if (this.isBlocked()) return;
+    this.initialItem = null;
+    this.openItem.set(null);
   }
 
   addGroup(value: ControlValue = null) {
@@ -141,6 +224,7 @@ export class FormGroupListComponent
     ) as FormGroup;
     this.itemValues.update((values) => new Map(values).set(item, value));
     formArray.push(item);
+    return item;
   }
 
   deleteGroup(index: number) {
@@ -155,6 +239,8 @@ export class FormGroupListComponent
   }
 
   clickEditItem(index: number) {
-    this.selectedIndex.set(index);
+    if (this.isBlocked()) return;
+    this.initialItem = null;
+    this.openItem.set(this.itemGroups()?.[index] ?? null);
   }
 }

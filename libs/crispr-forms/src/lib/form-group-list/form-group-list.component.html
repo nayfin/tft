@@ -4,17 +4,22 @@
 
     <!-- Don't add trackBy function, it confuses the state of the array -->
     @for (itemControl of itemGroups(); track itemControl; let i = $index; let last = $last) {
-    @let open = !config().displayItemComponent || i === selectedIndex() || (last && selectedIndex() === null);
+    @let selected = openItem();
+    <!-- in 'always' mode with no item selected, or the selected one removed, the last item is the open one -->
+    @let open = !config().displayItemComponent || itemControl === selected ||
+      (!onDemand() && last && (!selected || !itemGroups()?.includes(selected)));
+    @let itemLabelBuilder = config().itemLabelBuilder;
+    @let itemLabel = itemLabelBuilder ? itemLabelBuilder(i) : 'Item ' + (i + 1);
+    @let minListLength = config().minListLength;
+    <!-- an unset minListLength never compared less than the item count -->
+    @let deletable = minListLength !== undefined && i + 1 > minListLength;
     @if (open) {
     <!-- TODO: use content projection to allow custom item label component -->
     <div class="item-header">
-      @let itemLabelBuilder = config().itemLabelBuilder;
-      @let minListLength = config().minListLength;
-      <span class="mat-h2"> {{ itemLabelBuilder ? itemLabelBuilder(i) : 'Item ' + (i + 1) }} </span>
-      <!-- an unset minListLength never compared less than the item count -->
-      @if (minListLength !== undefined && i + 1 > minListLength) {
-      <button mat-icon-button type="button">
-        <mat-icon (click)="clickDelete(i)">delete</mat-icon>
+      <span class="mat-h2"> {{ itemLabel }} </span>
+      @if (deletable) {
+      <button mat-icon-button type="button" [attr.aria-label]="'Delete ' + itemLabel" (click)="clickDelete(i)">
+        <mat-icon>delete</mat-icon>
       </button>
       }
     </div>
@@ -27,18 +32,38 @@
         [config]="field" [group]="itemControl" [testIdPrefix]="testId() + '[' + i + ']'" />
       }
     </div>
-    @if (!open) {
-    <div class="display-field-container" crisprDisplayField [component]="config().displayItemComponent"
-      [value]="itemControl.value" [index]="i">
-      <button mat-icon-button type="button" (click)="clickEditItem(i)">
-        <mat-icon>edit</mat-icon>
+    @if (open && onDemand()) {
+    <div class="item-footer">
+      <button mat-button type="button" class="done" [attr.aria-label]="config().doneItemLabel + ' ' + itemLabel"
+        [disabled]="actionsBlocked()" disabledInteractive (click)="clickDone()">
+        {{ config().doneItemLabel }}
       </button>
+    </div>
+    }
+    @if (!open) {
+    <!-- the display component is inserted beside the container, and the buttons are positioned, so the row holds their height -->
+    <div class="display-item-row">
+      <div class="display-field-container" crisprDisplayField [component]="config().displayItemComponent"
+        [value]="itemControl.value" [index]="i">
+        <div class="display-item-actions">
+          <button mat-icon-button type="button" [attr.aria-label]="'Edit ' + itemLabel" [disabled]="actionsBlocked()"
+            disabledInteractive (click)="clickEditItem(i)">
+            <mat-icon>edit</mat-icon>
+          </button>
+          @if (deletable) {
+          <button mat-icon-button type="button" [attr.aria-label]="'Delete ' + itemLabel" (click)="clickDelete(i)">
+            <mat-icon>delete</mat-icon>
+          </button>
+          }
+        </div>
+      </div>
     </div>
     }
     }
   </div>
   <div class="group-footer">
-    <button type="button" class="add" mat-raised-button [color]="config().addButtonColor" (click)="clickAdd()">
+    <button type="button" class="add" mat-raised-button [color]="config().addButtonColor"
+      [disabled]="actionsBlocked()" disabledInteractive (click)="clickAdd()">
       {{config().addItemLabel || config().addButtonLabel}}
     </button>
   </div>
