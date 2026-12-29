@@ -33,7 +33,7 @@ Import the standalone directives (e.g. `DraggableDirective`) into your component
   (dragEnd)="onDragEnd($event)">
 </div>
 ```
-Key inputs: `x`, `y`, `dragData`, `dragConfig` (raw interactjs options), `dragDisabled`, `showPlaceholder`, `dragRoot`, `dragZIndex`, `zIndex`, `interactableId`
+Key inputs: `x`, `y`, `dragData`, `dragConfig` (raw interactjs options), `dragDisabled`, `showPlaceholder`, `dragRoot`, `dragZIndex`, `zIndex`
 
 Key outputs: `dragStart`, `dragMove`, `dragEnd`, `dragInertiaStart` — all emit `TftDragEvent`
 

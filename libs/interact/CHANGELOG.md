@@ -11,6 +11,12 @@
 - `tftResizable`: `size` in resize events is no longer rounded and now includes the border. With `enableResizeDefault` set to `false` it is measured from the element as before.
 - `tftDraggable`: the `zIndex` input now takes effect.
 - `tftLasso`: a cancelled pointer no longer commits a selection.
+- `el` on the directives is a typed `ElementRef` instead of `any`.
+- `ArrayOfNPipe` returns `number[]` instead of `any`.
+
+### Deprecated
+- `getClosestMatchingAncestor`: use `element.closest()`. It will be removed in the next major version.
+- `tftResizable`: `dragRootEl` is unused and will be removed in the next major version.
 
 ### Fixed
 - `tftResizable`: an element positioned only by CSS `left`/`top` no longer jumps when resized from its left or top edge.

@@ -15,7 +15,6 @@ import { DragRootDirective } from './drag-root.directive';
 import { AccountForScaleDirective } from './account-for-scale.directive';
 import { AutoScrollDirective } from './auto-scroll.directive';
 
-/** @dynamic */
 @Directive({
   selector: '[tftDraggable]',
   standalone: true,
@@ -28,7 +27,7 @@ import { AutoScrollDirective } from './auto-scroll.directive';
 })
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterViewInit {
-  el = inject(ElementRef);
+  el = inject<ElementRef<HTMLElement>>(ElementRef);
   private interactService = inject(InteractService);
   private renderer = inject(Renderer2);
   private _viewContainerRef = inject(ViewContainerRef);
@@ -234,15 +233,15 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
             // bindings now instead of waiting for a CD pass that nothing would schedule without zone.js
             viewRef.detectChanges();
             this.previewViewRef = viewRef;
-            this.previewRef = getRootNode(viewRef, this._document);
+            this.previewRef = getRootNode(viewRef, this._document, this.renderer);
           } else {
-            this.previewRef = cloneElement(this.el.nativeElement);
+            this.previewRef = cloneElement(this.el.nativeElement, this.renderer);
           }
           this.addDragPropertiesToElement(this.previewRef);
           this.setDragStyles(this.previewRef);
 
           const dragRootEl = this.resolveDragRoot();
-          dragRootEl.prepend(this.previewRef);
+          this.renderer.insertBefore(dragRootEl, this.previewRef, dragRootEl.firstChild);
           const { x, y } = this.interactService.calculatePositionInElement(dragRootEl, nativeElement, this.scale());
           this.interactService.updatePosition(this.interactableId, this.registryId, { x, y }, this.previewRef);
           if (!this.showPlaceholder()) {

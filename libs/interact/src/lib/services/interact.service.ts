@@ -11,23 +11,16 @@ import {
 
 @Injectable({providedIn: 'root'})
 export class InteractService {
-  private rendererFactory = inject(RendererFactory2);
   rootConfig = inject(INTERACT_ROOT_CONFIG, { optional: true });
 
 
   private _interactableIndex = 0;
   private _dropzoneIndex = 0;
-  private renderer: Renderer2;
+  private renderer: Renderer2 = inject(RendererFactory2).createRenderer(null, null);
 
   // TODO: consider using Map here
   readonly dragRegistrySystem: { [key: string]: InteractableRegistry } = { };
-  private cssUnit = 'px'
-  constructor() {
-    const rootConfig = this.rootConfig;
-
-    this.renderer = this.rendererFactory.createRenderer(null, null);
-    this.cssUnit = rootConfig?.cssDimensionUnit || 'px';
-  }
+  private cssUnit: string = this.rootConfig?.cssDimensionUnit || 'px';
 
   addDeltaToPosition(delta: Delta, position: Position) {
     return {
@@ -212,7 +205,6 @@ export class InteractService {
       x: (dragRect.left - zoneRect.left) / divisor,
       y: (dragRect.top - zoneRect.top) / divisor
     };
-    // console.log({ y:position.y, drt:dragRect.top, zrt: zoneRect.top})
     return position;
   }
 }

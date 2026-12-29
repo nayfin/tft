@@ -12,13 +12,13 @@ export function autoScrollOptions(
   if (!dir) return {};
   const fromContainer = {
     ...dir.autoScrollConfig(),
-    container: dir.el.nativeElement as HTMLElement,
+    container: dir.el.nativeElement,
   };
   if (userOption === undefined) return { autoScroll: fromContainer };
-  // as interactjs reads them: a boolean is `enabled`, and an object turns it on unless it says otherwise
+  // as interactjs reads them: a boolean is `enabled`, null is off, and an object turns it on unless it says otherwise
   const own =
-    typeof userOption === 'boolean'
-      ? { enabled: userOption }
+    typeof userOption === 'boolean' || userOption === null
+      ? { enabled: !!userOption }
       : { ...userOption, enabled: userOption.enabled !== false };
   return { autoScroll: { ...fromContainer, ...own } };
 }

@@ -1,6 +1,7 @@
 import { DestroyRef, Directive, ElementRef, inject, input, Renderer2 } from '@angular/core';
 import { BehaviorSubject, Observable, Subject } from 'rxjs';
 import { scan, shareReplay } from 'rxjs/operators';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 interface ScrollObject { scrollTop: number, scrollLeft: number }
 
@@ -9,7 +10,7 @@ interface ScrollObject { scrollTop: number, scrollLeft: number }
   standalone: true,
 })
 export class AutoScrollDirective {
-  el = inject(ElementRef);
+  el = inject<ElementRef<HTMLElement>>(ElementRef);
 
   autoScrollConfig = input({
     margin: 50,
@@ -31,7 +32,7 @@ export class AutoScrollDirective {
 
   constructor() {
     const el = this.el;
-    const { scrollTop, scrollLeft } = (el.nativeElement as HTMLElement);
+    const { scrollTop, scrollLeft } = el.nativeElement;
     this.scrollSubject = new BehaviorSubject({ scrollTop, scrollLeft });
     this.scrollObserver = this.scrollSubject.pipe(
       scan((previous, current) => {
@@ -42,7 +43,7 @@ export class AutoScrollDirective {
       }),
       shareReplay(1),
     );
-    const subscription = this.scrollObserver.subscribe();
+    this.scrollObserver.pipe(takeUntilDestroyed()).subscribe();
 
     // not a host listener: that would run change detection on every scroll
     const unlisten = inject(Renderer2).listen(
@@ -52,9 +53,6 @@ export class AutoScrollDirective {
       (event: Event) => { this.scroll(event); },
       { passive: true }
     );
-    inject(DestroyRef).onDestroy(() => {
-      unlisten();
-      subscription.unsubscribe();
-    });
+    inject(DestroyRef).onDestroy(unlisten);
   }
 }

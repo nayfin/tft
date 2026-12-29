@@ -27,7 +27,6 @@ const LAYOUT_ROUNDING = 0.5;
 // Modifiers configured as resize options of their own, which interactjs applies when `modifiers` is empty
 const PER_OPTION_MODIFIERS = ['snap', 'snapSize', 'snapEdges', 'restrict', 'restrictEdges', 'restrictSize'];
 
-/** @dynamic */
 @Directive({
   selector: '[tftResizable]',
   standalone: true,
@@ -41,7 +40,7 @@ const PER_OPTION_MODIFIERS = ['snap', 'snapSize', 'snapEdges', 'restrict', 'rest
   },
 })
 export class ResizableDirective implements OnInit, OnDestroy {
-  el = inject(ElementRef);
+  el = inject<ElementRef<TftDragElement>>(ElementRef);
   private _document = inject<Document>(DOCUMENT);
   private interactService = inject(InteractService);
   private renderer = inject(Renderer2);
@@ -124,7 +123,7 @@ export class ResizableDirective implements OnInit, OnDestroy {
   );
 
   constructor() {
-    this.dragRootEl = (this.drag_root_dir?.el?.nativeElement as HTMLElement) || this._document.body;
+    this.dragRootEl = this.drag_root_dir?.el?.nativeElement || this._document.body;
 
     effect(() => {
       const config = this.resizeConfig();
@@ -209,7 +208,7 @@ export class ResizableDirective implements OnInit, OnDestroy {
   }
 
   mapResizeEvent(event: NgResizeEvent): TftResizeEvent {
-    const target = this.el.nativeElement as TftDragElement;
+    const target = this.el.nativeElement;
     const relatedTarget = this.draggable_dir?.dropzone_dir?.el.nativeElement;
     const scale = this.scale();
     const positionInDropTarget = target && relatedTarget
@@ -232,7 +231,7 @@ export class ResizableDirective implements OnInit, OnDestroy {
   }
 
   private captureBox() {
-    const element: TftDragElement = this.el.nativeElement;
+    const element = this.el.nativeElement;
     // read on every resize: a draggable on the same element moves the box in between
     const state = this.interactService.dragRegistrySystem[this.registryId]?.[this._interactableId];
     const size = state?.size$.value;
@@ -380,7 +379,7 @@ export class ResizableDirective implements OnInit, OnDestroy {
   // The position is written only once the resize moves it, so that resizing from the right or bottom
   // leaves a box positioned by CSS alone
   private applyBox(moved: boolean) {
-    const element: TftDragElement = this.el.nativeElement;
+    const element = this.el.nativeElement;
     const { x, y, width, height } = this.box;
     this.interactService.updateSize(
       this._interactableId,

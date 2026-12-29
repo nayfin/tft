@@ -11,7 +11,7 @@ import { Directive, ElementRef, inject, input } from '@angular/core';
   standalone: true,
 })
 export class AccountForScaleDirective {
-  el = inject(ElementRef);
+  el = inject<ElementRef<HTMLElement>>(ElementRef);
 
   scale = input(1);
 }

@@ -17,7 +17,7 @@ export type PositionOption = 'relative' | 'absolute' | 'fixed' | 'static' | 'sti
   },
 })
 export class DropzoneDirective implements OnInit, OnDestroy {
-  el = inject(ElementRef);
+  el = inject<ElementRef<HTMLElement>>(ElementRef);
   private renderer = inject(Renderer2);
   private interactService = inject(InteractService);
   private account_for_scale_dir = inject(AccountForScaleDirective, { optional: true });

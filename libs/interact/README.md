@@ -88,6 +88,7 @@ export class AppModule {}
 | `dragData` | `D` | — | Payload attached to drag events |
 | `dragDisabled` | `boolean` | `false` | Disables drag |
 | `dragZIndex` | `number` | `10000` | z-index while dragging |
+| `zIndex` | `number` | — | z-index at rest |
 | `dragConfig` | `DraggableOptions` | — | Raw interactjs config (inertia, modifiers, etc.) |
 | `showPlaceholder` | `boolean` | `false` | Keep original element visible while dragging |
 | `dragRoot` | `DragRootDirective` | — | Override drag root element |
@@ -350,7 +351,7 @@ TftDragEvent {
 TftDropEvent   // same shape as TftDragEvent
 
 TftResizeEvent {
-  interactEvent: NgResizeEvent;
+  interactEvent: ResizeEvent;
   resizeRef: ResizableDirective;
   dragRef?: DraggableDirective;
   dragOrigin?: DropzoneDirective;

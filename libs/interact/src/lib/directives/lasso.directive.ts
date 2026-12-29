@@ -3,7 +3,6 @@ import {
   DestroyRef,
   Directive,
   ElementRef,
-  HostListener,
   inject,
   input,
   output,
@@ -42,10 +41,14 @@ export interface LassoRect {
   host: {
     '[style.touch-action]': 'lassoDisabled() ? "auto" : "none"',
     '[style.font-size]': 'scale() + "px"',
+    '(pointerdown)': 'onPointerDown($event)',
+    '(pointerup)': 'onPointerUp($event)',
+    '(pointercancel)': 'onPointerCancel($event)',
+    '(click)': 'onClick($event)',
   },
 })
 export class LassoDirective {
-  private host = inject(ElementRef<HTMLElement>);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private renderer = inject(Renderer2);
 
   /** Scale factor applied to the host element — used to convert viewport px to container-local px. */
@@ -111,7 +114,6 @@ export class LassoDirective {
   // Event handling
   // -------------------------------------------------------------------------
 
-  @HostListener('pointerdown', ['$event'])
   onPointerDown(e: PointerEvent) {
     // the click to suppress would have arrived before any new press
     this._suppressNextClick = false;
@@ -136,7 +138,6 @@ export class LassoDirective {
     this._currentLocal.set(this.toLocal(e.clientX, e.clientY));
   }
 
-  @HostListener('pointerup', ['$event'])
   onPointerUp(e: PointerEvent) {
     if (!this.isLassoing() || e.pointerId !== this._activePointerId) return;
     const s = this._startVP!;
@@ -156,7 +157,6 @@ export class LassoDirective {
   }
 
   /** A cancelled pointer selects nothing, and no click follows it */
-  @HostListener('pointercancel', ['$event'])
   onPointerCancel(e: PointerEvent) {
     if (!this.isLassoing() || e.pointerId !== this._activePointerId) return;
     this.clearDrag();
@@ -189,7 +189,6 @@ export class LassoDirective {
   }
 
   /** Suppresses the click event that fires immediately after a real lasso drag ends. */
-  @HostListener('click', ['$event'])
   onClick(e: MouseEvent) {
     if (this._suppressNextClick) {
       this._suppressNextClick = false;

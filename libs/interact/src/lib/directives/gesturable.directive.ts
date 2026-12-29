@@ -3,20 +3,16 @@ import interact from 'interactjs';
 import { DraggableOptions, GesturableOptions, Interactable, GestureEvent } from '@interactjs/types/index';
 import { Observable } from 'rxjs';
 import { TftCoords, TftGestureEvent } from '../models';
-import { DraggableDirective } from '../directives';
+import { DraggableDirective } from './draggable.directive';
 import { releaseInteractable } from '../utils/interactable';
 
-/** @dynamic */
 @Directive({
   selector: '[tftGesturable]',
   standalone: true,
-  host: {
-    // '[style.touch-action]': 'gestureDisabled() ? "auto" : "none"',
-  },
 })
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export class GesturableDirective<D = any> implements OnInit, OnDestroy {
-  el = inject(ElementRef);
+  el = inject<ElementRef<HTMLElement>>(ElementRef);
   private draggable_dir = inject(DraggableDirective, { optional: true });
   private renderer = inject(Renderer2);
 

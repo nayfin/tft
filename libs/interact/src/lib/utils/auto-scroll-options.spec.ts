@@ -32,6 +32,17 @@ describe('autoScrollOptions', () => {
     });
   });
 
+  it('reads null as off', () => {
+    const enabledDir = {
+      ...dir,
+      autoScrollConfig: () => ({ ...config, enabled: true }),
+    } as typeof dir;
+
+    expect(autoScrollOptions(enabledDir, null)).toEqual({
+      autoScroll: { ...fromContainer, enabled: false },
+    });
+  });
+
   it('lets the element values win and turns auto scroll on', () => {
     expect(autoScrollOptions(dir, { speed: 900 })).toEqual({
       autoScroll: { ...fromContainer, speed: 900, enabled: true },

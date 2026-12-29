@@ -12,7 +12,7 @@ import { DestroyRef, Directive, ElementRef, inject, Renderer2 } from '@angular/c
   standalone: true,
 })
 export class DragRootDirective {
-  el = inject(ElementRef);
+  el = inject<ElementRef<HTMLElement>>(ElementRef);
   // This is used when passing a dragRoot as in input to a draggable element that not a child of that dragRoot
   // It allows the the interact service to check if the drag root has some scaling applied to it and account for it when the component is dragged
   account_for_scale_dir? = inject(AccountForScaleDirective, { optional: true, self: true });
