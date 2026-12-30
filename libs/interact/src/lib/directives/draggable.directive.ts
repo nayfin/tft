@@ -74,6 +74,8 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
   private scrollEventsSubscription: Subscription;
 
   private wroteZIndex = false;
+  // the drag `autoScroll` of a new interactable, to start from each time the config is applied
+  private autoScrollDefaults: Interactable['options']['drag']['autoScroll'];
   previewRef: TftDragElement;
   private previewViewRef?: EmbeddedViewRef<unknown>;
   private removePreviewTimeout?: ReturnType<typeof setTimeout>;
@@ -104,6 +106,8 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
     // read before the guard so that a first run without an interactable still tracks it
     this.auto_scroll_dir?.autoScrollConfig();
     if (!this.interactable) return;
+    // interactjs merges `autoScroll` into the one already set, so a dropped key would linger
+    this.interactable.options.drag.autoScroll = { ...this.autoScrollDefaults };
     this.setDragConfig(config, enabled);
   });
 
@@ -220,7 +224,9 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
 
   initiateDragEvents(dragConfig: Partial<Interact.OrBoolean<DraggableOptions>>, nativeElement: HTMLElement) {
     const enabled = !(this.disabled() || this.dragDisabled());
-    return interact(nativeElement).draggable(this.dragOptions(dragConfig, enabled))
+    const interactable = interact(nativeElement);
+    this.autoScrollDefaults = { ...interactable.options.drag.autoScroll };
+    return interactable.draggable(this.dragOptions(dragConfig, enabled))
       .on('dragstart', (event: NgDragEvent) => {
         const interaction = event.interaction;
         // the last drag's preview may still be waiting on its timeout

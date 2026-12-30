@@ -33,6 +33,16 @@ class ScrollerHostComponent {
 }
 
 @Component({
+  imports: [DraggableDirective, ResizableDirective],
+  template: `<div tftDraggable class="item" [dragConfig]="dragConfig()"></div>
+    <div tftResizable class="box" [resizeConfig]="resizeConfig()"></div>`,
+})
+class NoScrollerHostComponent {
+  readonly dragConfig = signal<object | undefined>(undefined);
+  readonly resizeConfig = signal<object | undefined>(undefined);
+}
+
+@Component({
   imports: [ResizableDirective],
   template: `<div tftResizable [resizeConfig]="resizeConfig()"></div>`,
 })
@@ -121,6 +131,22 @@ describe('auto scroll options', () => {
     expect(resize()).toMatchObject({ enabled: false, margin: 10 });
   });
 
+  it('drop the element keys the container does not set', async () => {
+    const { fixture, host, drag, resize } = await setup();
+    host.dragConfig.set({ autoScroll: { extra: 1 } });
+    host.resizeConfig.set({ autoScroll: { extra: 1 } });
+    await fixture.whenStable();
+
+    host.dragConfig.set(undefined);
+    host.resizeConfig.set({});
+    await fixture.whenStable();
+
+    for (const options of [drag(), resize()]) {
+      expect(options).not.toHaveProperty('extra');
+      expect(options).toMatchObject(scrollDefaults);
+    }
+  });
+
   it('return when the element config drops its own', async () => {
     const { fixture, host, drag } = await setup();
     host.dragConfig.set({ autoScroll: false });
@@ -130,6 +156,57 @@ describe('auto scroll options', () => {
     await fixture.whenStable();
 
     expect(drag()).toMatchObject({ enabled: true });
+  });
+});
+
+describe('auto scroll options without a scroll container', () => {
+  async function setup() {
+    const fixture = await create(NoScrollerHostComponent);
+    const draggable = get(fixture, '.item', DraggableDirective);
+    const resizable = get(fixture, '.box', ResizableDirective);
+    // copies, because interactjs writes into the object it already has
+    const read = () => ({
+      drag: { ...draggable.interactable.options.drag.autoScroll },
+      resize: { ...resizable.interactable.options.resize.autoScroll },
+    });
+    return {
+      read,
+      initial: read(),
+      async set(config: object | undefined) {
+        fixture.componentInstance.dragConfig.set(config);
+        fixture.componentInstance.resizeConfig.set(config);
+        await fixture.whenStable();
+      },
+    };
+  }
+
+  it.each([
+    ['another object', { autoScroll: { speed: 900 } }],
+    ['true', { autoScroll: true }],
+  ])('drop a key when autoScroll becomes %s', async (_, config) => {
+    const { read, initial, set } = await setup();
+    await set({ autoScroll: { speed: 900, margin: 10 } });
+
+    await set(config);
+
+    const { drag, resize } = read();
+    expect(drag).toMatchObject({ enabled: true, margin: initial.drag.margin });
+    expect(resize).toMatchObject({
+      enabled: true,
+      margin: initial.resize.margin,
+    });
+  });
+
+  it.each([
+    ['the config', undefined],
+    ['autoScroll', {}],
+  ])('return to the defaults when %s is dropped', async (_, config) => {
+    const { read, initial, set } = await setup();
+    await set({ autoScroll: { speed: 900, margin: 10 } });
+
+    await set(config);
+
+    expect(read()).toEqual(initial);
   });
 });
 

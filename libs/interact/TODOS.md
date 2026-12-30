@@ -24,11 +24,6 @@ Work deferred from the library audit of 2026-12-28. Notes are from reading the c
 - `tftDraggable` binds `[id]` to its generated `interactableId`, which overwrites an id the app put on the element. Apps may rely on the generated id, so changing this belongs in a major version.
 - With `tftDropzone` and a `gesturableId` on one element, both write the `id` (from reading, unverified).
 
-### A removed `autoScroll` option can linger (from reading, unverified)
-
-- **Where:** interactjs merges `autoScroll` into the options already set. A key dropped from `dragConfig.autoScroll` or `resizeConfig.autoScroll` stays unless the `tftAutoScroll` container's config sets it too.
-- **Likely fix:** reset it before applying, as the resizable's sync effect does for `edges`.
-
 ### Checked, no fix needed: directive import order
 
 `tftResizable` reads the draggable's id in `ngOnInit`, so listing `ResizableDirective` first in `imports` looked like it could split their state. It does not: `teardown.spec.ts` covers both orders. Why the draggable always initializes first was not investigated.
