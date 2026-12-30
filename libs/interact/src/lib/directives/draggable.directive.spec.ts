@@ -233,3 +233,41 @@ describe('DraggableDirective with two drag roots', () => {
     expect(ancestor.listener).toHaveBeenCalledTimes(1);
   });
 });
+
+@Component({
+  imports: [DraggableDirective, DragRootDirective],
+  template: `<div tftDragRoot #inputRoot="tftDragRoot"></div>
+    <div class="ancestor" tftDragRoot>
+      <div
+        tftDraggable
+        [dragRoot]="inputRoot"
+        [enableDragDefault]="false"
+      ></div>
+    </div>`,
+})
+class TwoRootsNoPreviewHostComponent {}
+
+describe('DraggableDirective with two drag roots and no preview', () => {
+  it('suppresses the click on the root the element stays in', async () => {
+    const fixture = TestBed.createComponent(TwoRootsNoPreviewHostComponent);
+    await fixture.whenStable();
+    const directive = fixture.debugElement
+      .query(By.directive(DraggableDirective))
+      .injector.get(DraggableDirective);
+    const target = directive.el.nativeElement;
+    const ancestor: HTMLElement =
+      fixture.nativeElement.querySelector('.ancestor');
+    const listener = jest.fn();
+    ancestor.addEventListener('click', listener);
+
+    directive.interactable.fire({
+      type: 'dragstart',
+      target,
+      interaction: { pointerIsDown: true },
+    } as never);
+    directive.interactable.fire({ type: 'dragend', target } as never);
+    target.click();
+
+    expect(listener).not.toHaveBeenCalled();
+  });
+});

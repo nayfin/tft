@@ -278,7 +278,11 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
         this.renderer.setStyle(this.el.nativeElement, 'display', '');
         // Prevents triggering a click event on the drag root when dropping
         // a drag element, which can deselect drag items 
-        (this.dragRoot() ?? this.drag_root_dir)?.suppressNextClick();
+        // With a preview that is the root it went in; without one the element stays under its ancestor
+        const root = this.enableDragDefault()
+          ? this.dragRoot() ?? this.drag_root_dir
+          : this.drag_root_dir ?? this.dragRoot();
+        root?.suppressNextClick();
         this.dragEnd.emit(mappedEvent);
         if (this.auto_scroll_dir) {
           this.scrollEventsSubscription.unsubscribe();
