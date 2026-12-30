@@ -29,7 +29,7 @@ export class TargetComponent {
   }
 
   puckEnterTarget(event: TftDropEvent) {
-    if(event.dragRef.disabled) return;
+    if(event.dragRef.dragDisabled()) return;
     this.puckEnter.emit();
   }
 

@@ -124,6 +124,8 @@ export class ResizableDirective implements OnInit, OnDestroy {
   private setsModifiers = false;
   // A full turn is no turn; this also treats a missing rotation as none
   private turned = computed(() => !!(this.rotation() % 360 || this.ancestorRotation() % 360));
+  // the resize `autoScroll` of a new interactable, to start from each time the config is applied
+  private autoScrollDefaults: Interactable['options']['resize']['autoScroll'];
   private interactableSubscription: Subscription;
   private scrollEventsSubscription: Subscription;
 
@@ -142,8 +144,9 @@ export class ResizableDirective implements OnInit, OnDestroy {
       this.turned();
       this.auto_scroll_dir?.autoScrollConfig();
       if (!this.interactable) return;
-      // interactjs merges `edges` into those already set, so a dropped edge would linger
+      // interactjs merges `edges` and `autoScroll` into those already set, so a dropped one would linger
       this.interactable.options.resize.edges = null;
+      this.interactable.options.resize.autoScroll = { ...this.autoScrollDefaults };
       this.interactable.resizable(this.resizeOptions(config));
     });
 
@@ -192,6 +195,7 @@ export class ResizableDirective implements OnInit, OnDestroy {
 
   initiateResizeEvents(resizeConfig: Partial<Interact.OrBoolean<ResizableOptions>>, nativeElement: TftDragElement) {
     const interactable = this.draggable_dir?.interactable || interact(nativeElement);
+    this.autoScrollDefaults = { ...interactable.options.resize.autoScroll };
     return interactable.resizable(this.resizeOptions(resizeConfig))
       .on('resizestart', (event: NgResizeEvent) => {
         this.activeEdges = event.edges as ActiveEdges;

@@ -18,36 +18,17 @@ Work deferred from the library audit of 2026-12-28. Notes are from reading the c
 - **Where:** interactjs measures the dragged source for these, and `tftDraggable` hides it (`display: none`) while its preview is dragged.
 - **Seen:** on the rotated dropzone demo at 0 degrees, `overlap: 'center'` and `overlap: 0.5` give no `dragEnter` or `dragDrop`. `showPlaceholder` keeps the source shown, but then it is the source's starting place that is tested.
 - **Turned zones:** `center` tests the preview there and works.
+- **Shuffleboard demo:** its targets (`overlap: 0.5`) never count or score; only the surrounding target zone receives the drop. With the targets set to `'pointer'` in the page, they count and score.
 
-### Reusing a dropzone id drops the old zone's state (unverified)
+### Drag distances may use the wrong drag root's scale (from reading, unverified)
 
-- **Where:** `InteractService.addRegistryToSystem` replaces any registry already stored under that id.
-- **Effect:** if two dropzones share an id, even briefly while one replaces the other, draggables in the first lose their position state and later updates to them are ignored.
-
-### `dropTarget` may point at a destroyed dropzone (unverified)
-
-- **Where:** `DropzoneDirective` sets `dropTarget` on the dragged element and clears it only on `dragleave`.
-- **Effect:** if the zone is destroyed while an item is over it, `dragend` may report a zone that no longer exists.
-
-### Auto-scroll moves a draggable that opted out (from reading)
-
-- **Where:** `DraggableDirective.subscribeToScrollEvents` does not check `enableDragDefault`. The resizable had the same bug with `enableResizeDefault`, now fixed.
+- **Where:** the draggable's `scale` reads the ancestor `tftDragRoot` before the `[dragRoot]` input, but the preview goes in the input root first.
+- **Effect:** if only one of the two is scaled and the draggable has no `tftAccountForScale` of its own, the preview may not follow the pointer.
 
 ### Directives compete for the element's `id`
 
 - `tftDraggable` binds `[id]` to its generated `interactableId`, which overwrites an id the app put on the element. Apps may rely on the generated id, so changing this belongs in a major version.
 - With `tftDropzone` and a `gesturableId` on one element, both write the `id` (from reading, unverified).
-
-### Click suppression may target the wrong drag root (from reading, unverified)
-
-- **Where:** `dragend` in `DraggableDirective` calls `suppressNextClick()` on `drag_root_dir ?? dragRoot()`, but the clone goes in the `[dragRoot]` input first and the ancestor second (`resolveDragRoot`).
-- **Effect:** with an ancestor `tftDragRoot` and a different `[dragRoot]`, the input root's `(click)` may fire after a drop.
-- **Likely fix:** use the same order in both. Test with two roots.
-
-### A removed `autoScroll` option can linger (from reading, unverified)
-
-- **Where:** interactjs merges `autoScroll` into the options already set. A key dropped from `dragConfig.autoScroll` or `resizeConfig.autoScroll` stays unless the `tftAutoScroll` container's config sets it too.
-- **Likely fix:** reset it before applying, as the resizable's sync effect does for `edges`.
 
 ### Checked, no fix needed: directive import order
 
@@ -56,7 +37,7 @@ Work deferred from the library audit of 2026-12-28. Notes are from reading the c
 ## Next major version (breaking)
 
 - **Remove `InteractModule` and `forRoot()`.** Deprecated in 21.2.0; replaced by standalone imports and `provideInteract()`. Also remove its spec and the README / `SKILL.md` sections.
-- **Remove the draggable's `disabled` input.** Replaced by `dragDisabled`; it still logs a warning. Uses: `syncDragConfig`, `ngOnInit`, `initiateDragEvents`. The shuffleboard demo's `target.component.ts` reads `event.dragRef.disabled` without calling it, which is always truthy because it is a signal, so its handler always returns early. Fix that too.
+- **Remove the draggable's `disabled` input.** Replaced by `dragDisabled`; it still logs a warning. Uses: `syncDragConfig`, `ngOnInit`, `initiateDragEvents`.
 - **Remove `getClosestMatchingAncestor`.** Unused here; use `element.closest()`.
 - **`dragRegistrySystem` to `Map`.** Public and mutable on `InteractService`; `resizable` reads it directly in `captureBox`. Make it private and add a read method.
 - **Stop storing directives on DOM elements.** `dragRef`, `dragOrigin`, `dropTarget` and `resizeRef` are set as element properties; a `WeakMap<Element, ...>` in the service would replace them. Breaking because `TftDragElement`, `TftResizeElement` and `interactEvent.target.dragRef` are public.
@@ -79,8 +60,11 @@ interactjs listeners are registered in the Angular zone, so pointer moves trigge
 
 ## Quality
 
+- **Documentation unit tests do not run.** `nx test documentation` fails all 48 suites with 0 tests (an esbuild invariant error in test setup), and CI excludes the project.
+- **Shuffleboard state outlives the page.** `game` is the module-level `initialGameState`, mutated in place, so puck positions and scores survive leaving the demo while the turn count restarts (from reading).
+- **Shuffleboard preview jumps.** At drag start the puck preview appears 24px above the puck: `tft-board` lacks `position: relative`, so the preview is positioned against `mat-sidenav-content`.
 - **Strict TypeScript.** Only the Angular template options are strict in `libs/interact/tsconfig.json`; `strict` is off. Expect most errors around `null` initial values in `models/interact.ts`, late-initialized fields, and optional `inject()` results. Enable `strictNullChecks` first.
 - **SSR (unverified).** Directives call `interact(element)` in `ngOnInit`, and `AutoScrollDirective` reads scroll offsets in its constructor. Both would run on a server. Test with a server-rendered page, then consider `afterNextRender`; that delays `interactable`, which `resizable` and `gesturable` read from the draggable during init.
 - **Landscaping e2e.** It is the only demo combining drag, resize, dropzone, auto-scroll, scale and gestures, and has no e2e spec.
 - **Auto-scroll e2e.** No interact e2e spec covers `tftAutoScroll`.
-- **Demo cleanup.** The older demos under `apps/documentation/src/app/interact-demo/` (landscaping, shuffleboard) were not audited. `game.component.ts` assigns `event.dragRef.x` and `.y`, which are signals, without calling them, so it stores the signal instead of the number.
+- **Demo cleanup.** The older demos under `apps/documentation/src/app/interact-demo/` (landscaping, shuffleboard) were not audited.

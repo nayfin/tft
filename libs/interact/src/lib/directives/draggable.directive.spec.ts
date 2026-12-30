@@ -1,8 +1,11 @@
-import { Component, signal } from '@angular/core';
+import { Component, ElementRef, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { Subject } from 'rxjs';
 import { TftResizeEvent } from '../models';
+import { AutoScrollDirective } from './auto-scroll.directive';
 import { DragPreviewDirective } from './drag-preview.directive';
+import { DragRootDirective } from './drag-root.directive';
 import { DraggableDirective } from './draggable.directive';
 import { DropzoneDirective } from './dropzone.directive';
 import { ResizableDirective } from './resizable.directive';
@@ -119,5 +122,152 @@ describe('DraggableDirective with a turned element', () => {
     } as never);
 
     expect(event.positionInDropTarget).toEqual({ x: 140, y: 100 });
+  });
+});
+
+class FakeAutoScroll {
+  readonly scrollDeltaObserver = new Subject<{
+    scrollLeft: number;
+    scrollTop: number;
+  }>();
+  readonly el = new ElementRef(document.createElement('div'));
+  readonly autoScrollConfig = () => ({ enabled: true });
+}
+
+@Component({
+  imports: [DraggableDirective],
+  providers: [{ provide: AutoScrollDirective, useClass: FakeAutoScroll }],
+  template: `<div>
+    <div
+      tftDraggable
+      [enableDragDefault]="applyDrag()"
+      style="left: 40px; top: 30px"
+    ></div>
+  </div>`,
+})
+class AutoScrollHostComponent {
+  readonly applyDrag = signal(true);
+}
+
+describe('DraggableDirective while auto scrolling', () => {
+  async function scrollDuringDrag(applyDrag: boolean) {
+    const fixture = TestBed.createComponent(AutoScrollHostComponent);
+    fixture.componentInstance.applyDrag.set(applyDrag);
+    await fixture.whenStable();
+    const directive = fixture.debugElement
+      .query(By.directive(DraggableDirective))
+      .injector.get(DraggableDirective);
+    const element = directive.el.nativeElement;
+    // the provider is on the host component, where the directive looks for it
+    const autoScroll = fixture.debugElement.injector.get(
+      AutoScrollDirective
+    ) as unknown as FakeAutoScroll;
+
+    directive.interactable.fire({
+      type: 'dragstart',
+      target: element,
+      interaction: { pointerIsDown: true },
+    } as never);
+    // the element itself is what moves when the default is off
+    const dragged = directive.previewRef;
+    const before = { left: dragged.style.left, top: dragged.style.top };
+    autoScroll.scrollDeltaObserver.next({ scrollLeft: 5, scrollTop: 10 });
+    const after = { left: dragged.style.left, top: dragged.style.top };
+    directive.interactable.fire({ type: 'dragend', target: element } as never);
+
+    return { before, after };
+  }
+
+  it('moves the preview along with the scroll', async () => {
+    const { before, after } = await scrollDuringDrag(true);
+
+    expect(after).not.toEqual(before);
+  });
+
+  it('leaves the element alone when the app applies the drag', async () => {
+    const { before, after } = await scrollDuringDrag(false);
+
+    expect(before).toEqual({ left: '40px', top: '30px' });
+    expect(after).toEqual(before);
+  });
+});
+
+@Component({
+  imports: [DraggableDirective, DragRootDirective],
+  template: `<div class="input" tftDragRoot #inputRoot="tftDragRoot"></div>
+    <div class="ancestor" tftDragRoot>
+      <div tftDraggable [dragRoot]="inputRoot"></div>
+    </div>`,
+})
+class TwoRootsHostComponent {}
+
+describe('DraggableDirective with two drag roots', () => {
+  it('suppresses the click on the root that held the preview', async () => {
+    const fixture = TestBed.createComponent(TwoRootsHostComponent);
+    await fixture.whenStable();
+    const directive = fixture.debugElement
+      .query(By.directive(DraggableDirective))
+      .injector.get(DraggableDirective);
+    const target = directive.el.nativeElement;
+    const clicks = (selector: string) => {
+      const root: HTMLElement = fixture.nativeElement.querySelector(selector);
+      const listener = jest.fn();
+      root.addEventListener('click', listener);
+      return { root, listener };
+    };
+    const input = clicks('.input');
+    const ancestor = clicks('.ancestor');
+
+    directive.interactable.fire({
+      type: 'dragstart',
+      target,
+      interaction: { pointerIsDown: true },
+    } as never);
+    expect(directive.previewRef.parentElement).toBe(input.root);
+    directive.interactable.fire({ type: 'dragend', target } as never);
+
+    input.root.click();
+    ancestor.root.click();
+
+    expect(input.listener).not.toHaveBeenCalled();
+    expect(ancestor.listener).toHaveBeenCalledTimes(1);
+  });
+});
+
+@Component({
+  imports: [DraggableDirective, DragRootDirective],
+  template: `<div tftDragRoot #inputRoot="tftDragRoot"></div>
+    <div class="ancestor" tftDragRoot>
+      <div
+        tftDraggable
+        [dragRoot]="inputRoot"
+        [enableDragDefault]="false"
+      ></div>
+    </div>`,
+})
+class TwoRootsNoPreviewHostComponent {}
+
+describe('DraggableDirective with two drag roots and no preview', () => {
+  it('suppresses the click on the root the element stays in', async () => {
+    const fixture = TestBed.createComponent(TwoRootsNoPreviewHostComponent);
+    await fixture.whenStable();
+    const directive = fixture.debugElement
+      .query(By.directive(DraggableDirective))
+      .injector.get(DraggableDirective);
+    const target = directive.el.nativeElement;
+    const ancestor: HTMLElement =
+      fixture.nativeElement.querySelector('.ancestor');
+    const listener = jest.fn();
+    ancestor.addEventListener('click', listener);
+
+    directive.interactable.fire({
+      type: 'dragstart',
+      target,
+      interaction: { pointerIsDown: true },
+    } as never);
+    directive.interactable.fire({ type: 'dragend', target } as never);
+    target.click();
+
+    expect(listener).not.toHaveBeenCalled();
   });
 });

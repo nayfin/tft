@@ -1,6 +1,6 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { TftDropEvent, DragRootDirective, DropzoneDirective } from '@tft/interact';
+import { TftDropEvent, DragRootDirective, DropzoneDirective, InteractService } from '@tft/interact';
 import { initialGameState } from './consts';
 import { Team } from '../../models/shuffleboard.model'
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -21,6 +21,7 @@ import { JsonPipe, KeyValuePipe } from '@angular/common';
     imports: [ScoreboardComponent, ReactiveFormsModule, BoardComponent, DragRootDirective, PuckComponent, PlayerZoneComponent, DropzoneDirective, TrayComponent, TargetZoneComponent, TargetComponent, JsonPipe, KeyValuePipe]
 })
 export class GameComponent {
+  private readonly interactService = inject(InteractService);
   moves = 0;
   team = Team;
   readonly whosTurn = signal<Team>(Team.RED);
@@ -55,8 +56,11 @@ export class GameComponent {
 
   updateLocation(event: TftDropEvent, key: string) {
     const team = event.dragRef.dragData().team;
-    this.game[team].pucks[key].location.x = event.dragRef.x;
-    this.game[team].pucks[key].location.y = event.dragRef.y;
+    const { el, previewRef } = event.dragRef;
+    // the puck's `left` / `top` are relative to its host; the preview is what was dropped
+    const { x, y } = this.interactService.calculatePositionInElement(el.nativeElement.parentElement, previewRef);
+    this.game[team].pucks[key].location.x = x;
+    this.game[team].pucks[key].location.y = y;
   }
 
   updateTargetState(index:number, state: 'enter' | 'leave') {

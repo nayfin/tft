@@ -47,6 +47,10 @@ export class DropzoneDirective implements OnInit, OnDestroy {
 
   scale = computed(() => this.account_for_scale_dir?.scale());
 
+  /** Items that may have this zone as their `dropTarget` */
+  private readonly enteredItems = new Set<TftDragElement>();
+  private destroyed = false;
+
   ngOnInit() {
     zoneRotations.set(this.el.nativeElement, () => this.zoneRotation());
     this.dropzone = this.connectDropzoneEvents(this.el.nativeElement, this.dropzoneConfig());
@@ -55,6 +59,10 @@ export class DropzoneDirective implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    // interactjs keeps testing the zone until a running drag ends, see `checkDrop`
+    this.destroyed = true;
+    this.enteredItems.forEach((item) => this.clearDropTarget(item));
+    this.enteredItems.clear();
     zoneRotations.delete(this.el.nativeElement);
     releaseInteractable(this.dropzone, this.el.nativeElement);
     this.interactService.removeRegistry(this._registeredId(), this.registry);
@@ -78,17 +86,29 @@ export class DropzoneDirective implements OnInit, OnDestroy {
       })
       .on('dragenter', (event: NgDropEvent) => {
         this.renderer.setProperty(event.relatedTarget, 'dropTarget', this);
+        // an item removed while in the zone gets no `dragleave`
+        this.enteredItems.forEach((item) => {
+          if (!item.isConnected) this.enteredItems.delete(item);
+        });
+        this.enteredItems.add(event.relatedTarget as TftDragElement);
         this.dragEnter.emit(this.mapDropzoneEvent(event));
       })
       .on('dragleave', (event: NgDropEvent) => {
-        if (event.relatedTarget.dropTarget === this) {
-          this.renderer.setProperty(event.relatedTarget, 'dropTarget', null);
-        }
+        // the zone's outputs can no longer emit
+        if (this.destroyed) return;
+        this.clearDropTarget(event.relatedTarget as TftDragElement);
+        this.enteredItems.delete(event.relatedTarget as TftDragElement);
         this.dragLeave.emit(this.mapDropzoneEvent(event));
       })
       .on('drop', (event: NgDropEvent) => {
         this.dragDrop.emit(this.mapDropzoneEvent(event));
       });
+  }
+
+  private clearDropTarget(item: TftDragElement) {
+    if (item.dropTarget === this) {
+      this.renderer.setProperty(item, 'dropTarget', null);
+    }
   }
 
   /** The config with our drop checker in place of the app's, which the checker calls */
@@ -109,6 +129,7 @@ export class DropzoneDirective implements OnInit, OnDestroy {
     draggable,
     draggableElement
   ) => {
+    if (this.destroyed) return false;
     const result =
       this.turnedDropCheck(dragEvent, dropzone, dropElement, draggableElement) ??
       dropped;
