@@ -46,6 +46,36 @@ const defaultConfig: Partial<FormGroupListConfig> = {
 const focusable =
   'input, textarea, select, button, a[href], [tabindex], [contenteditable="true"]';
 
+/** Marks the lists that opened an item on the last submit, so that only the first of them takes focus */
+const submitClaim = 'data-crispr-submit-focus';
+
+/** What has focus, as seen from the element's root (a shadow root, or the document) and from the document */
+function activeElements(element: HTMLElement) {
+  const root = element.getRootNode() as Document | ShadowRoot;
+  return { inRoot: root.activeElement, inDocument: document.activeElement };
+}
+
+/** Whether the element or one around it is hidden, as the fields of a closed item are */
+function isHidden(element: HTMLElement): boolean {
+  for (
+    let node: HTMLElement | null = element;
+    node;
+    node = node.parentElement
+  ) {
+    if (node.style.display === 'none') return true;
+  }
+  return false;
+}
+
+interface PendingFocus {
+  item: FormGroup;
+  /** The item's first field, or its row's Edit */
+  target: 'field' | 'edit';
+  fromSubmit: boolean;
+  /** What had focus when the move was requested */
+  from: ReturnType<typeof activeElements>;
+}
+
 @Component({
   selector: 'crispr-form-group-list',
   templateUrl: './form-group-list.component.html',
@@ -118,9 +148,11 @@ export class FormGroupListComponent
     viewChildren<ElementRef<HTMLElement>>('itemFields');
   private readonly fields = viewChildren(CrisprFieldDirective);
 
-  /** Where focus goes once it has rendered: an item's first field, or its row's Edit */
-  private pendingFocus: { item: FormGroup; target: 'field' | 'edit' } | null =
-    null;
+  /** Where focus goes once it has rendered */
+  private pendingFocus: PendingFocus | null = null;
+
+  private readonly host =
+    inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   private readonly formDirective = inject(ControlErrorsFormDirective, {
     optional: true,
@@ -166,9 +198,11 @@ export class FormGroupListComponent
         untracked(() => this.closeFilledInitialItem());
         return;
       }
+      const picked = untracked(() => this.takePickedIndex(formArray));
       formArray.clear();
       this.itemValues.set(new Map());
       values.forEach((value) => this.addGroup(value));
+      this.openItem.set(formArray.controls[picked] ?? null);
     }
     if (
       !(values?.length > 0) &&
@@ -211,6 +245,17 @@ export class FormGroupListComponent
     if (item?.pristine && item === this.openItem()) this.openItem.set(null);
   }
 
+  /**
+   * The index of the picked item, to pick again once the items are rebuilt, or -1. The untouched blank item of
+   * `displayInitialItem` is replaced by the value, not picked again.
+   */
+  private takePickedIndex(formArray: FormArray<FormGroup>): number {
+    const open = this.openItem();
+    const isBlank = open === this.initialItem && !!open?.pristine;
+    this.initialItem = null;
+    return open && !isBlank ? formArray.controls.indexOf(open) : -1;
+  }
+
   /** Whether the open item keeps the user from leaving it. Read from the control, so it is current in a handler. */
   private isBlocked(): boolean {
     const open = this.openItem();
@@ -226,16 +271,30 @@ export class FormGroupListComponent
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         // the form's own submit handler has run by now, so blurred and debounced values are in the controls
-        if (isReplay || !this.onDemand() || this.isBlocked()) return;
-        const invalid = this.itemGroups()?.find((item) => item.invalid);
+        if (isReplay) return;
+        const invalid =
+          this.onDemand() && !this.isBlocked()
+            ? this.itemGroups()?.find((item) => item.invalid)
+            : undefined;
+        this.host.toggleAttribute(submitClaim, !!invalid);
         if (!invalid) return;
         this.openItem.set(invalid);
-        this.pendingFocus = { item: invalid, target: 'field' };
+        this.requestFocus(invalid, 'field', true);
       });
     isReplay = false;
   }
 
+  private requestFocus(
+    item: FormGroup,
+    target: PendingFocus['target'],
+    fromSubmit = false
+  ) {
+    const from = activeElements(this.host);
+    this.pendingFocus = { item, target, fromSubmit, from };
+  }
+
   clickDelete(index: number) {
+    if (this.control()?.disabled) return;
     const isOpen = this.itemGroups()?.[index] === this.openItem();
     this.deleteGroup(index);
     if (isOpen) this.openItem.set(null);
@@ -244,12 +303,12 @@ export class FormGroupListComponent
   }
 
   clickAdd() {
-    if (this.isBlocked()) return;
+    if (this.control()?.disabled || this.isBlocked()) return;
     this.initialItem = null;
     const item = this.addGroup();
     // in 'always' mode, with no item selected the last item, the new one, is the one open for editing
     this.openItem.set(this.onDemand() ? item : null);
-    this.pendingFocus = { item, target: 'field' };
+    this.requestFocus(item, 'field');
   }
 
   clickDone() {
@@ -257,7 +316,7 @@ export class FormGroupListComponent
     this.initialItem = null;
     const item = this.openItem();
     this.openItem.set(null);
-    this.pendingFocus = item && { item, target: 'edit' };
+    if (item) this.requestFocus(item, 'edit');
   }
 
   addGroup(value: ControlValue = null) {
@@ -287,7 +346,7 @@ export class FormGroupListComponent
     this.initialItem = null;
     const item = this.itemGroups()?.[index] ?? null;
     this.openItem.set(item);
-    this.pendingFocus = item && { item, target: 'field' };
+    if (item) this.requestFocus(item, 'field');
   }
 
   private applyPendingFocus() {
@@ -295,7 +354,7 @@ export class FormGroupListComponent
     if (!pending) return;
     const index = this.itemGroups()?.indexOf(pending.item) ?? -1;
     const container = this.itemContainers()[index]?.nativeElement;
-    if (!container) {
+    if (!container || this.hasFocusMoved(pending.from)) {
       this.pendingFocus = null;
       return;
     }
@@ -313,6 +372,7 @@ export class FormGroupListComponent
     );
     if (!itemFields.every((field) => field.isLoaded())) return;
     this.pendingFocus = null;
+    if (pending.fromSubmit && !this.isFirstToClaimSubmit()) return;
     for (const element of Array.from(
       container.querySelectorAll<HTMLElement>(focusable)
     )) {
@@ -322,5 +382,25 @@ export class FormGroupListComponent
       const root = element.getRootNode() as Document | ShadowRoot;
       if (root.activeElement === element) return;
     }
+  }
+
+  /** Whether something else has been focused since: not nothing, and not what had focus then */
+  private hasFocusMoved(from: PendingFocus['from']): boolean {
+    const now = activeElements(this.host);
+    const isElsewhere = (element: Element | null, before: Element | null) =>
+      !!element && element !== document.body && element !== before;
+    return (
+      isElsewhere(now.inRoot, from.inRoot) ||
+      isElsewhere(now.inDocument, from.inDocument)
+    );
+  }
+
+  /** Whether this is the first list on the page, of those showing that opened an item on this submit */
+  private isFirstToClaimSubmit(): boolean {
+    const claimants = this.formDirective?.element.querySelectorAll<HTMLElement>(
+      `[${submitClaim}]`
+    );
+    const first = Array.from(claimants ?? []).find((list) => !isHidden(list));
+    return !first || first === this.host;
   }
 }

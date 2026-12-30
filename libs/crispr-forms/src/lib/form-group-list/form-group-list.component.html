@@ -12,7 +12,7 @@
     @let itemLabel = itemLabelBuilder ? itemLabelBuilder(i) : 'Item ' + (i + 1);
     @let minListLength = config().minListLength;
     <!-- an unset minListLength never compared less than the item count -->
-    @let deletable = minListLength !== undefined && i + 1 > minListLength;
+    @let deletable = controlEnabled() && minListLength !== undefined && i + 1 > minListLength;
     @if (open) {
     <!-- TODO: use content projection to allow custom item label component -->
     <div class="item-header">
@@ -66,12 +66,12 @@
     @let addIcon = config().addButtonIcon;
     @if (config().addButtonType === 'icon' && addIcon) {
     <button #addButton type="button" class="add" matIconButton [color]="config().addButtonColor"
-      [attr.aria-label]="addLabel" [disabled]="actionsBlocked()" disabledInteractive (click)="clickAdd()">
+      [attr.aria-label]="addLabel" [disabled]="actionsBlocked() || !controlEnabled()" disabledInteractive (click)="clickAdd()">
       <mat-icon>{{ addIcon }}</mat-icon>
     </button>
     } @else {
     <button #addButton type="button" class="add" [matButton]="addButtonAppearance()" [color]="config().addButtonColor"
-      [disabled]="actionsBlocked()" disabledInteractive (click)="clickAdd()">
+      [disabled]="actionsBlocked() || !controlEnabled()" disabledInteractive (click)="clickAdd()">
       <!-- on one line: with preserveWhitespaces, text around the icon keeps it out of the button's icon slot -->
       @if (addIcon) {<mat-icon>{{ addIcon }}</mat-icon>}
       {{ addLabel }}

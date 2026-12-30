@@ -303,6 +303,56 @@ describe('FormGroupListComponent item buttons', () => {
     ]);
   });
 
+  describe('a value of another length, without a crispr-form', () => {
+    async function setNames(...names: string[]) {
+      fixture.componentRef.setInput(
+        'value',
+        names.map((name) => ({ name }))
+      );
+      await fixture.whenStable();
+    }
+
+    describe.each(['always', 'onDemand'] as const)(
+      "with itemEditing '%s'",
+      (itemEditing) => {
+        it('keeps the picked index picked', async () => {
+          await createList({ itemEditing });
+          component.clickEditItem(1);
+          await fixture.whenStable();
+
+          await setNames('w', 'x', 'y', 'z');
+
+          expect(component.selectedIndex()).toBe(1);
+          expect(names('.item-header')).toEqual(['Delete Item 2']);
+        });
+
+        it('picks none when the index is gone', async () => {
+          await createList({ itemEditing });
+          component.clickEditItem(2);
+          await fixture.whenStable();
+
+          await setNames('x', 'y');
+
+          expect(component.selectedIndex()).toBeNull();
+        });
+      }
+    );
+
+    it('closes the untouched blank item that the value replaces', async () => {
+      await createList({ itemEditing: 'onDemand', displayInitialItem: true });
+      await setNames();
+      (group.get('items') as FormArray).clear();
+      // an empty value adds the blank item
+      fixture.componentRef.setInput('value', null);
+      await fixture.whenStable();
+      expect(component.selectedIndex()).toBe(0);
+
+      await setNames('x', 'y');
+
+      expect(component.selectedIndex()).toBeNull();
+    });
+  });
+
   describe('Add button', () => {
     const addButton = () =>
       query<HTMLButtonElement>(fixture.nativeElement, '.add');

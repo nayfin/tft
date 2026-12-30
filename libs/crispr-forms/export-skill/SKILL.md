@@ -401,6 +401,7 @@ A `GROUP_LIST` repeats a sub group (`itemConfig`). With a `displayItemComponent`
 - **`itemEditing`**: `'always'` (default) keeps one item open at all times, the last one unless another is picked with Edit. `'onDemand'` starts loaded items closed and opens one at a time, with a Done button (`doneButtonLabel`) that closes it. An added item, and the blank one of `displayInitialItem`, start open. Without a `displayItemComponent`, every item stays open.
 - **While the open item is invalid or pending** (`'onDemand'`), Done, Add and the other rows' Edit are disabled. Delete always works. A submit opens the first invalid item when the open one is valid or none is open.
 - **`minListLength`** (default `1`) is positional: the first N items get no Delete button.
+- **A disabled list** (its control, or the whole form) has no Delete buttons, and Add is disabled.
 - **The list is matched to `[value]` by position**, as items have no id.
 - **Focus** moves to an opened item's first field, to the row's Edit on Done, and to Add after a delete.
 - **Add button**: `addButtonType`, `addButtonIcon`, `addButtonAlign` and `addButtonColor`. With `'icon'` and an icon, the label is the button's accessible name.

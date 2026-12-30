@@ -591,6 +591,294 @@ describe('FormGroupListComponent with itemEditing onDemand', () => {
       });
     });
   });
+
+  describe('while the list is disabled', () => {
+    const deleteButtons = () =>
+      root().querySelectorAll('button[aria-label^="Delete"]');
+
+    async function disable(control: AbstractControl) {
+      control.disable();
+      await settle();
+    }
+
+    it.each([
+      ['the list', () => items()],
+      ['the form', () => form()],
+    ])(
+      'hides Delete and disables Add while %s is disabled, until enabled',
+      async (_, target) => {
+        await load('a', 'b');
+        await press('Edit Item 1');
+
+        await disable(target());
+
+        expect(deleteButtons()).toHaveLength(0);
+        expect(isDisabled(addButton())).toBe(true);
+        expect(addButton().disabled).toBe(false);
+        expect(button('Done Item 1')).not.toBeNull();
+        expect(button('Edit Item 2')).not.toBeNull();
+
+        target().enable();
+        await settle();
+
+        expect(deleteButtons()).toHaveLength(2);
+        expect(isDisabled(addButton())).toBe(false);
+      }
+    );
+
+    it('starts that way for a list that is already disabled', async () => {
+      await create([listConfig({ itemEditing: 'always' })], {
+        items: [{ name: 'a' }, { name: 'b' }],
+      });
+      await disable(items());
+
+      expect(deleteButtons()).toHaveLength(0);
+      expect(isDisabled(addButton())).toBe(true);
+    });
+
+    it('disables an icon Add button too', async () => {
+      await create([
+        listConfig({ addButtonType: 'icon', addButtonIcon: 'add' }),
+      ]);
+
+      await disable(items());
+
+      expect(isDisabled(addButton())).toBe(true);
+    });
+
+    it('adds nothing on a click on Add', async () => {
+      await load('a');
+      await disable(items());
+
+      await add();
+
+      expect(items()).toHaveLength(1);
+      expect(items().disabled).toBe(true);
+    });
+
+    it('deletes nothing when disabled without an event', async () => {
+      await load('a', 'b');
+      items().disable({ emitEvent: false });
+
+      await press('Delete Item 1');
+
+      expect(items()).toHaveLength(2);
+    });
+
+    it('leaves a list with one disabled item as it was', async () => {
+      await load('a', 'b');
+
+      await disable(items().at(0));
+
+      expect(deleteButtons()).toHaveLength(2);
+      expect(isDisabled(addButton())).toBe(false);
+    });
+  });
+
+  describe('several lists on one form', () => {
+    const list = (controlName: string, type = ControlType.INPUT) =>
+      listConfig({
+        controlName,
+        itemLabelBuilder: (i) => `${controlName} ${i + 1}`,
+        itemConfig: {
+          controlType: ControlType.SUB_GROUP,
+          controlName: 'item',
+          fields: [{ ...nameField, controlType: type } as AnyFieldConfig],
+        },
+      });
+    const value = (first: string, second: string) => ({
+      first: [{ name: first }],
+      second: [{ name: second }],
+    });
+    const fieldOf = (index: number) =>
+      root()
+        .querySelectorAll('crispr-form-group-list')
+        [index].querySelector('input, textarea');
+
+    async function submit() {
+      fixture.componentInstance.triggerSubmit();
+      await settle();
+    }
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('opens an item in each and focuses the first list', async () => {
+      await create([list('first'), list('second')], value('', ''));
+
+      await submit();
+
+      expect(openItems()).toEqual(['first 1', 'second 1']);
+      expect(document.activeElement).toBe(fieldOf(0));
+    });
+
+    it('focuses the first list when it renders last', async () => {
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const loadTextarea = FIELD_COMPONENTS.textarea;
+      jest.spyOn(FIELD_COMPONENTS, 'textarea').mockImplementation((async () => {
+        await gate;
+        return loadTextarea();
+      }) as never);
+      await create(
+        [list('first', ControlType.TEXTAREA), list('second')],
+        value('', '')
+      );
+
+      await submit();
+      expect(document.activeElement).toBe(document.body);
+
+      release();
+      await settle();
+      expect(document.activeElement).toBe(fieldOf(0));
+    });
+
+    it('focuses the second list once the first has nothing to open', async () => {
+      await create([list('first'), list('second')], value('', ''));
+      await submit();
+      getControl(form(), ['first', 0, 'name']).setValue('a');
+      await press('Done first 1');
+      const second = getControl(form(), ['second', 0, 'name']);
+      second.setValue('a');
+      await settle();
+      await press('Done second 1');
+      second.setValue('');
+      await settle();
+
+      await submit();
+
+      expect(document.activeElement).toBe(fieldOf(1));
+    });
+
+    it('passes over a list that is in a closed item', async () => {
+      const outer = listConfig({
+        controlName: 'outer',
+        itemLabelBuilder: (i) => `outer ${i + 1}`,
+        itemConfig: {
+          controlType: ControlType.SUB_GROUP,
+          controlName: 'item',
+          fields: [list('first')],
+        },
+      });
+      await create([outer], {
+        outer: [{ first: [{ name: '' }] }, { first: [{ name: '' }] }],
+      });
+      await press('Edit outer 2');
+
+      await submit();
+
+      const inner = root().querySelectorAll(
+        'crispr-form-group-list crispr-form-group-list'
+      );
+      expect(document.activeElement).toBe(inner[1].querySelector('input'));
+    });
+  });
+
+  describe('when focus moves while the fields load', () => {
+    let release: () => void;
+    let other: HTMLInputElement;
+
+    beforeEach(() => {
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const loadTextarea = FIELD_COMPONENTS.textarea;
+      jest.spyOn(FIELD_COMPONENTS, 'textarea').mockImplementation((async () => {
+        await gate;
+        return loadTextarea();
+      }) as never);
+      other = document.body.appendChild(document.createElement('input'));
+    });
+
+    afterEach(() => {
+      other.remove();
+      jest.restoreAllMocks();
+    });
+
+    const createList = () =>
+      create([
+        listConfig({
+          itemConfig: {
+            controlType: ControlType.SUB_GROUP,
+            controlName: 'item',
+            fields: [
+              {
+                controlType: ControlType.TEXTAREA,
+                controlName: 'note',
+                label: 'Note',
+              },
+            ],
+          },
+        }),
+      ]);
+
+    async function finishLoading() {
+      release();
+      await settle();
+    }
+
+    it('leaves it where the user put it', async () => {
+      await createList();
+      await add();
+      other.focus();
+
+      await finishLoading();
+
+      expect(document.activeElement).toBe(other);
+    });
+
+    it('still moves it from the button that asked', async () => {
+      await createList();
+      addButton().focus();
+      await add();
+
+      await finishLoading();
+
+      expect(document.activeElement).toBe(query(root(), 'textarea'));
+    });
+
+    describe('in a shadow root', () => {
+      let shadowHost: HTMLElement;
+      let shadow: ShadowRoot;
+
+      async function createInShadow() {
+        await createList();
+        shadowHost = document.body.appendChild(document.createElement('div'));
+        shadow = shadowHost.attachShadow({ mode: 'open' });
+        shadow.appendChild(root());
+      }
+
+      afterEach(() => shadowHost.remove());
+
+      it('leaves it outside the shadow root', async () => {
+        await createInShadow();
+        await add();
+        other.focus();
+
+        await finishLoading();
+
+        expect(document.activeElement).toBe(other);
+      });
+
+      it('leaves it on another element inside', async () => {
+        await createInShadow();
+        const inside = shadow.appendChild(document.createElement('input'));
+        await add();
+        inside.focus();
+
+        await finishLoading();
+
+        expect(shadow.activeElement).toBe(inside);
+      });
+
+      it('still moves it from the button that asked', async () => {
+        await createInShadow();
+        addButton().focus();
+        await add();
+
+        await finishLoading();
+
+        expect(shadow.activeElement).toBe(query(root(), 'textarea'));
+      });
+    });
+  });
 });
 
 @Component({
