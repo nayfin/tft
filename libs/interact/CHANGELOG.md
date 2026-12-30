@@ -1,5 +1,14 @@
 # Changelog
 
+## 21.4.2
+
+### Fixed
+- `tftDraggable`: with `enableDragDefault` set to `false`, auto scrolling no longer moves the element.
+- `tftDraggable`: with both a `[dragRoot]` input and an ancestor `tftDragRoot`, the click that follows a drop is suppressed on the root that held the preview.
+- `tftDropzone`: a zone destroyed during a drag can no longer be entered or dropped on, and is cleared from the `dropTarget` of the items in it. It does not emit `dragLeave`, and its `checker` is no longer called.
+- `tftDropzone`: zones with the same `dropzoneId` no longer drop each other's draggable state.
+- `tftDraggable`, `tftResizable`: a key removed from the `autoScroll` config returns to its default. `autoScroll` set directly on the `interactable` is overwritten on the next config change.
+
 ## 21.4.0
 
 ### Added
