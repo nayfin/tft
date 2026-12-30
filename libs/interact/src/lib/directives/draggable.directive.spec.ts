@@ -1,7 +1,9 @@
-import { Component, signal } from '@angular/core';
+import { Component, ElementRef, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { Subject } from 'rxjs';
 import { TftResizeEvent } from '../models';
+import { AutoScrollDirective } from './auto-scroll.directive';
 import { DragPreviewDirective } from './drag-preview.directive';
 import { DraggableDirective } from './draggable.directive';
 import { DropzoneDirective } from './dropzone.directive';
@@ -119,5 +121,72 @@ describe('DraggableDirective with a turned element', () => {
     } as never);
 
     expect(event.positionInDropTarget).toEqual({ x: 140, y: 100 });
+  });
+});
+
+class FakeAutoScroll {
+  readonly scrollDeltaObserver = new Subject<{
+    scrollLeft: number;
+    scrollTop: number;
+  }>();
+  readonly el = new ElementRef(document.createElement('div'));
+  readonly autoScrollConfig = () => ({ enabled: true });
+}
+
+@Component({
+  imports: [DraggableDirective],
+  providers: [{ provide: AutoScrollDirective, useClass: FakeAutoScroll }],
+  template: `<div>
+    <div
+      tftDraggable
+      [enableDragDefault]="applyDrag()"
+      style="left: 40px; top: 30px"
+    ></div>
+  </div>`,
+})
+class AutoScrollHostComponent {
+  readonly applyDrag = signal(true);
+}
+
+describe('DraggableDirective while auto scrolling', () => {
+  async function scrollDuringDrag(applyDrag: boolean) {
+    const fixture = TestBed.createComponent(AutoScrollHostComponent);
+    fixture.componentInstance.applyDrag.set(applyDrag);
+    await fixture.whenStable();
+    const directive = fixture.debugElement
+      .query(By.directive(DraggableDirective))
+      .injector.get(DraggableDirective);
+    const element = directive.el.nativeElement;
+    // the provider is on the host component, where the directive looks for it
+    const autoScroll = fixture.debugElement.injector.get(
+      AutoScrollDirective
+    ) as unknown as FakeAutoScroll;
+
+    directive.interactable.fire({
+      type: 'dragstart',
+      target: element,
+      interaction: { pointerIsDown: true },
+    } as never);
+    // the element itself is what moves when the default is off
+    const dragged = directive.previewRef;
+    const before = { left: dragged.style.left, top: dragged.style.top };
+    autoScroll.scrollDeltaObserver.next({ scrollLeft: 5, scrollTop: 10 });
+    const after = { left: dragged.style.left, top: dragged.style.top };
+    directive.interactable.fire({ type: 'dragend', target: element } as never);
+
+    return { before, after };
+  }
+
+  it('moves the preview along with the scroll', async () => {
+    const { before, after } = await scrollDuringDrag(true);
+
+    expect(after).not.toEqual(before);
+  });
+
+  it('leaves the element alone when the app applies the drag', async () => {
+    const { before, after } = await scrollDuringDrag(false);
+
+    expect(before).toEqual({ left: '40px', top: '30px' });
+    expect(after).toEqual(before);
   });
 });

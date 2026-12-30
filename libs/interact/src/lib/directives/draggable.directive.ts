@@ -302,6 +302,7 @@ export class DraggableDirective<D = any> implements OnInit, OnDestroy, AfterView
 
   subscribeToScrollEvents() {
     this.scrollEventsSubscription = this.auto_scroll_dir.scrollDeltaObserver.subscribe(({ scrollLeft, scrollTop }) => {
+      if (!this.enableDragDefault()) return;
       this.moveBy(scrollLeft, scrollTop, this.previewRef);
     });
   }
