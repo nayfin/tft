@@ -22,7 +22,7 @@ describe('InfoComponent', () => {
 
   it('should render the default info icon', () => {
     const icon: HTMLElement = fixture.nativeElement.querySelector('mat-icon');
-    expect(icon.textContent?.trim()).toBe('info');
+    expect(icon.getAttribute('data-icon')).toBe('info');
   });
 
   it('should render a custom icon name', async () => {
@@ -33,6 +33,6 @@ describe('InfoComponent', () => {
     await fixture.whenStable();
 
     const icon: HTMLElement = fixture.nativeElement.querySelector('mat-icon');
-    expect(icon.textContent?.trim()).toBe('help');
+    expect(icon.getAttribute('data-icon')).toBe('help');
   });
 });

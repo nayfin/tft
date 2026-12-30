@@ -1,3 +1,7 @@
 :host {
   margin-left: 4px;
 }
+
+mat-icon::before {
+  content: attr(data-icon);
+}

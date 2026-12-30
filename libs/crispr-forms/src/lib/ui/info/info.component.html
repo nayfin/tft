@@ -1,7 +1,7 @@
 @if (info()) {
+  <!-- The icon's name is drawn by CSS: as text it would join the label of a picked select option -->
   <mat-icon
+    [attr.data-icon]="info().iconName || 'info'"
     [matTooltip]="info().content"
-    [matTooltipPosition]="info().tooltipPosition || 'below'">
-    {{info().iconName || 'info'}}
-  </mat-icon>
+    [matTooltipPosition]="info().tooltipPosition || 'below'" />
 }
