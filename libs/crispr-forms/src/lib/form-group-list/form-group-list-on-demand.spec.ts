@@ -76,12 +76,14 @@ describe('FormGroupListComponent with itemEditing onDemand', () => {
   async function create(
     fields: AnyFieldConfig[],
     value: Record<string, unknown> | null = null,
-    config: Partial<FormConfig> = {}
+    config: Partial<FormConfig> = {},
+    mount: () => void = () => undefined
   ) {
     fixture = TestBed.createComponent(CrisprFormComponent);
     fixture.componentRef.setInput('config', { ...config, fields });
     fixture.componentRef.setInput('form', new FormGroup({}));
     fixture.componentRef.setInput('value', value);
+    mount();
     await settle();
   }
 
@@ -792,22 +794,27 @@ describe('FormGroupListComponent with itemEditing onDemand', () => {
       jest.restoreAllMocks();
     });
 
-    const createList = () =>
-      create([
-        listConfig({
-          itemConfig: {
-            controlType: ControlType.SUB_GROUP,
-            controlName: 'item',
-            fields: [
-              {
-                controlType: ControlType.TEXTAREA,
-                controlName: 'note',
-                label: 'Note',
-              },
-            ],
-          },
-        }),
-      ]);
+    const createList = (mount?: () => void) =>
+      create(
+        [
+          listConfig({
+            itemConfig: {
+              controlType: ControlType.SUB_GROUP,
+              controlName: 'item',
+              fields: [
+                {
+                  controlType: ControlType.TEXTAREA,
+                  controlName: 'note',
+                  label: 'Note',
+                },
+              ],
+            },
+          }),
+        ],
+        null,
+        {},
+        mount
+      );
 
     async function finishLoading() {
       release();
@@ -839,10 +846,9 @@ describe('FormGroupListComponent with itemEditing onDemand', () => {
       let shadow: ShadowRoot;
 
       async function createInShadow() {
-        await createList();
         shadowHost = document.body.appendChild(document.createElement('div'));
         shadow = shadowHost.attachShadow({ mode: 'open' });
-        shadow.appendChild(root());
+        await createList(() => shadow.appendChild(root()));
       }
 
       afterEach(() => shadowHost.remove());
@@ -860,6 +866,8 @@ describe('FormGroupListComponent with itemEditing onDemand', () => {
       it('leaves it on another element inside', async () => {
         await createInShadow();
         const inside = shadow.appendChild(document.createElement('input'));
+        // focus is already inside, so the document doesn't hear of the move
+        addButton().focus();
         await add();
         inside.focus();
 

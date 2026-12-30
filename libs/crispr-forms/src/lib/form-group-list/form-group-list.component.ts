@@ -3,13 +3,16 @@ import {
   OnInit,
   ChangeDetectionStrategy,
   ElementRef,
+  Renderer2,
   afterEveryRender,
+  afterNextRender,
   computed,
   inject,
   signal,
   untracked,
   viewChild,
   viewChildren,
+  DOCUMENT,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormArray, FormGroup, ReactiveFormsModule } from '@angular/forms';
@@ -49,12 +52,6 @@ const focusable =
 /** Marks the lists that opened an item on the last submit, so that only the first of them takes focus */
 const submitClaim = 'data-crispr-submit-focus';
 
-/** What has focus, as seen from the element's root (a shadow root, or the document) and from the document */
-function activeElements(element: HTMLElement) {
-  const root = element.getRootNode() as Document | ShadowRoot;
-  return { inRoot: root.activeElement, inDocument: document.activeElement };
-}
-
 /** Whether the element or one around it is hidden, as the fields of a closed item are */
 function isHidden(element: HTMLElement): boolean {
   for (
@@ -72,8 +69,6 @@ interface PendingFocus {
   /** The item's first field, or its row's Edit */
   target: 'field' | 'edit';
   fromSubmit: boolean;
-  /** What had focus when the move was requested */
-  from: ReturnType<typeof activeElements>;
 }
 
 @Component({
@@ -154,6 +149,9 @@ export class FormGroupListComponent
   private readonly host =
     inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
+  private readonly renderer = inject(Renderer2);
+  private readonly document = inject(DOCUMENT);
+
   private readonly formDirective = inject(ControlErrorsFormDirective, {
     optional: true,
   });
@@ -170,6 +168,8 @@ export class FormGroupListComponent
 
   constructor() {
     super();
+    // once rendered, the host is where it will be, so its root is known
+    afterNextRender(() => this.cancelPendingFocusOnFocus());
     afterEveryRender(() => this.applyPendingFocus());
   }
 
@@ -289,8 +289,21 @@ export class FormGroupListComponent
     target: PendingFocus['target'],
     fromSubmit = false
   ) {
-    const from = activeElements(this.host);
-    this.pendingFocus = { item, target, fromSubmit, from };
+    this.pendingFocus = { item, target, fromSubmit };
+  }
+
+  /**
+   * Drops a waiting focus move once something else takes focus. In a shadow root the document doesn't hear of moves
+   * inside it, and the root doesn't hear of moves outside it, so both are listened to.
+   */
+  private cancelPendingFocusOnFocus() {
+    for (const root of new Set([this.host.getRootNode(), this.document])) {
+      this.destroyRef.onDestroy(
+        this.renderer.listen(root, 'focusin', () => {
+          this.pendingFocus = null;
+        })
+      );
+    }
   }
 
   clickDelete(index: number) {
@@ -354,7 +367,7 @@ export class FormGroupListComponent
     if (!pending) return;
     const index = this.itemGroups()?.indexOf(pending.item) ?? -1;
     const container = this.itemContainers()[index]?.nativeElement;
-    if (!container || this.hasFocusMoved(pending.from)) {
+    if (!container) {
       this.pendingFocus = null;
       return;
     }
@@ -382,17 +395,6 @@ export class FormGroupListComponent
       const root = element.getRootNode() as Document | ShadowRoot;
       if (root.activeElement === element) return;
     }
-  }
-
-  /** Whether something else has been focused since: not nothing, and not what had focus then */
-  private hasFocusMoved(from: PendingFocus['from']): boolean {
-    const now = activeElements(this.host);
-    const isElsewhere = (element: Element | null, before: Element | null) =>
-      !!element && element !== document.body && element !== before;
-    return (
-      isElsewhere(now.inRoot, from.inRoot) ||
-      isElsewhere(now.inDocument, from.inDocument)
-    );
   }
 
   /** Whether this is the first list on the page, of those showing that opened an item on this submit */
