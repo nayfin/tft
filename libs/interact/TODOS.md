@@ -20,6 +20,11 @@ Work deferred from the library audit of 2026-12-28. Notes are from reading the c
 - **Turned zones:** `center` tests the preview there and works.
 - **Shuffleboard demo:** its targets (`overlap: 0.5`) never count or score; only the surrounding target zone receives the drop. With the targets set to `'pointer'` in the page, they count and score.
 
+### Drag distances may use the wrong drag root's scale (from reading, unverified)
+
+- **Where:** the draggable's `scale` reads the ancestor `tftDragRoot` before the `[dragRoot]` input, but the preview goes in the input root first.
+- **Effect:** if only one of the two is scaled and the draggable has no `tftAccountForScale` of its own, the preview may not follow the pointer.
+
 ### Directives compete for the element's `id`
 
 - `tftDraggable` binds `[id]` to its generated `interactableId`, which overwrites an id the app put on the element. Apps may rely on the generated id, so changing this belongs in a major version.
@@ -56,6 +61,7 @@ interactjs listeners are registered in the Angular zone, so pointer moves trigge
 ## Quality
 
 - **Documentation unit tests do not run.** `nx test documentation` fails all 48 suites with 0 tests (an esbuild invariant error in test setup), and CI excludes the project.
+- **Shuffleboard state outlives the page.** `game` is the module-level `initialGameState`, mutated in place, so puck positions and scores survive leaving the demo while the turn count restarts (from reading).
 - **Shuffleboard preview jumps.** At drag start the puck preview appears 24px above the puck: `tft-board` lacks `position: relative`, so the preview is positioned against `mat-sidenav-content`.
 - **Strict TypeScript.** Only the Angular template options are strict in `libs/interact/tsconfig.json`; `strict` is off. Expect most errors around `null` initial values in `models/interact.ts`, late-initialized fields, and optional `inject()` results. Enable `strictNullChecks` first.
 - **SSR (unverified).** Directives call `interact(element)` in `ngOnInit`, and `AutoScrollDirective` reads scroll offsets in its constructor. Both would run on a server. Test with a server-rendered page, then consider `afterNextRender`; that delays `interactable`, which `resizable` and `gesturable` read from the draggable during init.

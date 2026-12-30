@@ -671,3 +671,21 @@ describe('a dropzone destroyed with an item over it', () => {
     expect(item.dropTarget).toBe(second);
   });
 });
+
+@Component({
+  imports: [DropzoneDirective],
+  template: `<div tftDropzone></div>`,
+})
+class UninitializedZoneHostComponent {}
+
+describe('a dropzone destroyed before it initializes', () => {
+  it('does not throw', () => {
+    // without change detection, `ngOnInit` never runs
+    const fixture = TestBed.createComponent(UninitializedZoneHostComponent);
+    const zone =
+      fixture.debugElement.children[0].injector.get(DropzoneDirective);
+
+    expect(zone.dropzone).toBeUndefined();
+    expect(() => zone.ngOnDestroy()).not.toThrow();
+  });
+});

@@ -47,6 +47,8 @@ export class InteractService {
 
   /** Removes a dropzone's registry, once no other dropzone shares it */
   removeRegistry(registryId: string, registry: InteractableRegistry) {
+    // a dropzone destroyed before it initialized has none
+    if (!registry) return;
     const others = (this.zoneCounts.get(registry) ?? 1) - 1;
     this.zoneCounts.set(registry, others);
     if (!others && this.dragRegistrySystem[registryId] === registry) {
