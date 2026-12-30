@@ -12,7 +12,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import interact from 'interactjs';
 import { Subject } from 'rxjs';
 import { InteractService } from '../services/interact.service';
-import { TftDragEvent, TftDropEvent } from '../models';
+import { TftDragElement, TftDragEvent, TftDropEvent } from '../models';
 import { AutoScrollDirective } from './auto-scroll.directive';
 import { DragPreviewDirective } from './drag-preview.directive';
 import { DragRootDirective } from './drag-root.directive';
