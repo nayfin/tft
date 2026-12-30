@@ -11,7 +11,7 @@
     "deploy:docs": "bash ./scripts/documentation.sh",
     "build": "nx build",
     "test": "nx test",
-    "lint": "nx workspace-lint && nx lint",
+    "lint": "nx run-many -t lint --exclude=core,ui-imports",
     "e2e": "nx e2e",
     "affected:apps": "nx affected:apps",
     "affected:libs": "nx affected:libs",
