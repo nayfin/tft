@@ -11,7 +11,7 @@
   "generators": {
     "@nx/angular:application": {
       "unitTestRunner": "jest",
-      "e2eTestRunner": "cypress"
+      "e2eTestRunner": "playwright"
     },
     "@nx/angular:library": {
       "unitTestRunner": "jest"

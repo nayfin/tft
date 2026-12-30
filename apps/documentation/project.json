@@ -96,7 +96,6 @@
     "serve": {
       "executor": "@angular-devkit/build-angular:dev-server",
       "options": {
-        "proxyConfig": "apps/documentation/proxy.conf.json",
         "buildTarget": "documentation:build",
         "port": 3200
       },
