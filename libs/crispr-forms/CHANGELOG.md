@@ -20,6 +20,7 @@
 - Edit and Delete are named with the item's label (`Delete Note 2`, or `Delete Item 2` without an `itemLabelBuilder`).
 
 ### Fixed
+- A `SELECT` or unit select no longer shows the name of an option's info icon in the closed field once the option is picked. **Check:** the icon of an `info` is now drawn from its `data-icon` attribute, so tests or CSS that looked for the icon name as text must use the attribute.
 - A disabled `GROUP_LIST` (its control, or the whole form) can no longer be added to or deleted from: Delete is hidden and Add is disabled until it is enabled again. Both used to work, and adding enabled the list again.
 - Enter and Space on the open `GROUP_LIST` item's Delete button delete the item; only a click on its icon did.
 - A new `[value]` no longer overwrites a field the user is typing in. The form remembers what each control was last loaded with, and writes a control only when its entry in `[value]` has changed since then and differs from what the control holds. Before, every control was written, so text not yet stored (`updateOn: 'blur'`), a waiting `debounceTime` or an unsaved edit was lost when any other field changed. Entries are compared by content (arrays, plain objects, `Date`s and objects with an `isEqual` method, such as a Firestore `Timestamp`; other class instances, such as a `File`, by reference), also inside sub groups and group lists. An entry that did change still replaces what the user is typing.

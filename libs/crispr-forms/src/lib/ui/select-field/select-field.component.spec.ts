@@ -40,6 +40,27 @@ describe('SelectFieldComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Colour');
   });
 
+  it('should show only the label of a picked option that has an info icon', async () => {
+    // options are read once, on init, so this needs its own fixture
+    fixture = TestBed.createComponent(SelectFieldComponent);
+    fixture.componentRef.setInput('config', {
+      ...config,
+      options: [{ label: 'Red', value: 'red', info: { content: 'Warm' } }],
+    });
+    fixture.componentRef.setInput('group', group);
+    await fixture.whenStable();
+
+    fixture.nativeElement.querySelector('.mat-mdc-select-trigger').click();
+    await fixture.whenStable();
+    document.querySelector<HTMLElement>('mat-option')?.click();
+    await fixture.whenStable();
+
+    const closed = fixture.nativeElement.querySelector(
+      '.mat-mdc-select-value-text'
+    );
+    expect(closed?.textContent?.trim()).toBe('Red');
+  });
+
   describe('hint', () => {
     function hint(): HTMLElement | null {
       return fixture.nativeElement.querySelector('mat-hint');
