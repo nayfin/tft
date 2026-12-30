@@ -96,6 +96,23 @@ class ReplacedZoneHostComponent {
 }
 
 @Component({
+  imports: [DropzoneDirective, DraggableDirective],
+  template: `@if (first()) {
+    <div tftDropzone dropzoneId="zone">
+      <div tftDraggable class="in-first"></div>
+    </div>
+    } @if (second()) {
+    <div tftDropzone dropzoneId="zone">
+      <div tftDraggable class="in-second"></div>
+    </div>
+    }`,
+})
+class SharedIdHostComponent {
+  readonly first = signal(true);
+  readonly second = signal(false);
+}
+
+@Component({
   imports: [DropzoneDirective, DraggableDirective, ResizableDirective],
   template: `@if (show()) {
     <div tftDropzone dropzoneId="parent">
@@ -339,12 +356,69 @@ describe('directive teardown', () => {
       fixture.componentInstance.second.set(true);
       await fixture.whenStable();
       const replacement = registries()['zone'];
-      expect(replacement).not.toBe(old);
+      expect(replacement).toBe(old);
 
       fixture.componentInstance.first.set(false);
       await fixture.whenStable();
 
       expect(registries()['zone']).toBe(replacement);
+    });
+
+    describe('shared by two dropzones with the same id', () => {
+      async function setup() {
+        const fixture = await create(SharedIdHostComponent);
+        fixture.componentInstance.second.set(true);
+        await fixture.whenStable();
+        const moves = (selector: string) => {
+          const draggable = get(fixture, selector, DraggableDirective);
+          const element = query(fixture, selector);
+          element.style.left = '';
+          draggable.setPosition(5, 5);
+          return element.style.left === '5px';
+        };
+        const destroy = async (zone: 'first' | 'second') => {
+          fixture.componentInstance[zone].set(false);
+          await fixture.whenStable();
+        };
+        return { moves, destroy };
+      }
+
+      it('keeps the draggables of both moving', async () => {
+        const { moves } = await setup();
+
+        expect(moves('.in-first')).toBe(true);
+        expect(moves('.in-second')).toBe(true);
+      });
+
+      it.each([
+        ['first', '.in-second'],
+        ['second', '.in-first'],
+      ] as const)(
+        'keeps the other draggable moving when the %s is destroyed',
+        async (zone, other) => {
+          const { moves, destroy } = await setup();
+
+          await destroy(zone);
+
+          expect(moves(other)).toBe(true);
+        }
+      );
+
+      it.each([
+        ['first', 'second'],
+        ['second', 'first'],
+      ] as const)(
+        'is removed with the last one, destroying the %s first',
+        async (one, two) => {
+          const { destroy } = await setup();
+
+          await destroy(one);
+          expect(registries()['zone']).toBeDefined();
+          await destroy(two);
+
+          expect(registries()['zone']).toBeUndefined();
+        }
+      );
     });
 
     it('can be destroyed along with the draggables in it', async () => {

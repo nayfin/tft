@@ -19,11 +19,6 @@ Work deferred from the library audit of 2026-12-28. Notes are from reading the c
 - **Seen:** on the rotated dropzone demo at 0 degrees, `overlap: 'center'` and `overlap: 0.5` give no `dragEnter` or `dragDrop`. `showPlaceholder` keeps the source shown, but then it is the source's starting place that is tested.
 - **Turned zones:** `center` tests the preview there and works.
 
-### Reusing a dropzone id drops the old zone's state (unverified)
-
-- **Where:** `InteractService.addRegistryToSystem` replaces any registry already stored under that id.
-- **Effect:** if two dropzones share an id, even briefly while one replaces the other, draggables in the first lose their position state and later updates to them are ignored.
-
 ### Directives compete for the element's `id`
 
 - `tftDraggable` binds `[id]` to its generated `interactableId`, which overwrites an id the app put on the element. Apps may rely on the generated id, so changing this belongs in a major version.

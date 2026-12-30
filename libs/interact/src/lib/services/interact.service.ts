@@ -22,6 +22,8 @@ export class InteractService {
 
   // TODO: consider using Map here
   readonly dragRegistrySystem: { [key: string]: InteractableRegistry } = { };
+  /** How many dropzones share each registry */
+  private zoneCounts = new WeakMap<InteractableRegistry, number>();
   private cssUnit: CssDimensionUnit = this.rootConfig?.cssDimensionUnit || 'px';
 
   addDeltaToPosition(delta: Delta, position: Position) {
@@ -34,13 +36,20 @@ export class InteractService {
 
   addRegistryToSystem(customRegistryId: string | null = null) {
     const registryId = customRegistryId || this.createDropzoneId(this._dropzoneIndex++);
-    this.dragRegistrySystem[registryId] = {};
+    // dropzones with the same id share the registry, so its draggables keep their state
+    if (!Object.prototype.hasOwnProperty.call(this.dragRegistrySystem, registryId)) {
+      this.dragRegistrySystem[registryId] = {};
+    }
+    const registry = this.dragRegistrySystem[registryId];
+    this.zoneCounts.set(registry, (this.zoneCounts.get(registry) ?? 0) + 1);
     return registryId;
   }
 
-  /** Removes a dropzone's registry, unless a new dropzone has since registered the same id */
+  /** Removes a dropzone's registry, once no other dropzone shares it */
   removeRegistry(registryId: string, registry: InteractableRegistry) {
-    if (this.dragRegistrySystem[registryId] === registry) {
+    const others = (this.zoneCounts.get(registry) ?? 1) - 1;
+    this.zoneCounts.set(registry, others);
+    if (!others && this.dragRegistrySystem[registryId] === registry) {
       delete this.dragRegistrySystem[registryId];
     }
   }
