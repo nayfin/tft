@@ -9,3 +9,15 @@
     (submitted)="handleSubmit($event)"
    />
 </mat-card>
+<mat-card>
+  <h2 class="mat-h2">Items edited one at a time</h2>
+  <p class="mat-body-2">
+    With <code>itemEditing: 'onDemand'</code> loaded items start closed. The list
+    is matched to <code>[value]</code> by position, and
+    <code>minListLength</code> is positional: the first N items get no Delete.
+  </p>
+  <crispr-form [config]="onDemandConfig"
+    [value]="onDemandValue"
+    (submitted)="handleSubmit($event)"
+   />
+</mat-card>

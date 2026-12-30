@@ -8,7 +8,9 @@ import {
   ControlType,
   CrisprDisplayFieldComponent,
   FormGroupListConfig,
+  MatButtonType,
 } from '../utils';
+import { present, query } from '../../test-helpers';
 import { FormGroupListComponent } from './form-group-list.component';
 
 describe('FormGroupListComponent', () => {
@@ -183,6 +185,269 @@ describe('FormGroupListComponent with a displayItemComponent', () => {
     component.clickDelete(0);
 
     expect(component.selectedIndex()).toBeNull();
+  });
+});
+
+describe('FormGroupListComponent item buttons', () => {
+  let component: FormGroupListComponent;
+  let fixture: ComponentFixture<FormGroupListComponent>;
+  let group: FormGroup;
+
+  async function createList(overrides: Partial<FormGroupListConfig> = {}) {
+    const config: FormGroupListConfig = {
+      controlName: 'items',
+      controlType: ControlType.GROUP_LIST,
+      minListLength: 0,
+      displayItemComponent: TestDisplayItemComponent,
+      itemConfig: {
+        controlName: 'item',
+        controlType: ControlType.SUB_GROUP,
+        fields: [
+          {
+            controlName: 'name',
+            controlType: ControlType.INPUT,
+            label: 'Name',
+          },
+        ],
+      },
+      ...overrides,
+    };
+    group = buildFormGroupFromConfig({ fields: [config] });
+    fixture = TestBed.createComponent(FormGroupListComponent);
+    component = fixture.componentInstance;
+    fixture.componentRef.setInput('config', config);
+    fixture.componentRef.setInput('group', group);
+    fixture.componentRef.setInput('value', [
+      { name: 'a' },
+      { name: 'b' },
+      { name: 'c' },
+    ]);
+    await fixture.whenStable();
+  }
+
+  const buttons = (selector: string) =>
+    Array.from(
+      (
+        fixture.nativeElement as HTMLElement
+      ).querySelectorAll<HTMLButtonElement>(`${selector} button`)
+    );
+  const names = (selector: string) =>
+    buttons(selector).map((button) => button.getAttribute('aria-label'));
+  const values = () => (group.get('items') as FormArray).value;
+
+  async function press(label: string) {
+    present(
+      buttons('').find((b) => b.getAttribute('aria-label') === label),
+      `the ${label} button`
+    ).click();
+    await fixture.whenStable();
+  }
+
+  it('names Edit and Delete with the item label', async () => {
+    await createList();
+
+    expect(names('.display-field-container')).toEqual([
+      'Edit Item 1',
+      'Delete Item 1',
+      'Edit Item 2',
+      'Delete Item 2',
+    ]);
+    expect(names('.item-header')).toEqual(['Delete Item 3']);
+  });
+
+  it('uses the itemLabelBuilder for the names', async () => {
+    await createList({ itemLabelBuilder: (i) => `Note ${i + 1}` });
+
+    expect(names('.display-field-container')).toContain('Delete Note 2');
+    expect(names('.item-header')).toEqual(['Delete Note 3']);
+  });
+
+  it('renders every item button as a plain button', async () => {
+    await createList();
+
+    expect(
+      [...buttons('.display-field-container'), ...buttons('.item-header')].map(
+        (button) => button.type
+      )
+    ).toEqual(Array(5).fill('button'));
+  });
+
+  // the browser turns Enter and Space into a click on the button itself, not on what is inside it
+  it('deletes the open item when its Delete button is clicked', async () => {
+    await createList();
+
+    await press('Delete Item 3');
+
+    expect(values()).toEqual([{ name: 'a' }, { name: 'b' }]);
+  });
+
+  it('deletes a closed item from its row and keeps the open one open', async () => {
+    await createList();
+    component.clickEditItem(1);
+    await fixture.whenStable();
+
+    await press('Delete Item 1');
+
+    expect(values()).toEqual([{ name: 'b' }, { name: 'c' }]);
+    expect(component.selectedIndex()).toBe(0);
+    expect(names('.item-header')).toEqual(['Delete Item 1']);
+  });
+
+  it('gives a closed row Delete only beyond the minListLength', async () => {
+    await createList({ minListLength: 1 });
+
+    expect(names('.display-field-container')).toEqual([
+      'Edit Item 1',
+      'Edit Item 2',
+      'Delete Item 2',
+    ]);
+  });
+
+  describe('a value of another length, without a crispr-form', () => {
+    async function setNames(...names: string[]) {
+      fixture.componentRef.setInput(
+        'value',
+        names.map((name) => ({ name }))
+      );
+      await fixture.whenStable();
+    }
+
+    describe.each(['always', 'onDemand'] as const)(
+      "with itemEditing '%s'",
+      (itemEditing) => {
+        it('keeps the picked index picked', async () => {
+          await createList({ itemEditing });
+          component.clickEditItem(1);
+          await fixture.whenStable();
+
+          await setNames('w', 'x', 'y', 'z');
+
+          expect(component.selectedIndex()).toBe(1);
+          expect(names('.item-header')).toEqual(['Delete Item 2']);
+        });
+
+        it('picks none when the index is gone', async () => {
+          await createList({ itemEditing });
+          component.clickEditItem(2);
+          await fixture.whenStable();
+
+          await setNames('x', 'y');
+
+          expect(component.selectedIndex()).toBeNull();
+        });
+      }
+    );
+
+    it('closes the untouched blank item that the value replaces', async () => {
+      await createList({ itemEditing: 'onDemand', displayInitialItem: true });
+      await setNames();
+      (group.get('items') as FormArray).clear();
+      // an empty value adds the blank item
+      fixture.componentRef.setInput('value', null);
+      await fixture.whenStable();
+      expect(component.selectedIndex()).toBe(0);
+
+      await setNames('x', 'y');
+
+      expect(component.selectedIndex()).toBeNull();
+    });
+  });
+
+  describe('Add button', () => {
+    const addButton = () =>
+      query<HTMLButtonElement>(fixture.nativeElement, '.add');
+    const icon = () =>
+      addButton().querySelector('mat-icon')?.textContent?.trim();
+    const footer = () =>
+      query<HTMLElement>(fixture.nativeElement, '.group-footer');
+
+    it('is a raised button at the end by default, without an icon', async () => {
+      await createList();
+
+      expect(addButton().classList).toContain('mat-mdc-raised-button');
+      expect(icon()).toBeUndefined();
+      expect(footer().classList).not.toContain('align-start');
+    });
+
+    it.each<[MatButtonType, string]>([
+      ['raised', 'mat-mdc-raised-button'],
+      ['flat', 'mat-mdc-unelevated-button'],
+      ['stroked', 'mat-mdc-outlined-button'],
+    ])('takes the %s addButtonType', async (addButtonType, klass) => {
+      await createList({ addButtonType, addButtonColor: 'accent' });
+
+      expect(addButton().classList).toContain(klass);
+      expect(addButton().classList).toContain('mat-accent');
+      expect(addButton().textContent?.trim()).toBe('ADD ITEM');
+    });
+
+    it('shows the addButtonIcon beside the label', async () => {
+      await createList({ addButtonIcon: 'add' });
+
+      expect(icon()).toBe('add');
+      expect(addButton().textContent).toContain('ADD ITEM');
+      expect(addButton().getAttribute('aria-label')).toBeNull();
+    });
+
+    it('shows only the icon, named by the label, as an icon button', async () => {
+      await createList({
+        addButtonType: 'icon',
+        addButtonIcon: 'add',
+        addButtonLabel: 'Add note',
+        addButtonColor: 'accent',
+      });
+
+      expect(addButton().classList).toContain('mat-mdc-icon-button');
+      expect(addButton().classList).toContain('mat-accent');
+      expect(addButton().textContent?.trim()).toBe('add');
+      expect(addButton().getAttribute('aria-label')).toBe('Add note');
+      expect(addButton().type).toBe('button');
+    });
+
+    it('is a raised text button when an icon button has no icon', async () => {
+      await createList({ addButtonType: 'icon' });
+
+      expect(addButton().classList).toContain('mat-mdc-raised-button');
+      expect(addButton().textContent?.trim()).toBe('ADD ITEM');
+    });
+
+    it('goes to the start with addButtonAlign', async () => {
+      await createList({ addButtonAlign: 'start' });
+
+      expect(footer().classList).toContain('align-start');
+    });
+
+    it.each<[MatButtonType, string | undefined]>([
+      ['raised', undefined],
+      ['flat', 'add'],
+      ['stroked', undefined],
+      ['icon', 'add'],
+      ['icon', undefined],
+    ])(
+      'adds an item and takes focus after a delete (%s, icon %s)',
+      async (addButtonType, addButtonIcon) => {
+        await createList({ addButtonType, addButtonIcon });
+
+        addButton().click();
+        await fixture.whenStable();
+        expect(values()).toHaveLength(4);
+
+        await press('Delete Item 1');
+        expect(document.activeElement).toBe(addButton());
+      }
+    );
+  });
+
+  it('opens the last item when the open one is removed by deleteGroup', async () => {
+    await createList();
+    component.clickEditItem(0);
+    await fixture.whenStable();
+
+    component.deleteGroup(0);
+    await fixture.whenStable();
+
+    expect(component.selectedIndex()).toBeNull();
+    expect(names('.item-header')).toEqual(['Delete Item 2']);
   });
 });
 

@@ -394,6 +394,7 @@ The big new features of the last few releases. See [CHANGELOG.md](./CHANGELOG.md
 
 ### New features
 
+- **Group list items edited one at a time.** With `itemEditing: 'onDemand'` and a `displayItemComponent`, a `GROUP_LIST` shows its items closed and opens one at a time, with a Done button to close it. The default, `'always'`, keeps the previous behavior. Closed items now have a Delete button and focus moves in both modes, so see the **Check** items in the [CHANGELOG](./CHANGELOG.md).
 - **`valueAsNumber` on `INPUT`.** With `inputType: 'number'`, set `valueAsNumber: true` to get a `number` control value (an empty input gives `null`) instead of a string. It is off by default and has no effect on other input types. In this mode `maxLength` and `pattern` are not applied, since browsers ignore them on number inputs.
 - **`clearable` and `clearButtonLabel` on `DATEPICKER`.** Adds a small text clear button to the datepicker; `clearButtonLabel` sets its visible text. See [Datepicker Field](#datepicker-field).
 - **`testId` on any field config**, including buttons. See [Test IDs](#test-ids).

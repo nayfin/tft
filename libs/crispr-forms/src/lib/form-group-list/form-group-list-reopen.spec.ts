@@ -88,9 +88,9 @@ describe('FormGroupListComponent reopening a collapsed item', () => {
   /** Clicks the pencil of the nth collapsed item */
   async function edit(n: number) {
     present(
-      root().querySelectorAll<HTMLElement>('.display-field-container button')[
-        n
-      ],
+      root().querySelectorAll<HTMLElement>(
+        '.display-field-container button[aria-label^="Edit"]'
+      )[n],
       `collapsed item ${n}`
     ).click();
     await settle();

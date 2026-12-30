@@ -1,8 +1,11 @@
 import {
   ComponentRef,
+  DestroyRef,
   Directive,
   effect,
   inject,
+  InjectionToken,
+  Injector,
   input,
   OnInit,
   Renderer2,
@@ -18,6 +21,11 @@ import {
 } from './field-component-map.const';
 import { AnyFieldConfig, ControlValue } from './utils';
 
+/** The field that created the component a nested field is in */
+const PARENT_FIELD = new InjectionToken<CrisprFieldDirective>(
+  'CrisprParentField'
+);
+
 @Directive({
   selector: '[crisprField]',
   standalone: true,
@@ -32,10 +40,16 @@ export class CrisprFieldDirective implements OnInit {
   private componentRef: ComponentRef<CrisprFieldComponentType> | undefined;
   component: CrisprFieldComponentType | undefined;
 
+  /** The fields rendered inside this one, such as a sub group's */
+  private readonly nestedFields = new Set<CrisprFieldDirective>();
+
   container = inject(ViewContainerRef);
   renderer = inject(Renderer2);
 
   constructor() {
+    const parent = inject(PARENT_FIELD, { optional: true });
+    parent?.nestedFields.add(this);
+    inject(DestroyRef).onDestroy(() => parent?.nestedFields.delete(this));
     effect(() => {
       this.updateComponentValue(this.value());
     });
@@ -52,7 +66,12 @@ export class CrisprFieldDirective implements OnInit {
       config.component || (await this.loadComponent(config.controlType));
 
     const componentRef =
-      this.container.createComponent<CrisprFieldComponentType>(component);
+      this.container.createComponent<CrisprFieldComponentType>(component, {
+        injector: Injector.create({
+          providers: [{ provide: PARENT_FIELD, useValue: this }],
+          parent: this.container.injector,
+        }),
+      });
     this.componentRef = componentRef;
 
     const instance = componentRef.instance;
@@ -74,6 +93,17 @@ export class CrisprFieldDirective implements OnInit {
         this.renderer.addClass(componentRef.location.nativeElement, klass);
       }
     });
+  }
+
+  /**
+   * Whether this field and the ones inside it have been created. A nested field is known once its parent has rendered,
+   * so ask after a render.
+   */
+  isLoaded(): boolean {
+    return (
+      !!this.component &&
+      Array.from(this.nestedFields).every((field) => field.isLoaded())
+    );
   }
 
   updateComponentValue(value: ControlValue) {

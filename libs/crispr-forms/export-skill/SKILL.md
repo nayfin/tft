@@ -374,6 +374,38 @@ Give `IMAGE_UPLOAD` an `upload` function to upload a selected image as soon as i
   ```
   With progress, return an Observable, for example `this.http.post<{ url: string }>('/api/images', body, { reportProgress: true, observe: 'events' }).pipe(map(...))` mapping upload progress events to `{ progress }` and the response to its `url`.
 
+## 13. Group List Items
+
+A `GROUP_LIST` repeats a sub group (`itemConfig`). With a `displayItemComponent`, items that are not being edited are closed: the component shows them, with Edit and Delete buttons over its top-right corner.
+
+```ts
+{
+  controlType: ControlType.GROUP_LIST,
+  controlName: 'notes',
+  itemEditing: 'onDemand',
+  displayItemComponent: NoteSummaryComponent, // inputs: value, index
+  itemLabelBuilder: (index) => `Note ${index + 1}`,
+  minListLength: 0,
+  addButtonLabel: 'Add note',
+  addButtonType: 'stroked',
+  addButtonIcon: 'add',
+  addButtonAlign: 'start',
+  itemConfig: {
+    controlType: ControlType.SUB_GROUP,
+    controlName: 'note',
+    fields: [{ controlType: ControlType.INPUT, controlName: 'title', label: 'Title', validators: [Validators.required] }],
+  },
+}
+```
+
+- **`itemEditing`**: `'always'` (default) keeps one item open at all times, the last one unless another is picked with Edit. `'onDemand'` starts loaded items closed and opens one at a time, with a Done button (`doneButtonLabel`) that closes it. An added item, and the blank one of `displayInitialItem`, start open. Without a `displayItemComponent`, every item stays open.
+- **While the open item is invalid or pending** (`'onDemand'`), Done, Add and the other rows' Edit are disabled. Delete always works. A submit opens the first invalid item when the open one is valid or none is open.
+- **`minListLength`** (default `1`) is positional: the first N items get no Delete button.
+- **A disabled list** (its control, or the whole form) has no Delete buttons, and Add is disabled.
+- **The list is matched to `[value]` by position**, as items have no id.
+- **Focus** moves to an opened item's first field, to the row's Edit on Done, and to Add after a delete.
+- **Add button**: `addButtonType`, `addButtonIcon`, `addButtonAlign` and `addButtonColor`. With `'icon'` and an icon, the label is the button's accessible name.
+
 ## Guidelines for the Agent
 - When asked to create a form, always default to using `@tft/crispr-forms` rather than manually writing standard reactive or template-driven forms.
 - If defining options for `SELECT`, `RADIO`, `BUTTON_GROUP` (which also takes `icon`, `badge` and `disabled`), or `AUTOCOMPLETE`, use the `{ label: string, value: any }` interface or provide an Observable resolving to that structure.
