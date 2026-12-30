@@ -18,6 +18,7 @@ Work deferred from the library audit of 2026-12-28. Notes are from reading the c
 - **Where:** interactjs measures the dragged source for these, and `tftDraggable` hides it (`display: none`) while its preview is dragged.
 - **Seen:** on the rotated dropzone demo at 0 degrees, `overlap: 'center'` and `overlap: 0.5` give no `dragEnter` or `dragDrop`. `showPlaceholder` keeps the source shown, but then it is the source's starting place that is tested.
 - **Turned zones:** `center` tests the preview there and works.
+- **Shuffleboard demo:** its targets (`overlap: 0.5`) never count or score; only the surrounding target zone receives the drop. With the targets set to `'pointer'` in the page, they count and score.
 
 ### Directives compete for the element's `id`
 
@@ -31,7 +32,7 @@ Work deferred from the library audit of 2026-12-28. Notes are from reading the c
 ## Next major version (breaking)
 
 - **Remove `InteractModule` and `forRoot()`.** Deprecated in 21.2.0; replaced by standalone imports and `provideInteract()`. Also remove its spec and the README / `SKILL.md` sections.
-- **Remove the draggable's `disabled` input.** Replaced by `dragDisabled`; it still logs a warning. Uses: `syncDragConfig`, `ngOnInit`, `initiateDragEvents`. The shuffleboard demo's `target.component.ts` reads `event.dragRef.disabled` without calling it, which is always truthy because it is a signal, so its handler always returns early. Fix that too.
+- **Remove the draggable's `disabled` input.** Replaced by `dragDisabled`; it still logs a warning. Uses: `syncDragConfig`, `ngOnInit`, `initiateDragEvents`.
 - **Remove `getClosestMatchingAncestor`.** Unused here; use `element.closest()`.
 - **`dragRegistrySystem` to `Map`.** Public and mutable on `InteractService`; `resizable` reads it directly in `captureBox`. Make it private and add a read method.
 - **Stop storing directives on DOM elements.** `dragRef`, `dragOrigin`, `dropTarget` and `resizeRef` are set as element properties; a `WeakMap<Element, ...>` in the service would replace them. Breaking because `TftDragElement`, `TftResizeElement` and `interactEvent.target.dragRef` are public.
@@ -54,8 +55,10 @@ interactjs listeners are registered in the Angular zone, so pointer moves trigge
 
 ## Quality
 
+- **Documentation unit tests do not run.** `nx test documentation` fails all 48 suites with 0 tests (an esbuild invariant error in test setup), and CI excludes the project.
+- **Shuffleboard preview jumps.** At drag start the puck preview appears 24px above the puck: `tft-board` lacks `position: relative`, so the preview is positioned against `mat-sidenav-content`.
 - **Strict TypeScript.** Only the Angular template options are strict in `libs/interact/tsconfig.json`; `strict` is off. Expect most errors around `null` initial values in `models/interact.ts`, late-initialized fields, and optional `inject()` results. Enable `strictNullChecks` first.
 - **SSR (unverified).** Directives call `interact(element)` in `ngOnInit`, and `AutoScrollDirective` reads scroll offsets in its constructor. Both would run on a server. Test with a server-rendered page, then consider `afterNextRender`; that delays `interactable`, which `resizable` and `gesturable` read from the draggable during init.
 - **Landscaping e2e.** It is the only demo combining drag, resize, dropzone, auto-scroll, scale and gestures, and has no e2e spec.
 - **Auto-scroll e2e.** No interact e2e spec covers `tftAutoScroll`.
-- **Demo cleanup.** The older demos under `apps/documentation/src/app/interact-demo/` (landscaping, shuffleboard) were not audited. `game.component.ts` assigns `event.dragRef.x` and `.y`, which are signals, without calling them, so it stores the signal instead of the number.
+- **Demo cleanup.** The older demos under `apps/documentation/src/app/interact-demo/` (landscaping, shuffleboard) were not audited.
