@@ -152,8 +152,15 @@ interface FormGroupListConfig extends CrisprControlConfig {
   itemConfig: SubGroupConfig; // The config representing a SINGLE item in the list
   itemLabelBuilder?: (index: number) => string;
   minListLength?: number;
-  displayInitialItem?: boolean;
-  addButtonLabel?: string;
+  displayInitialItem?: boolean; // Start an empty list with one blank item
+  displayItemComponent?: Type<unknown>; // Shows a closed item. Receives `value` (the item's value) and `index`
+  itemEditing?: 'always' | 'onDemand'; // Default 'always'. 'onDemand' needs a displayItemComponent
+  doneButtonLabel?: string; // 'onDemand' only. Default 'Done'
+  addButtonLabel?: string; // Default 'ADD ITEM'
+  addButtonColor?: ThemePalette;
+  addButtonType?: 'raised' | 'flat' | 'stroked' | 'icon'; // Default 'raised'. 'icon' needs an addButtonIcon, else raised
+  addButtonIcon?: string; // A Material icon name
+  addButtonAlign?: 'start' | 'end'; // Default 'end'
 }
 ```
 

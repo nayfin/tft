@@ -72,9 +72,8 @@
     } @else {
     <button #addButton type="button" class="add" [matButton]="addButtonAppearance()" [color]="config().addButtonColor"
       [disabled]="actionsBlocked()" disabledInteractive (click)="clickAdd()">
-      @if (addIcon) {
-      <mat-icon>{{ addIcon }}</mat-icon>
-      }
+      <!-- on one line: with preserveWhitespaces, text around the icon keeps it out of the button's icon slot -->
+      @if (addIcon) {<mat-icon>{{ addIcon }}</mat-icon>}
       {{ addLabel }}
     </button>
     }
