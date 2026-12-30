@@ -21,8 +21,6 @@
     "src/test-helpers.ts",
     "**/*.spec.ts",
     "**/*.test.ts",
-    "**/*.stories.ts",
-    "**/*.stories.js",
     "jest.config.ts"
   ],
   "include": ["**/*.ts"]

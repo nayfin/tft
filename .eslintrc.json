@@ -43,6 +43,5 @@
         "no-extra-semi": "off"
       }
     }
-  ],
-  "extends": ["plugin:storybook/recommended"]
+  ]
 }
