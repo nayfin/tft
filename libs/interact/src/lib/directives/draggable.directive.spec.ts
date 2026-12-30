@@ -5,6 +5,7 @@ import { Subject } from 'rxjs';
 import { TftResizeEvent } from '../models';
 import { AutoScrollDirective } from './auto-scroll.directive';
 import { DragPreviewDirective } from './drag-preview.directive';
+import { DragRootDirective } from './drag-root.directive';
 import { DraggableDirective } from './draggable.directive';
 import { DropzoneDirective } from './dropzone.directive';
 import { ResizableDirective } from './resizable.directive';
@@ -188,5 +189,47 @@ describe('DraggableDirective while auto scrolling', () => {
 
     expect(before).toEqual({ left: '40px', top: '30px' });
     expect(after).toEqual(before);
+  });
+});
+
+@Component({
+  imports: [DraggableDirective, DragRootDirective],
+  template: `<div class="input" tftDragRoot #inputRoot="tftDragRoot"></div>
+    <div class="ancestor" tftDragRoot>
+      <div tftDraggable [dragRoot]="inputRoot"></div>
+    </div>`,
+})
+class TwoRootsHostComponent {}
+
+describe('DraggableDirective with two drag roots', () => {
+  it('suppresses the click on the root that held the preview', async () => {
+    const fixture = TestBed.createComponent(TwoRootsHostComponent);
+    await fixture.whenStable();
+    const directive = fixture.debugElement
+      .query(By.directive(DraggableDirective))
+      .injector.get(DraggableDirective);
+    const target = directive.el.nativeElement;
+    const clicks = (selector: string) => {
+      const root: HTMLElement = fixture.nativeElement.querySelector(selector);
+      const listener = jest.fn();
+      root.addEventListener('click', listener);
+      return { root, listener };
+    };
+    const input = clicks('.input');
+    const ancestor = clicks('.ancestor');
+
+    directive.interactable.fire({
+      type: 'dragstart',
+      target,
+      interaction: { pointerIsDown: true },
+    } as never);
+    expect(directive.previewRef.parentElement).toBe(input.root);
+    directive.interactable.fire({ type: 'dragend', target } as never);
+
+    input.root.click();
+    ancestor.root.click();
+
+    expect(input.listener).not.toHaveBeenCalled();
+    expect(ancestor.listener).toHaveBeenCalledTimes(1);
   });
 });

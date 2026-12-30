@@ -34,12 +34,6 @@ Work deferred from the library audit of 2026-12-28. Notes are from reading the c
 - `tftDraggable` binds `[id]` to its generated `interactableId`, which overwrites an id the app put on the element. Apps may rely on the generated id, so changing this belongs in a major version.
 - With `tftDropzone` and a `gesturableId` on one element, both write the `id` (from reading, unverified).
 
-### Click suppression may target the wrong drag root (from reading, unverified)
-
-- **Where:** `dragend` in `DraggableDirective` calls `suppressNextClick()` on `drag_root_dir ?? dragRoot()`, but the clone goes in the `[dragRoot]` input first and the ancestor second (`resolveDragRoot`).
-- **Effect:** with an ancestor `tftDragRoot` and a different `[dragRoot]`, the input root's `(click)` may fire after a drop.
-- **Likely fix:** use the same order in both. Test with two roots.
-
 ### A removed `autoScroll` option can linger (from reading, unverified)
 
 - **Where:** interactjs merges `autoScroll` into the options already set. A key dropped from `dragConfig.autoScroll` or `resizeConfig.autoScroll` stays unless the `tftAutoScroll` container's config sets it too.
