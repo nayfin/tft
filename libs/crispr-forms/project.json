@@ -44,35 +44,6 @@
         "tsConfig": "libs/crispr-forms/tsconfig.spec.json"
       },
       "outputs": ["{workspaceRoot}/coverage/libs/crispr-forms"]
-    },
-    "storybook": {
-      "executor": "@storybook/angular:start-storybook",
-      "options": {
-        "port": 4400,
-        "configDir": "libs/crispr-forms/.storybook",
-        "browserTarget": "crispr-forms:build-storybook",
-        "compodoc": false
-      },
-      "configurations": {
-        "ci": {
-          "quiet": true
-        }
-      }
-    },
-    "build-storybook": {
-      "executor": "@storybook/angular:build-storybook",
-      "outputs": ["{options.outputPath}"],
-      "options": {
-        "outputDir": "dist/storybook/crispr-forms",
-        "configDir": "libs/crispr-forms/.storybook",
-        "browserTarget": "crispr-forms:build-storybook",
-        "compodoc": false
-      },
-      "configurations": {
-        "ci": {
-          "quiet": true
-        }
-      }
     }
   }
 }

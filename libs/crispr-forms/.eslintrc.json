@@ -48,7 +48,7 @@
         "src/lib/pipes/**/*.ts",
         "src/lib/utils/**/*.ts"
       ],
-      "excludedFiles": ["*.spec.ts", "*.stories.ts"],
+      "excludedFiles": ["*.spec.ts"],
       "rules": {
         "no-restricted-syntax": [
           "error",

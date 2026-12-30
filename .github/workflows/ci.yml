@@ -34,15 +34,15 @@ jobs:
 
       # Jest unit tests. GitHub sets CI=true, which Jest picks up (the equivalent of --ci), so no extra flag is needed.
       - name: Unit tests
-        run: npx nx run-many -t test --exclude=documentation,api,api-interfaces,mat-instantsearch,ui-imports
+        run: npx nx run-many -t test --exclude=documentation,ui-imports
 
       # Jest only transpiles the specs (isolatedModules), so type-check them here
       - name: Type-check specs
-        run: npx nx run-many -t typecheck --exclude=documentation,api,api-interfaces,mat-instantsearch,ui-imports
+        run: npx nx run-many -t typecheck --exclude=documentation,ui-imports
 
-      # Lint errors fail the build; warnings do not. Excludes the projects slated for deletion and the Cypress project.
+      # Lint errors fail the build; warnings do not. Excludes the projects slated for deletion.
       - name: Lint
-        run: npx nx run-many -t lint --exclude=api,api-interfaces,core,ui-imports,mat-instantsearch,documentation-e2e
+        run: npx nx run-many -t lint --exclude=core,ui-imports
 
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
@@ -54,10 +54,10 @@ jobs:
           -p crispr-forms,form-validation-handler,interact,crispr-forms-testing,interact-testing,documentation
           --configuration=production
 
-      # documentation-e2e is a Cypress project and is not run here. The projects' `ci` configurations are not
-      # used: they pass --ci, which Playwright does not have. CI=true (set by GitHub) already switches on retries
-      # and a single worker in the Playwright config. --parallel=1 runs the two suites one after the other, as two
-      # dev-server compiles at once on a 2-core runner risk the 120s webServer timeout.
+      # The projects' `ci` configurations are not used: they pass --ci, which Playwright does not have. CI=true
+      # (set by GitHub) already switches on retries and a single worker in the Playwright config. --parallel=1 runs
+      # the two suites one after the other, as two dev-server compiles at once on a 2-core runner risk the 120s
+      # webServer timeout.
       - name: E2E
         run: npx nx run-many -t e2e -p crispr-forms-e2e,interact-e2e --parallel=1
 

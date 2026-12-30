@@ -3,7 +3,7 @@
 ## Create component
 
 - Generate component
-  `ng g c <optional-directory/some-field> --project=crispr-forms`
+  `npx nx g @nx/angular:component libs/crispr-forms/src/lib/ui/<some-field>/<some-field>`
 - export it from `index.ts`, and from `src/lib/ui/public-api.ts` as a type only (`export type { SomeFieldComponent } from './some-field';`). A value export makes the entry point reach the component statically and defeats lazy loading (lint fails). Also add the folder to the `no-restricted-syntax` list in `libs/crispr-forms/.eslintrc.json`
 - create corresponding config in models folder <some-field.config.ts>
 - export new config from `models/index.ts`
@@ -16,6 +16,6 @@
 ## Create demo example
 
 - Generate demo component
-`ng g c crispr-forms-demo/fields/<field-name> --project=documentation`
+`npx nx g @nx/angular:component apps/documentation/src/app/crispr-forms-demo/fields/<field-name>/<field-name>`
 - Add route to `fields.routes.ts`
 - Add to sidenav config in `app-nav-tree.ts`

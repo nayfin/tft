@@ -9,10 +9,10 @@ if [ "$branch" != "main" ]
     echo "Not on main branch, exiting"
     exit 1
 fi
-# grab all the library names (except api-interfaces, we don't use this yet)
+# grab all the library names
 for f in libs/*; do
   dirname=("${f##*/}")
-  if [ -d ${f} ] && [[ "${dirname}" != "api-interfaces" ]]; then
+  if [ -d ${f} ]; then
     packages+=("${dirname}")
   fi
 done
@@ -47,8 +47,8 @@ do
 done
 
 # build the library and prepare to publish
-echo "running ng build ${package} --prod"
-ng build $package --prod
+echo "running nx build ${package} --prod"
+npx nx build $package --prod
 # package the build code in dist and publish it then go back to root
 cd "dist/libs/$package" && npm pack && npm publish --tag "$release_tag" --access public && cd ../../../
 

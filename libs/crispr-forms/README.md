@@ -422,7 +422,7 @@ To create a new field type for CRISPR Forms, follow these steps:
 1.  **Generate a new component:**
 
     ```bash
-    ng g c <your-field-name> --project=crispr-forms
+    npx nx g @nx/angular:component libs/crispr-forms/src/lib/ui/<your-field-name>/<your-field-name>
     ```
 
 2.  **Define the configuration interface:**

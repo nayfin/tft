@@ -22,10 +22,5 @@ export const routes: Routes = [
         (m) => m.INTERACT_DEMO_ROUTES
       ),
   },
-  // {
-  //   path: 'mat-instantsearch-demo',
-  //   loadChildren: () => import('./mat-instantsearch-demo/mat-instantsearch-demo.routes')
-  //     .then(m => m.MAT_INSTANTSEARCH_DEMO_ROUTES)
-  // },
   { path: '**', redirectTo: 'crispr-forms-demo' },
 ];

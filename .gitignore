@@ -49,3 +49,7 @@ Thumbs.db
 .github/instructions/nx.instructions.md
 
 .playwright-mcp/
+
+.claude/worktrees
+.nx/polygraph
+.nx/self-healing

@@ -12,7 +12,6 @@ import { TrayComponent } from '../../components/tray/tray.component';
 import { TargetZoneComponent } from '../../components/target-zone/target-zone.component';
 import { TargetComponent } from '../../components/target/target.component';
 import { JsonPipe, KeyValuePipe } from '@angular/common';
-// import { RestrictOptions } from '@interactjs/modifiers/restrict/pointer';
 
 @Component({
     selector: 'tft-game',
