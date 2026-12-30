@@ -224,7 +224,7 @@ Reactively compute a field's value from other fields using RxJS:
 For multiple triggers, use `combineLatest` in the callback.
 
 ## Adding a custom field type
-1. `ng g c <name> --project=crispr-forms`
+1. `npx nx g @nx/angular:component libs/crispr-forms/src/lib/ui/<name>/<name>`
 2. Create `libs/crispr-forms/src/lib/utils/models/<name>.config.ts` extending `CrisprControlConfig`
 3. Add to `ControlType` enum and `AnyFieldConfig` union in `crispr-field.config.ts`
 4. Map in `libs/crispr-forms/src/lib/field-component-map.const.ts`, lazily via `import()`
