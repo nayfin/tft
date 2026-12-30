@@ -24,11 +24,6 @@ Work deferred from the library audit of 2026-12-28. Notes are from reading the c
 - **Where:** `InteractService.addRegistryToSystem` replaces any registry already stored under that id.
 - **Effect:** if two dropzones share an id, even briefly while one replaces the other, draggables in the first lose their position state and later updates to them are ignored.
 
-### `dropTarget` may point at a destroyed dropzone (unverified)
-
-- **Where:** `DropzoneDirective` sets `dropTarget` on the dragged element and clears it only on `dragleave`.
-- **Effect:** if the zone is destroyed while an item is over it, `dragend` may report a zone that no longer exists.
-
 ### Directives compete for the element's `id`
 
 - `tftDraggable` binds `[id]` to its generated `interactableId`, which overwrites an id the app put on the element. Apps may rely on the generated id, so changing this belongs in a major version.

@@ -433,3 +433,167 @@ describe('directive teardown', () => {
     });
   });
 });
+
+@Component({
+  imports: [DropzoneDirective, DraggableDirective],
+  template: `@if (first()) {
+    <div class="first" tftDropzone></div>
+    }
+    <div class="second" tftDropzone></div>
+    <div tftDraggable class="item"></div>`,
+})
+class DestroyedZoneHostComponent {
+  readonly first = signal(true);
+}
+
+describe('a dropzone destroyed with an item over it', () => {
+  // jsdom has no layout; interactjs reads client rects to find the zone under the pointer
+  const rectAt = (element: Element, left: number, size: number) => {
+    const rect = { left, top: left, width: size, height: size } as DOMRect;
+    Object.assign(rect, { right: left + size, bottom: left + size });
+    element.getBoundingClientRect = () => rect;
+    element.getClientRects = () => [rect] as unknown as DOMRectList;
+  };
+
+  // real pointer input, so that interactjs itself decides which zone is under the pointer
+  const pointer = (
+    type: string,
+    at: number,
+    target: EventTarget = document
+  ) => {
+    const PointerEventType = window.PointerEvent ?? window.MouseEvent;
+    const name = window.PointerEvent ? `pointer${type}` : `mouse${type}`;
+    target.dispatchEvent(
+      new PointerEventType(name, {
+        bubbles: true,
+        clientX: at,
+        clientY: at,
+        buttons: type === 'up' ? 0 : 1,
+      })
+    );
+  };
+
+  let warn: jest.SpyInstance;
+  beforeEach(() => (warn = jest.spyOn(console, 'warn').mockImplementation()));
+  afterEach(() => warn.mockRestore());
+
+  async function setup() {
+    const fixture = TestBed.createComponent(DestroyedZoneHostComponent);
+    await fixture.whenStable();
+    const element = (selector: string) =>
+      fixture.nativeElement.querySelector(selector) as HTMLElement;
+    const directive = <T>(selector: string, token: Type<T>) =>
+      fixture.debugElement.query(By.css(selector)).injector.get(token);
+    const item = element('.item') as TftDragElement;
+    rectAt(element('.first'), 100, 100);
+    rectAt(element('.second'), 300, 100);
+    rectAt(item, 0, 20);
+
+    const first = directive('.first', DropzoneDirective);
+    const second = directive('.second', DropzoneDirective);
+    const draggable = directive('.item', DraggableDirective);
+    const zoneEvents: string[] = [];
+    first.dragEnter.subscribe(() => zoneEvents.push('enter'));
+    first.dragLeave.subscribe(() => zoneEvents.push('leave'));
+    first.dragDrop.subscribe(() => zoneEvents.push('drop'));
+    let end: TftDragEvent | undefined;
+    draggable.dragEnd.subscribe((event) => (end = event));
+
+    return {
+      item,
+      first,
+      second,
+      zoneEvents,
+      end: () => end,
+      destroyFirst: async () => {
+        fixture.componentInstance.first.set(false);
+        await fixture.whenStable();
+      },
+      dragTo: (...positions: number[]) => {
+        pointer('down', 10, item);
+        pointer('move', 20);
+        positions.forEach((at) => pointer('move', at));
+      },
+    };
+  }
+
+  it.each([
+    ['released at once', []],
+    ['moved over its old place', [160]],
+  ])('is not the drop target when the item is %s', async (_name, moves) => {
+    const { item, zoneEvents, end, destroyFirst, dragTo } = await setup();
+    dragTo(150);
+    expect(zoneEvents).toEqual(['enter']);
+
+    await destroyFirst();
+    expect(item.dropTarget).toBeNull();
+    moves.forEach((at) => pointer('move', at));
+    pointer('up', 160);
+
+    expect(end()).toMatchObject({
+      dropTarget: null,
+      positionInDropTarget: null,
+    });
+    expect(zoneEvents).toEqual(['enter']);
+  });
+
+  it('cannot be entered later in the same drag', async () => {
+    const { item, zoneEvents, end, destroyFirst, dragTo } = await setup();
+    dragTo();
+
+    await destroyFirst();
+    pointer('move', 160);
+    pointer('up', 160);
+
+    expect(item.dropTarget).toBeNull();
+    expect(end().positionInDropTarget).toBeNull();
+    expect(zoneEvents).toEqual([]);
+  });
+
+  it('is cleared from an item that was dropped in it', async () => {
+    const { item, first, destroyFirst, dragTo } = await setup();
+    dragTo(150);
+    pointer('up', 150);
+    expect(item.dropTarget).toBe(first);
+
+    await destroyFirst();
+
+    expect(item.dropTarget).toBeNull();
+  });
+
+  it('lets go of items that have left the document', async () => {
+    const { item, first } = await setup();
+    const enter = (relatedTarget: Element) =>
+      first.dropzone.fire({
+        type: 'dragenter',
+        target: first.el.nativeElement,
+        relatedTarget,
+      } as never);
+    const other = document.body.appendChild(document.createElement('div'));
+    enter(item);
+    item.remove();
+
+    enter(other);
+
+    expect(first['enteredItems'].has(item)).toBe(false);
+    expect(first['enteredItems'].has(other)).toBe(true);
+    other.remove();
+  });
+
+  it('leaves the drop target of an item that is in another zone', async () => {
+    const { item, first, second, destroyFirst } = await setup();
+    const enter = (zone: DropzoneDirective) =>
+      zone.dropzone.fire({
+        type: 'dragenter',
+        target: zone.el.nativeElement,
+        relatedTarget: item,
+      } as never);
+    // without the first zone's dragleave, so that it still tracks the item
+    enter(first);
+    enter(second);
+
+    await destroyFirst();
+
+    expect(item.dropTarget).toBe(second);
+  });
+});
