@@ -23,6 +23,11 @@ export interface ButtonGroupFieldConfig
    * When it is omitted, the group is named by `heading.label` if there is one, like radio.
    */
   label?: string;
+  /**
+   * A single mode group can't be unselected by clicking the selected button again. To let users cancel a choice,
+   * add an option such as `{ label: 'None', value: null }`. It starts selected while the control's value is `null`,
+   * and `Validators.required` rejects it. If "None" is an answer to a required field, use a value such as `'none'`.
+   */
   options: OptionsType<ButtonGroupOption>;
   /**
    * The value is an array of option values when true.

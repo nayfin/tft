@@ -364,6 +364,8 @@ interface ButtonGroupOption extends SelectOption {
 }
 ```
 
+A single mode group can't be unselected by clicking the selected button again. To let users cancel a choice, add an option such as `{ label: 'None', value: null }`. It starts selected while the control's value is `null`, and `Validators.required` rejects it. If "None" is an answer to a required field, use a value such as `'none'`.
+
 ### Color Picker Field (`ControlType.COLOR_PICKER`)
 ```typescript
 interface ColorPickerFieldConfig extends CrisprControlConfig {
