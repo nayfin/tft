@@ -22,7 +22,7 @@
           Select All
         </mat-checkbox>
       }
-      @for (option of options$ | async; track option) {
+      @for (option of options$ | async; track option.value) {
         <mat-option
           [value]="option.value">
           <crispr-option [option]="option" />

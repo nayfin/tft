@@ -1,5 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
+import { MatSelect } from '@angular/material/select';
+import { By } from '@angular/platform-browser';
+import { BehaviorSubject } from 'rxjs';
 import { ControlType, UnitConversionFieldConfig } from '../../utils';
 import { UnitConversionFieldComponent } from './unit-conversion-field.component';
 import { getControl, query } from '../../../test-helpers';
@@ -117,6 +120,24 @@ describe('UnitConversionFieldComponent', () => {
       await render(units);
 
       expect(await renderedOptions()).toEqual(['feet', 'inches']);
+    });
+
+    it('keeps the rendered options when new objects have the same values', async () => {
+      const copy = () => units.map((unit) => ({ ...unit }));
+      const units$ = new BehaviorSubject(copy());
+      await render(() => units$);
+      const rendered = () =>
+        (
+          fixture.debugElement.query(By.directive(MatSelect))
+            .componentInstance as MatSelect
+        ).options.toArray();
+      const before = rendered();
+
+      units$.next(copy());
+      await fixture.whenStable();
+
+      expect(before.length).toBe(2);
+      rendered().forEach((option, i) => expect(option).toBe(before[i]));
     });
   });
 

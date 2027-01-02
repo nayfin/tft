@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup } from '@angular/forms';
+import { BehaviorSubject } from 'rxjs';
 import { RadioFieldConfig, ControlType } from '../../utils';
 import { RadioFieldComponent } from './radio-field.component';
 import { present } from '../../../test-helpers';
@@ -120,5 +121,28 @@ describe('RadioFieldComponent', () => {
         requiredLabel(second).id
       );
     });
+  });
+
+  it('should keep the rendered options when new objects have the same values', async () => {
+    const options = () => [
+      { label: 'Red', value: 'red' },
+      { label: 'Blue', value: 'blue' },
+    ];
+    const options$ = new BehaviorSubject(options());
+    const streamed = TestBed.createComponent(RadioFieldComponent);
+    streamed.componentRef.setInput('config', { ...config, options: options$ });
+    streamed.componentRef.setInput('group', group);
+    await streamed.whenStable();
+    const rendered = () =>
+      Array.from<Element>(
+        streamed.nativeElement.querySelectorAll('mat-radio-button')
+      );
+    const before = rendered();
+
+    options$.next(options());
+    await streamed.whenStable();
+
+    expect(before.length).toBe(2);
+    rendered().forEach((option, i) => expect(option).toBe(before[i]));
   });
 });

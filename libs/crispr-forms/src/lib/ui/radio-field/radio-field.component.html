@@ -14,7 +14,7 @@
     [attr.data-testid]="testId()"
     [formControl]="radioControl()"
     [color]="config().color">
-    @for (option of options$ | async; track option) {
+    @for (option of options$ | async; track option.value) {
       <mat-radio-button class="example-radio-button" [value]="option.value">
         {{option.label}}
       </mat-radio-button>
