@@ -1,5 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatSelect } from '@angular/material/select';
+import { By } from '@angular/platform-browser';
 import { FormControl, FormGroup } from '@angular/forms';
+import { BehaviorSubject } from 'rxjs';
 import { SelectFieldConfig, ControlType } from '../../utils';
 import { SelectFieldComponent } from './select-field.component';
 import { getControl } from '../../../test-helpers';
@@ -74,5 +77,29 @@ describe('SelectFieldComponent', () => {
 
       expect(hint()?.textContent).toContain('A hint');
     });
+  });
+
+  it('should keep the rendered options when new objects have the same values', async () => {
+    const options = () => [
+      { label: 'Red', value: 'red' },
+      { label: 'Blue', value: 'blue' },
+    ];
+    const options$ = new BehaviorSubject(options());
+    const streamed = TestBed.createComponent(SelectFieldComponent);
+    streamed.componentRef.setInput('config', { ...config, options: options$ });
+    streamed.componentRef.setInput('group', group);
+    await streamed.whenStable();
+    const rendered = () =>
+      (
+        streamed.debugElement.query(By.directive(MatSelect))
+          .componentInstance as MatSelect
+      ).options.toArray();
+    const before = rendered();
+
+    options$.next(options());
+    await streamed.whenStable();
+
+    expect(before.length).toBe(2);
+    rendered().forEach((option, i) => expect(option).toBe(before[i]));
   });
 });
